@@ -1,11 +1,12 @@
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 
 namespace GuidanceAssistant.Core.Corpus;
 
 /// <summary>The documents answers may rest on, and the version that names exactly this set of them.</summary>
-public sealed class GuidanceCorpus
+public sealed partial class GuidanceCorpus
 {
     public const string ManifestFile = "manifest.json";
 
@@ -18,23 +19,35 @@ public sealed class GuidanceCorpus
     {
         Documents = [.. documents.OrderBy(d => d.Entry.Id, StringComparer.Ordinal)];
 
+        if (Documents.Count == 0)
+            throw new InvalidDataException("A corpus needs at least one, and it holds no document.");
+
         _byId = new Dictionary<string, CorpusDocument>(StringComparer.Ordinal);
         foreach (CorpusDocument document in Documents)
         {
+            // SQL Server compares keys without regard to case or trailing spaces, so ids may differ in neither.
+            if (!DocumentId().IsMatch(document.Entry.Id))
+                throw new InvalidDataException($"'{document.Entry.Id}' is not a path in lower case.");
+
             if (!_byId.TryAdd(document.Entry.Id, document))
                 throw new InvalidDataException($"Two documents have the id '{document.Entry.Id}'.");
         }
 
-        Version = Sha256(string.Join('\n', Documents.Select(d => $"{d.Entry.Id}:{d.Entry.ContentHash}")))[..12];
+        Version = Sha256(string.Join(
+            '\n',
+            Documents.Select(d => $"{d.Entry.Id}:{d.Entry.ContentHash}:{d.Entry.Title}")))[..12];
     }
 
-    /// <summary>The same for the same ids and texts, and different for any others.</summary>
+    /// <summary>The same for the same ids, titles and texts, and different for any others.</summary>
     public string Version { get; }
 
     /// <summary>In the order of their ids.</summary>
     public IReadOnlyList<CorpusDocument> Documents { get; }
 
     public CorpusDocument? Find(string id) => _byId.GetValueOrDefault(id);
+
+    /// <summary>Refuses no documents, two with one id, and an id that is not a path in lower case.</summary>
+    public static GuidanceCorpus Of(IEnumerable<CorpusDocument> documents) => new(documents);
 
     /// <summary>Reads a directory, refusing one whose files and manifest do not say the same.</summary>
     public static GuidanceCorpus Load(string directory)
@@ -82,4 +95,7 @@ public sealed class GuidanceCorpus
 
     private static string Sha256(string text) =>
         Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(text)));
+
+    [GeneratedRegex(@"^[a-z0-9][a-z0-9/_-]*\z")]
+    private static partial Regex DocumentId();
 }

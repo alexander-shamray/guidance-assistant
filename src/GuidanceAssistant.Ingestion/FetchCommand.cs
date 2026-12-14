@@ -19,8 +19,8 @@ public static class FetchCommand
         string[] paths = JsonSerializer.Deserialize<string[]>(await File.ReadAllTextAsync(sourcesFile, ct))
             ?? throw new InvalidDataException($"{sourcesFile} holds no list of paths.");
 
-        IReadOnlyList<CorpusDocument> documents = await client.FetchAsync(paths, ct);
-        await CorpusWriter.WriteAsync(corpusDirectory, documents, ct);
-        return documents.Count;
+        GuidanceCorpus corpus = GuidanceCorpus.Of(await client.FetchAsync(paths, ct));
+        await CorpusWriter.WriteAsync(corpusDirectory, corpus, ct);
+        return corpus.Documents.Count;
     }
 }

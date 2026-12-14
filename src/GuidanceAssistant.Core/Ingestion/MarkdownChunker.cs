@@ -55,7 +55,9 @@ public static partial class MarkdownChunker
     private static IEnumerable<string> Pack(List<string> blocks, ChunkingOptions options)
     {
         string chunk = "";
-        foreach (MarkdownPiece piece in blocks.SelectMany(b => MarkdownBlock.Parse(b).Pieces(options.MaxCharacters)))
+        IEnumerable<MarkdownBlock> parsed =
+            blocks.Select((text, index) => MarkdownBlock.Parse(text, before: index == 0 ? "" : blocks[index - 1]));
+        foreach (MarkdownPiece piece in parsed.SelectMany(block => block.Pieces(options.MaxCharacters)))
         {
             string longer = $"{chunk}{piece.Glue}{piece.Text}";
             if (chunk.Length > 0 && longer.Length <= options.MaxCharacters)
@@ -68,7 +70,7 @@ public static partial class MarkdownChunker
             if (chunk.Length > 0)
             {
                 yield return chunk;
-                overlap = MarkdownBlock.Parse(Blocks(chunk)[^1]).Tail(options.OverlapCharacters);
+                overlap = MarkdownBlock.Parse(Blocks(chunk)[^1], before: "").Tail(options.OverlapCharacters);
             }
 
             string start = $"{piece.Header}{piece.Text}";
@@ -82,7 +84,12 @@ public static partial class MarkdownChunker
 
     // Only line ends are trimmed: the spaces before a nested list's first item are what nests it.
     private static List<string> Blocks(string markdown) =>
-        [.. markdown.Split(MarkdownPiece.BetweenBlocks).Select(block => block.Trim('\n')).Where(block => block.Length > 0)];
+    [
+        .. markdown
+            .Split(MarkdownPiece.BetweenBlocks)
+            .Select(block => block.Trim('\n'))
+            .Where(block => block.Length > 0),
+    ];
 
     private static string Hash(string text) =>
         Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(text)))[..12];

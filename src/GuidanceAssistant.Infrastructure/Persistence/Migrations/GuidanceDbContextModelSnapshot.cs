@@ -24,8 +24,11 @@ namespace GuidanceAssistant.Infrastructure.Persistence.Migrations
 
             modelBuilder.Entity("GuidanceAssistant.Infrastructure.Persistence.IngestRun", b =>
                 {
-                    b.Property<Guid>("Id")
-                        .HasColumnType("uniqueidentifier");
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
 
                     b.Property<string>("Collection")
                         .IsRequired()
@@ -35,17 +38,17 @@ namespace GuidanceAssistant.Infrastructure.Persistence.Migrations
                     b.Property<DateTimeOffset?>("CompletedAt")
                         .HasColumnType("datetimeoffset");
 
-                    b.Property<string>("CorpusVersion")
+                    b.Property<DateTimeOffset>("StartedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("Version")
                         .IsRequired()
                         .HasMaxLength(12)
                         .HasColumnType("nvarchar(12)");
 
-                    b.Property<DateTimeOffset>("StartedAt")
-                        .HasColumnType("datetimeoffset");
-
                     b.HasKey("Id");
 
-                    b.HasIndex("Collection", "StartedAt");
+                    b.HasIndex("Collection", "Id");
 
                     b.ToTable("IngestRuns");
                 });

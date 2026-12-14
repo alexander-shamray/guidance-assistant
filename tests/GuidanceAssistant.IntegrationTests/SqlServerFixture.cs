@@ -38,7 +38,9 @@ public sealed class SqlServerFixture : IAsyncLifetime
             }
             catch (ContainerNotRunningException) when (container < MostContainers)
             {
-                Console.WriteLine($"SQL Server container {container} died at start-up; a new one takes its place.");
+                Console.WriteLine(
+                    $"SQL Server container {container} died at start-up, and a new one takes its place: "
+                    + "microsoft/mssql-docker#974, remove with CU12.");
                 await _sql.DisposeAsync();
                 _sql = Build();
             }

@@ -18,19 +18,33 @@ Console.CancelKeyPress += (_, pressed) =>
     stop.Cancel();
 };
 
-switch (args)
+try
 {
-    case ["fetch"]:
-        await FetchAsync(stop.Token);
-        return 0;
+    switch (args)
+    {
+        case ["fetch"]:
+            await FetchAsync(stop.Token);
+            return 0;
 
-    case ["ingest"]:
-        await IngestAsync(stop.Token);
-        return 0;
+        case ["ingest"]:
+            await IngestAsync(stop.Token);
+            return 0;
 
-    default:
-        await Console.Error.WriteLineAsync("Usage, from the root of the repository: fetch | ingest");
-        return 2;
+        default:
+            await Console.Error.WriteLineAsync("Usage, from the root of the repository: fetch | ingest");
+            return 2;
+    }
+}
+catch (OperationCanceledException) when (stop.IsCancellationRequested)
+{
+    await Console.Error.WriteLineAsync("Stopped. Run the same command again.");
+    return 130;
+}
+catch (Exception e)
+{
+    // Every failure here is for the person who ran the command, and the message is written for them.
+    await Console.Error.WriteLineAsync($"Failed: {e.Message}");
+    return 1;
 }
 
 static async Task FetchAsync(CancellationToken ct)

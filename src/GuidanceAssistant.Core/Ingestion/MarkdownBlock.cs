@@ -3,27 +3,32 @@ using System.Text.RegularExpressions;
 namespace GuidanceAssistant.Core.Ingestion;
 
 /// <summary>A paragraph, a list or a table, as the parts it may be cut between.</summary>
-/// <param name="Header">What each piece of a cut table starts with, and empty for the other two.</param>
-internal sealed partial record MarkdownBlock(IReadOnlyList<string> Parts, string Separator, string Header)
+/// <param name="Header">What each piece of a cut block starts with: a table's header, or a list's introduction.</param>
+internal sealed partial record MarkdownBlock(
+    string Text,
+    IReadOnlyList<string> Parts,
+    string Separator,
+    string Header)
 {
-    private const int HeaderLines = 2;
+    private const int TableHeaderLines = 2;
 
-    private string Text => $"{Header}{string.Join(Separator, Parts)}";
+    private bool IsParagraph => Separator == " ";
 
-    private bool IsTable => Header.Length > 0;
-
-    public static MarkdownBlock Parse(string text)
+    /// <param name="before">The block above, which a list needs when it ends in a colon: "You cannot claim for:".</param>
+    public static MarkdownBlock Parse(string text, string before)
     {
         string[] lines = text.Split('\n');
-        if (text.StartsWith('|') && lines.Length > HeaderLines)
+        if (text.StartsWith('|') && lines.Length > TableHeaderLines)
         {
-            string header = $"{string.Join('\n', lines[..HeaderLines])}\n";
-            return new MarkdownBlock(lines[HeaderLines..], "\n", header);
+            string header = $"{string.Join('\n', lines[..TableHeaderLines])}\n";
+            return new MarkdownBlock(text, lines[TableHeaderLines..], "\n", header);
         }
 
-        return ListItem().IsMatch(text)
-            ? new MarkdownBlock(lines, "\n", Header: "")
-            : new MarkdownBlock(SentenceEnd().Split(text), " ", Header: "");
+        if (!ListItem().IsMatch(text))
+            return new MarkdownBlock(text, SentenceEnd().Split(text), " ", Header: "");
+
+        string introduction = before.EndsWith(':') ? $"{SentenceEnd().Split(before)[^1]}{MarkdownPiece.BetweenBlocks}" : "";
+        return new MarkdownBlock(text, lines, "\n", introduction);
     }
 
     /// <summary>The whole block when it fits a limit, and otherwise its parts, cut between words if need be.</summary>
@@ -32,17 +37,23 @@ internal sealed partial record MarkdownBlock(IReadOnlyList<string> Parts, string
         if (Text.Length <= limit)
             return [new MarkdownPiece(Text, MarkdownPiece.BetweenBlocks, Header: "")];
 
-        IEnumerable<string> parts = IsTable ? Parts : Parts.SelectMany(part => CutBetweenWords(part, limit));
+        // A row of a table is never cut. The first piece of a list stands under its introduction already.
+        bool isTable = Text.StartsWith('|');
+        int room = Math.Max(limit - Header.Length, limit / 2);
+        IEnumerable<string> parts = isTable ? Parts : Parts.SelectMany(part => CutBetweenWords(part, room));
 
         return [.. parts.Select((part, index) => index == 0
-            ? new MarkdownPiece($"{Header}{part}", MarkdownPiece.BetweenBlocks, Header: "")
+            ? new MarkdownPiece(isTable ? $"{Header}{part}" : part, MarkdownPiece.BetweenBlocks, Header: "")
             : new MarkdownPiece(part, Separator, Header))];
     }
 
-    /// <summary>As many whole parts from the end as fit a limit. A table gives none, since it repeats its header.</summary>
+    /// <summary>
+    /// As many whole sentences from the end as fit a limit. Rows and items give none: without what stands above
+    /// them they can say the opposite of what they said.
+    /// </summary>
     public string Tail(int limit)
     {
-        if (IsTable)
+        if (!IsParagraph)
             return "";
 
         string tail = "";
@@ -76,12 +87,4 @@ internal sealed partial record MarkdownBlock(IReadOnlyList<string> Parts, string
 
     [GeneratedRegex(@"(?<=[.!?])\s+")]
     private static partial Regex SentenceEnd();
-}
-
-/// <summary>What a chunk is put together from.</summary>
-/// <param name="Glue">What stands between it and the piece before it in the same chunk.</param>
-/// <param name="Header">What it needs above it when it is the first of a chunk.</param>
-internal sealed record MarkdownPiece(string Text, string Glue, string Header)
-{
-    public const string BetweenBlocks = "\n\n";
 }

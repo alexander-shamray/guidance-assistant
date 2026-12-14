@@ -8,6 +8,8 @@ namespace GuidanceAssistant.Infrastructure.GovUk;
 /// <summary>Turns the HTML of a GOV.UK page into the Markdown the corpus holds.</summary>
 public static partial class GovUkConverter
 {
+    private const string Wrappers = "a, abbr, b, code, em, i, li > p:only-child, span, strong, sub, sup";
+
     /// <summary>
     /// Keeps headings, lists and tables, and reduces everything inside a line to its words, so that a quotation
     /// can be compared with the text as a reader sees it.
@@ -19,7 +21,7 @@ public static partial class GovUkConverter
         foreach (IElement wordless in document.QuerySelectorAll("img, svg, .govuk-button").ToList())
             wordless.Remove();
 
-        foreach (IElement wrapper in document.QuerySelectorAll("a, abbr, span, li > p:only-child").ToList())
+        foreach (IElement wrapper in document.QuerySelectorAll(Wrappers).ToList())
             wrapper.Replace([.. wrapper.ChildNodes]);
 
         Config config = new()

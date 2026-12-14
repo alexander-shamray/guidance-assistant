@@ -161,7 +161,7 @@ public sealed class FetchTests : IDisposable
             document_type = "guide",
             title = "Old",
             public_updated_at = "2014-10-10T17:19:32+01:00",
-            withdrawn_notice = new { explanation = "<p>Out of date</p>", withdrawn_at = "2020-01-01T00:00:00Z" },
+            withdrawn_notice = new { withdrawn_at = "2020-01-01T00:00:00Z" },
             details = new { parts = new[] { new { slug = "a", title = "A", body = "<p>Old.</p>" } } },
         });
 
@@ -234,6 +234,37 @@ public sealed class FetchTests : IDisposable
 
         await Should.ThrowAsync<HttpRequestException>(
             () => FetchCommand.RunAsync(_client, Sources("register-for-vat", "missing"), corpus, Ct));
+
+        CorpusVersion(corpus).ShouldBe(before);
+    }
+
+    [Fact]
+    public async Task A_list_of_no_or_repeated_pages_leaves_the_corpus_directory_as_it_was()
+    {
+        PublishGuide("register-for-vat");
+        string corpus = Path.Combine(_directory.Path, "corpus");
+        await FetchCommand.RunAsync(_client, Sources("register-for-vat"), corpus, Ct);
+        string before = CorpusVersion(corpus);
+
+        await Should.ThrowAsync<InvalidDataException>(() => FetchCommand.RunAsync(_client, Sources(), corpus, Ct));
+        await Should.ThrowAsync<InvalidDataException>(
+            () => FetchCommand.RunAsync(_client, Sources("register-for-vat", "register-for-vat"), corpus, Ct));
+
+        CorpusVersion(corpus).ShouldBe(before);
+    }
+
+    [Fact]
+    public async Task Writing_that_stops_half_way_leaves_the_corpus_directory_as_it_was()
+    {
+        PublishGuide("register-for-vat");
+        string corpus = Path.Combine(_directory.Path, "corpus");
+        await FetchCommand.RunAsync(_client, Sources("register-for-vat"), corpus, Ct);
+        string before = CorpusVersion(corpus);
+        GuidanceCorpus changed = GuidanceCorpus.Of(
+            GuidanceCorpus.Load(corpus).Documents.Select(d => d with { Markdown = "Changed.\n" }));
+
+        await Should.ThrowAsync<OperationCanceledException>(
+            () => CorpusWriter.WriteAsync(corpus, changed, new CancellationToken(canceled: true)));
 
         CorpusVersion(corpus).ShouldBe(before);
     }

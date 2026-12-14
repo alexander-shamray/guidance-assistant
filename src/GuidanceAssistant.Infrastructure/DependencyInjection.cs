@@ -42,7 +42,7 @@ public static class DependencyInjection
             EmbeddingModelOptions model = provider.GetRequiredService<IOptions<EmbeddingModelOptions>>().Value;
             return new SqlServerCollection<string, ChunkRecord>(
                 connection,
-                ChunkRecord.CollectionName(model.Model),
+                ChunkRecord.CollectionName(model.Model, model.Dimensions),
                 new SqlServerCollectionOptions { Definition = ChunkRecord.Definition(model.Dimensions) });
         });
 

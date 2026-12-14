@@ -12,9 +12,8 @@ public sealed class GuidanceDbContext(DbContextOptions<GuidanceDbContext> option
     protected override void OnModelCreating(ModelBuilder modelBuilder) =>
         modelBuilder.Entity<IngestRun>(run =>
         {
-            run.Property(r => r.Id).ValueGeneratedNever();
             run.Property(r => r.Collection).HasMaxLength(128);
-            run.Property(r => r.CorpusVersion).HasMaxLength(12);
-            run.HasIndex(r => new { r.Collection, r.StartedAt });
+            run.Property(r => r.Version).HasMaxLength(12);
+            run.HasIndex(r => new { r.Collection, r.Id });
         });
 }

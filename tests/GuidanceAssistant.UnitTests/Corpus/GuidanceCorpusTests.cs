@@ -76,6 +76,29 @@ public sealed class GuidanceCorpusTests : IDisposable
     }
 
     [Fact]
+    public void Version_changes_when_a_title_changes()
+    {
+        string before = Load(("a", "one\n")).Version;
+        WriteManifest(Entry("a", "one\n") with { Title = "Another title" });
+
+        GuidanceCorpus.Load(_directory.Path).Version.ShouldNotBe(before);
+    }
+
+    [Theory]
+    [InlineData("VAT")]
+    [InlineData("vat ")]
+    [InlineData("")]
+    [InlineData("../vat")]
+    public void An_id_the_database_could_take_for_another_is_refused(string id) =>
+        Should
+            .Throw<InvalidDataException>(() => GuidanceCorpus.Of([new CorpusDocument(Entry(id, "one\n"), "one\n")]))
+            .Message.ShouldContain($"'{id}'");
+
+    [Fact]
+    public void A_corpus_of_nothing_is_refused() =>
+        Should.Throw<InvalidDataException>(() => Load()).Message.ShouldContain("no document");
+
+    [Fact]
     public void A_file_checked_out_with_CRLF_is_the_same_document()
     {
         string version = Load(("a", "one\ntwo\n")).Version;
