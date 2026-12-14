@@ -25,11 +25,12 @@ The integration tests start SQL Server in a container of their own.
 ## Run
 
 SQL Server 2025 and the Aspire Dashboard, which shows traces, metrics and logs
-at <http://localhost:18888>, run beside the service. Choose a password for the
-database. It goes into two files that are not committed:
+at <http://localhost:18888>, run beside the service. The commands here are for
+a Bash shell, which on Windows is Git Bash. They give the database a random
+password and keep it in two files that are not committed:
 
 ```bash
-SQL_PASSWORD='<a strong password>'
+SQL_PASSWORD="Pw1-$(openssl rand -hex 16)"
 echo "SQL_PASSWORD=$SQL_PASSWORD" > deploy/.env
 dotnet user-secrets --project src/GuidanceAssistant.Ingestion set ConnectionStrings:Guidance \
   "Server=127.0.0.1,14330;Database=Guidance;User Id=sa;Password=$SQL_PASSWORD;TrustServerCertificate=True"

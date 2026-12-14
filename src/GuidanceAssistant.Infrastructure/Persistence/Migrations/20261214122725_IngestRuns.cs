@@ -15,9 +15,10 @@ namespace GuidanceAssistant.Infrastructure.Persistence.Migrations
                 name: "IngestRuns",
                 columns: table => new
                 {
-                    Id = table.Column<Guid>(type: "uniqueidentifier", nullable: false),
+                    Id = table.Column<int>(type: "int", nullable: false)
+                        .Annotation("SqlServer:Identity", "1, 1"),
                     Collection = table.Column<string>(type: "nvarchar(128)", maxLength: 128, nullable: false),
-                    CorpusVersion = table.Column<string>(type: "nvarchar(12)", maxLength: 12, nullable: false),
+                    Version = table.Column<string>(type: "nvarchar(12)", maxLength: 12, nullable: false),
                     StartedAt = table.Column<DateTimeOffset>(type: "datetimeoffset", nullable: false),
                     CompletedAt = table.Column<DateTimeOffset>(type: "datetimeoffset", nullable: true)
                 },
@@ -27,9 +28,9 @@ namespace GuidanceAssistant.Infrastructure.Persistence.Migrations
                 });
 
             migrationBuilder.CreateIndex(
-                name: "IX_IngestRuns_Collection_StartedAt",
+                name: "IX_IngestRuns_Collection_Id",
                 table: "IngestRuns",
-                columns: new[] { "Collection", "StartedAt" });
+                columns: new[] { "Collection", "Id" });
         }
 
         /// <inheritdoc />

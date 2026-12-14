@@ -1,3 +1,6 @@
+using System.Globalization;
+using System.Security.Cryptography;
+using System.Text;
 using Microsoft.Extensions.VectorData;
 
 namespace GuidanceAssistant.Core.Ingestion;
@@ -5,6 +8,8 @@ namespace GuidanceAssistant.Core.Ingestion;
 /// <summary>A chunk as the vector store holds it.</summary>
 public sealed class ChunkRecord
 {
+    private const int LongestReadableName = 64;
+
     public string Id { get; set; } = "";
 
     public string DocumentId { get; set; } = "";
@@ -31,7 +36,17 @@ public sealed class ChunkRecord
         ],
     };
 
-    /// <summary>One collection for each model, because vectors of two models cannot be compared.</summary>
-    public static string CollectionName(string embeddingModel) =>
-        $"chunks_{string.Concat(embeddingModel.Select(c => char.IsAsciiLetterOrDigit(c) ? char.ToLowerInvariant(c) : '_'))}";
+    /// <summary>
+    /// One collection for each model and size, because vectors of two models cannot be compared. The hash keeps
+    /// apart the models whose names differ only in what a table's name cannot hold.
+    /// </summary>
+    public static string CollectionName(string embeddingModel, int dimensions)
+    {
+        IEnumerable<char> readable = embeddingModel
+            .Take(LongestReadableName)
+            .Select(c => char.IsAsciiLetterOrDigit(c) ? char.ToLowerInvariant(c) : '_');
+        string hash = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(embeddingModel)))[..8];
+
+        return string.Create(CultureInfo.InvariantCulture, $"chunks_{string.Concat(readable)}_{dimensions}_{hash}");
+    }
 }

@@ -18,12 +18,14 @@ database.
 Search compares the question with every vector and uses no vector index. The
 distance is cosine: 0 is the same direction, and a smaller number is nearer.
 
-Each embedding model has a collection of its own, named after it, because
-vectors of two models cannot be compared.
+Each embedding model has a collection of its own for each vector size, named
+after both, because vectors of two models cannot be compared.
 
-An ingest records when it starts and when it completes. A collection counts as
-ready only if its newest run completed, and then it names the corpus version it
-was filled from.
+An ingest takes a lock on its collection, and a second one at the same time is
+refused. It records when it starts and when it completes. A collection counts as
+ready only if the last run started on it completed. The run carries a version
+made from the ids of all its chunks, so a changed text, title or chunk size
+shows as another version.
 
 ## Consequences
 

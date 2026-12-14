@@ -9,7 +9,7 @@ internal sealed record GovUkPage(
     PageDetails Details);
 
 /// <summary>An empty object on a page that stands.</summary>
-internal sealed record WithdrawnNotice(string? Explanation);
+internal sealed record WithdrawnNotice(string? Explanation, DateTimeOffset? WithdrawnAt);
 
 /// <summary>A guide has parts, a manual has groups of sections, and a section has a body.</summary>
 internal sealed record PageDetails(

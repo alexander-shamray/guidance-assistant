@@ -79,7 +79,7 @@ public sealed class GovUkClient(HttpClient http, TimeProvider clock)
         GovUkPage page = await response.Content.ReadFromJsonAsync<GovUkPage>(Json, ct)
             ?? throw new InvalidDataException($"GOV.UK answered nothing for '{path}'.");
 
-        return page.WithdrawnNotice?.Explanation is null
+        return page.WithdrawnNotice is null or { Explanation: null, WithdrawnAt: null }
             ? page
             : throw new InvalidDataException($"GOV.UK has withdrawn '{path}'.");
     }

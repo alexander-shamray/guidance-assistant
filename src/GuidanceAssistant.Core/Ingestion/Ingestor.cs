@@ -19,7 +19,9 @@ public sealed class Ingestor(
     /// </summary>
     public async Task<IngestReport> IngestAsync(GuidanceCorpus corpus, CancellationToken ct)
     {
-        Guid run = await log.StartedAsync(chunks.Name, corpus.Version, ct);
+        CorpusChunks wanted = CorpusChunks.Of(corpus);
+        await using IAsyncDisposable alone = await log.LockAsync(chunks.Name, ct);
+        int run = await log.StartedAsync(chunks.Name, wanted.Version, ct);
         await chunks.EnsureCollectionExistsAsync(ct);
 
         HashSet<string> stored = await chunks
@@ -27,9 +29,7 @@ public sealed class Ingestor(
             .Select(record => record.Id)
             .ToHashSetAsync(cancellationToken: ct);
 
-        List<GuidanceChunk> wanted =
-            [.. corpus.Documents.SelectMany(document => MarkdownChunker.Split(document, new ChunkingOptions()))];
-        List<GuidanceChunk> missing = [.. wanted.Where(chunk => !stored.Contains(chunk.Id))];
+        List<GuidanceChunk> missing = [.. wanted.Chunks.Where(chunk => !stored.Contains(chunk.Id))];
 
         foreach (GuidanceChunk[] batch in missing.Chunk(BatchSize))
         {
@@ -38,13 +38,13 @@ public sealed class Ingestor(
             await chunks.UpsertAsync(batch.Zip(vectors, ToRecord), ct);
         }
 
-        List<string> stale = [.. stored.Except(wanted.Select(chunk => chunk.Id))];
+        List<string> stale = [.. stored.Except(wanted.Chunks.Select(chunk => chunk.Id))];
         if (stale.Count > 0)
             await chunks.DeleteAsync(stale, ct);
 
         await log.CompletedAsync(run, ct);
 
-        return new IngestReport(missing.Count, wanted.Count - missing.Count, stale.Count);
+        return new IngestReport(missing.Count, wanted.Chunks.Count - missing.Count, stale.Count);
     }
 
     private static string TextToEmbed(GuidanceChunk chunk) => $"{chunk.HeadingPath}\n\n{chunk.Text}";

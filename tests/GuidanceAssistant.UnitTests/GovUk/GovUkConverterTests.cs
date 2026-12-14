@@ -8,6 +8,7 @@ public sealed class GovUkConverterTests
     [InlineData("""<p>See <a href="/vat">the VAT guide</a> first.</p>""", "See the VAT guide first.\n")]
     [InlineData("""<p>Pay <abbr title="Value Added Tax">VAT</abbr> now.</p>""", "Pay VAT now.\n")]
     [InlineData("""<p><a href="/a">the allowance (<abbr title="x">AIA</abbr>)</a>.</p>""", "the allowance (AIA).\n")]
+    [InlineData("<p>Pay <strong>by <em>31</em> January</strong>, <code>SA100</code> m<sup>2</sup>.</p>", "Pay by 31 January, SA100 m2.\n")]
     [InlineData("<p>£90,000\u00a0a year</p>", "£90,000 a year\n")]
     [InlineData("<p>£90,000&nbsp;a year</p>", "£90,000 a year\n")]
     [InlineData("""<p>Before</p><img src="/x.png" alt="a chart"><p>After</p>""", "Before\n\nAfter\n")]

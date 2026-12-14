@@ -14,9 +14,12 @@ Cut every document at its headings. A chunk keeps the document's title and the
 headings above it as its heading path, which is indexed with the text.
 
 A section longer than 1,600 characters is cut between its blocks, then between
-sentences, list items or table rows. The next chunk repeats up to 240
-characters from the end of the one before, or the header row if a table was
-cut. Nothing is repeated across a heading.
+sentences, list items or table rows. Every piece of a cut table repeats its
+header row, and every piece of a cut list the sentence that introduces it. After
+a paragraph the next chunk repeats its last whole sentences, up to 240
+characters. Items and rows are not repeated that way, because an item under
+"You cannot claim for:" says the opposite without those words. Nothing is
+repeated across a heading.
 
 Sizes are in characters, at about four to a token, so that the same corpus
 gives the same chunks whichever embedding model reads them.

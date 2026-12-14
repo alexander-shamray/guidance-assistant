@@ -111,6 +111,40 @@ public sealed partial class MarkdownChunkerTests
     }
 
     [Fact]
+    public void Each_piece_of_a_cut_list_starts_with_the_words_that_introduce_it()
+    {
+        string[] items = [.. Enumerable.Range(1, 6).Select(n => $"- item {n} {new string('x', 30)}")];
+
+        IReadOnlyList<GuidanceChunk> chunks = Split($"You cannot claim for:\n\n{string.Join('\n', items)}\n", Small);
+
+        chunks.Count.ShouldBeGreaterThan(1);
+        chunks.ShouldAllBe(chunk => chunk.Text.StartsWith("You cannot claim for:\n\n- item"));
+        chunks.ShouldAllBe(chunk => chunk.Text.Length <= Small.MaxCharacters);
+        chunks.SelectMany(chunk => chunk.Text.Split('\n').Skip(2)).ShouldBe(items);
+    }
+
+    [Fact]
+    public void Items_of_a_list_are_not_repeated_above_what_follows_it()
+    {
+        string list = $"You cannot claim for:\n\n- {new string('a', 40)}\n- wages";
+        string after = $"You can claim for {new string('b', 50)}.";
+
+        Split($"{list}\n\n{after}\n", Small).Select(chunk => chunk.Text).ShouldBe([list, after]);
+    }
+
+    [Fact]
+    public void The_version_of_the_chunks_changes_with_how_they_are_cut()
+    {
+        GuidanceCorpus corpus = GuidanceCorpus.Of([Document($"{new string('a', 60)}.\n\n{new string('b', 60)}.\n")]);
+
+        CorpusChunks chunks = CorpusChunks.Of(corpus);
+
+        chunks.Version.ShouldMatch("^[0-9a-f]{12}$");
+        CorpusChunks.Of(corpus).Version.ShouldBe(chunks.Version);
+        CorpusChunks.Of(corpus, Small).Version.ShouldNotBe(chunks.Version);
+    }
+
+    [Fact]
     public void A_table_is_not_split_inside_a_row_and_repeats_its_header()
     {
         string[] rows = [.. Enumerable.Range(1, 5).Select(n => $"| Band number {n} | {n}0% of it |")];

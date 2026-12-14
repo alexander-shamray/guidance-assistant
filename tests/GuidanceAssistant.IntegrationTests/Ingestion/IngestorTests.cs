@@ -2,13 +2,15 @@ using GuidanceAssistant.Core.Corpus;
 using GuidanceAssistant.Core.Ingestion;
 using GuidanceAssistant.Core.Models;
 using GuidanceAssistant.Infrastructure;
-using GuidanceAssistant.Infrastructure.GovUk;
 using GuidanceAssistant.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.VectorData;
+using WireMock.RequestBuilders;
+using WireMock.ResponseBuilders;
+using WireMock.Server;
 
 namespace GuidanceAssistant.IntegrationTests.Ingestion;
 
@@ -23,6 +25,8 @@ public sealed class IngestorTests(SqlServerFixture sql) : IAsyncLifetime
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     private Ingestor Ingestor => _scope.ServiceProvider.GetRequiredService<Ingestor>();
+
+    private GuidanceDbContext Database => _scope.ServiceProvider.GetRequiredService<GuidanceDbContext>();
 
     private IIngestLog Log => _scope.ServiceProvider.GetRequiredService<IIngestLog>();
 
@@ -64,26 +68,6 @@ public sealed class IngestorTests(SqlServerFixture sql) : IAsyncLifetime
             .BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true });
     }
 
-    private static async Task<GuidanceCorpus> CorpusAsync(params (string Id, string Markdown)[] documents)
-    {
-        using TemporaryDirectory directory = new();
-        List<CorpusDocument> written =
-        [
-            .. documents.Select(d => new CorpusDocument(
-                new ManifestEntry(
-                    d.Id,
-                    $"Title of {d.Id}",
-                    new Uri($"https://www.gov.uk/{d.Id}"),
-                    UpdatedOn: new DateOnly(2026, 4, 6),
-                    RetrievedOn: new DateOnly(2026, 12, 14),
-                    Licence: "OGL-UK-3.0",
-                    ContentHash: GuidanceCorpus.HashOf(d.Markdown)),
-                d.Markdown)),
-        ];
-        await CorpusWriter.WriteAsync(directory.Path, written, Ct);
-        return GuidanceCorpus.Load(directory.Path);
-    }
-
     private static string Sections(int count) =>
         string.Concat(Enumerable.Range(1, count).Select(n => $"## Section {n}\n\nText of section {n}.\n\n"));
 
@@ -93,20 +77,20 @@ public sealed class IngestorTests(SqlServerFixture sql) : IAsyncLifetime
     [Fact]
     public async Task A_chunk_is_embedded_with_its_headings_and_stored_with_its_text()
     {
-        await Ingestor.IngestAsync(await CorpusAsync(("vat", "## When\n\nAt £90,000.\n")), Ct);
+        await Ingestor.IngestAsync(TestCorpus.Of(("vat", "## When\n\nAt £90,000.\n")), Ct);
 
         _model.Texts.ShouldBe(["Title of vat > When\n\nAt £90,000."]);
         ChunkRecord stored = (await StoredAsync()).Single();
         stored.DocumentId.ShouldBe("vat");
         stored.HeadingPath.ShouldBe("Title of vat > When");
         stored.Text.ShouldBe("At £90,000.");
-        Chunks.Name.ShouldBe("chunks_fake_embedding_0_6b");
+        Chunks.Name.ShouldStartWith("chunks_fake_embedding_0_6b_1024_");
     }
 
     [Fact]
     public async Task A_second_ingest_embeds_nothing()
     {
-        GuidanceCorpus corpus = await CorpusAsync(("a", Sections(40)), ("b", Sections(3)));
+        GuidanceCorpus corpus = TestCorpus.Of(("a", Sections(40)), ("b", Sections(3)));
 
         (await Ingestor.IngestAsync(corpus, Ct)).ShouldBe(new IngestReport(Embedded: 43, Unchanged: 0, Deleted: 0));
         int calls = _model.Calls;
@@ -118,11 +102,11 @@ public sealed class IngestorTests(SqlServerFixture sql) : IAsyncLifetime
     [Fact]
     public async Task A_changed_section_embeds_only_its_own_chunks_and_deletes_the_old_ones()
     {
-        await Ingestor.IngestAsync(await CorpusAsync(("a", "## One\n\nFirst.\n\n## Two\n\nSecond.\n")), Ct);
+        await Ingestor.IngestAsync(TestCorpus.Of(("a", "## One\n\nFirst.\n\n## Two\n\nSecond.\n")), Ct);
         _model.Texts.Clear();
 
         IngestReport report = await Ingestor.IngestAsync(
-            await CorpusAsync(("a", "## One\n\nFirst.\n\n## Two\n\nSecond, changed.\n")),
+            TestCorpus.Of(("a", "## One\n\nFirst.\n\n## Two\n\nSecond, changed.\n")),
             Ct);
 
         report.ShouldBe(new IngestReport(Embedded: 1, Unchanged: 1, Deleted: 1));
@@ -133,7 +117,7 @@ public sealed class IngestorTests(SqlServerFixture sql) : IAsyncLifetime
     [Fact]
     public async Task A_run_stopped_half_way_is_not_ready_and_the_next_run_embeds_only_the_rest()
     {
-        GuidanceCorpus corpus = await CorpusAsync(("a", Sections(40)));
+        GuidanceCorpus corpus = TestCorpus.Of(("a", Sections(40)));
         _model.FailingCall = 2;
 
         await Should.ThrowAsync<HttpRequestException>(() => Ingestor.IngestAsync(corpus, Ct));
@@ -141,25 +125,56 @@ public sealed class IngestorTests(SqlServerFixture sql) : IAsyncLifetime
         (await Log.ReadyVersionAsync(Chunks.Name, Ct)).ShouldBeNull();
 
         (await Ingestor.IngestAsync(corpus, Ct)).ShouldBe(new IngestReport(Embedded: 8, Unchanged: 32, Deleted: 0));
-        (await Log.ReadyVersionAsync(Chunks.Name, Ct)).ShouldBe(corpus.Version);
+        (await Log.ReadyVersionAsync(Chunks.Name, Ct)).ShouldBe(CorpusChunks.Of(corpus).Version);
     }
 
     [Fact]
     public async Task A_run_that_fails_after_a_complete_one_is_not_ready()
     {
-        await Ingestor.IngestAsync(await CorpusAsync(("a", Sections(1))), Ct);
+        await Ingestor.IngestAsync(TestCorpus.Of(("a", Sections(1))), Ct);
         _model.FailingCall = _model.Calls + 1;
 
         await Should.ThrowAsync<HttpRequestException>(
-            async () => await Ingestor.IngestAsync(await CorpusAsync(("a", Sections(2))), Ct));
+            async () => await Ingestor.IngestAsync(TestCorpus.Of(("a", Sections(2))), Ct));
 
         (await Log.ReadyVersionAsync(Chunks.Name, Ct)).ShouldBeNull();
     }
 
     [Fact]
+    public async Task A_second_ingest_at_the_same_time_is_refused_and_changes_nothing()
+    {
+        await Ingestor.IngestAsync(TestCorpus.Of(("a", Sections(1))), Ct);
+        await using (await Log.LockAsync(Chunks.Name, Ct))
+        {
+            GuidanceCorpus other = TestCorpus.Of(("a", Sections(2)));
+
+            (await Should.ThrowAsync<InvalidOperationException>(() => Ingestor.IngestAsync(other, Ct)))
+                .Message.ShouldContain("another ingest", Case.Insensitive);
+        }
+
+        (await StoredAsync()).Count.ShouldBe(1);
+        (await Log.ReadyVersionAsync(Chunks.Name, Ct)).ShouldNotBeNull();
+        (await Ingestor.IngestAsync(TestCorpus.Of(("a", Sections(2))), Ct)).Embedded.ShouldBe(1);
+    }
+
+    [Fact]
+    public async Task The_newest_run_is_the_last_one_started_whatever_the_clock_said()
+    {
+        int first = await Log.StartedAsync("c", "version-one", Ct);
+        await Log.CompletedAsync(first, Ct);
+        await Database.IngestRuns.ExecuteUpdateAsync(
+            set => set.SetProperty(run => run.StartedAt, run => run.StartedAt.AddDays(1)),
+            Ct);
+
+        await Log.StartedAsync("c", "version-two", Ct);
+
+        (await Log.ReadyVersionAsync("c", Ct)).ShouldBeNull();
+    }
+
+    [Fact]
     public async Task Another_collection_is_not_ready()
     {
-        await Ingestor.IngestAsync(await CorpusAsync(("a", Sections(1))), Ct);
+        await Ingestor.IngestAsync(TestCorpus.Of(("a", Sections(1))), Ct);
 
         (await Log.ReadyVersionAsync("chunks_another_model", Ct)).ShouldBeNull();
     }
@@ -171,19 +186,54 @@ public sealed class IngestorTests(SqlServerFixture sql) : IAsyncLifetime
         await using ServiceProvider services = Services(other);
         await using AsyncServiceScope scope = services.CreateAsyncScope();
         await scope.ServiceProvider.GetRequiredService<GuidanceDbContext>().Database.MigrateAsync(Ct);
-        GuidanceCorpus corpus = await CorpusAsync(("a", Sections(1)));
+        GuidanceCorpus corpus = TestCorpus.Of(("a", Sections(1)));
 
-        EmbeddingSizeException failure = await Should.ThrowAsync<EmbeddingSizeException>(
+        EmbeddingMismatchException failure = await Should.ThrowAsync<EmbeddingMismatchException>(
             () => scope.ServiceProvider.GetRequiredService<Ingestor>().IngestAsync(corpus, Ct));
 
         failure.Message.ShouldContain("768");
         failure.Message.ShouldContain("1024");
     }
 
+    [Theory]
+    [InlineData(768, 1)]
+    [InlineData(1024, 2)]
+    public async Task The_registered_model_client_refuses_vectors_of_another_size_or_number(int size, int count)
+    {
+        using WireMockServer server = WireMockServer.Start();
+        server
+            .Given(Request.Create().WithPath("/v1/embeddings"))
+            .RespondWith(Response.Create().WithHeader("Content-Type", "application/json").WithBodyAsJson(new
+            {
+                @object = "list",
+                model = "another",
+                data = Enumerable.Range(0, count).Select(index => new { index, embedding = new float[size] }),
+                usage = new { prompt_tokens = 1, total_tokens = 1 },
+            }));
+        IConfiguration configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["ConnectionStrings:Guidance"] = "Server=127.0.0.1,1",
+                ["Models:Embedding:Endpoint"] = $"{server.Url}/v1",
+                ["Models:Embedding:ApiKey"] = "none",
+                ["Models:Embedding:Model"] = "expected",
+            })
+            .Build();
+        await using ServiceProvider services =
+            new ServiceCollection().AddGuidanceInfrastructure(configuration).BuildServiceProvider();
+
+        EmbeddingMismatchException failure = await Should.ThrowAsync<EmbeddingMismatchException>(
+            () => services
+                .GetRequiredService<IEmbeddingGenerator<string, Embedding<float>>>()
+                .GenerateAsync(["a question"], cancellationToken: Ct));
+
+        failure.Message.ShouldContain(size == 768 ? "768" : "2 vectors");
+    }
+
     [Fact]
     public async Task The_nearest_chunk_comes_first_and_its_score_is_a_distance()
     {
-        await Ingestor.IngestAsync(await CorpusAsync(("a", Sections(5))), Ct);
+        await Ingestor.IngestAsync(TestCorpus.Of(("a", Sections(5))), Ct);
         ReadOnlyMemory<float> question = await _model.GenerateVectorAsync(
             "Title of a > Section 3\n\nText of section 3.",
             cancellationToken: Ct);

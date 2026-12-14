@@ -16,9 +16,9 @@ settings. llama.cpp, Ollama, OpenAI and Azure OpenAI all serve that shape.
 The chat model and the embedding model are configured apart, since they are
 often served apart.
 
-The size of a vector is a setting too. A vector of any other size is refused
-with both sizes in the message, because it means that the endpoint serves
-another model than the one named.
+The size of a vector is a setting too, and is sent with the request, because
+some models can give several. A vector of any other size is refused with both
+sizes in the message.
 
 ## Consequences
 
@@ -26,5 +26,7 @@ another model than the one named.
 - Servers differ inside the same shape. llama.cpp refuses tools together with a
   response schema, for one, so a request that works against one server has to be
   tried against the others.
+- The size check catches a server that ignores the requested size. It does not
+  catch another model that gives the same one.
 - Changing the embedding model means a new ingest into a new collection. The
   old collection stays until someone removes it.
