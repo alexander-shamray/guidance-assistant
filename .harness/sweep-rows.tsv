@@ -1,0 +1,18 @@
+# The rows /bug-sweep and /security-sweep cut this checkout into, read by
+# .claude/scripts/sweep-slices.sh. Tab-separated: kind (bug, security or *),
+# a POSIX extended regular expression over the whole path, anchored here, the
+# row, and what it holds, which the sweeps read. The first matching line wins;
+# row - owns nothing, so a path it matches refuses the run.
+bug	^src/	source	the service: its core, its infrastructure, the HTTP host and the ingestion command
+bug	^tests/	suites	the unit tests and the integration tests over a real SQL Server
+bug	^evals/recordings/	samples	recorded model replies: data the evaluation replays, owned and not read
+bug	^evals/	evals	the evaluation runner, its cases and its thresholds
+security	^evals/recordings/	samples	recorded model replies: data the evaluation replays, owned and not read
+security	^(src|tests|evals)/	source	the service, its tests and the evaluation runner
+*	^data/corpus/	samples	guidance copied from GOV.UK: data, owned and not read
+*	^(data|prompts)/	prompts	the prompts, and the list of pages the corpus is fetched from
+*	^(\.github|\.claude|\.harness)/	tooling	CI, the harness and its `.harness/`, and the command and agent definitions
+*	^(deploy|\.config)/	deploy	the local stack and the tool manifest
+*	^docs/	samples	fenced code in `docs/`, audited as code but excerpt-aware
+*	^.*/.*$	-	a directory no line above names: the run refuses until one owns it
+*	^[^/]+$	deploy	every tracked file at the repository root: the build files, the dotfiles, `CLAUDE.md` and `README.md`
