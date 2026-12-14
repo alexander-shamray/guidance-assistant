@@ -1,5 +1,6 @@
 # Without a profile: what the service needs beside it on a developer's machine.
-#   --profile ollama   the service too, with small models that it downloads
+#   --profile ollama   the service too, with small models that it downloads; docker-compose.gpu.yml beside
+#                      this file gives them an NVIDIA graphics card
 #   --profile app      the service too, with the models that deploy/.env names
 # Every port is on 127.0.0.1 alone, because the dashboard asks nobody who they are.
 name: guidance-assistant
@@ -55,6 +56,8 @@ services:
       Models__Chat__Endpoint: "${CHAT_ENDPOINT:-http://ollama:11434/v1}"
       Models__Chat__ApiKey: "${CHAT_API_KEY:-local}"
       Models__Chat__Model: "${CHAT_MODEL:-qwen3:4b-instruct}"
+      # A small model on a processor alone can take most of a minute, and twice that when it has to repeat itself.
+      RequestTimeoutSeconds: "${REQUEST_TIMEOUT_SECONDS:-180}"
       Auth__ApiKeys__0__Name: local
       Auth__ApiKeys__0__Key: "${API_KEY:-local-development}"
       OTEL_EXPORTER_OTLP_ENDPOINT: http://dashboard:18889

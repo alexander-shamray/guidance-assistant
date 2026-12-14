@@ -14,7 +14,7 @@ builder.Host.UseDefaultServiceProvider(options =>
 
 builder.AddObservability();
 builder.Services.AddCommonProblemDetails();
-builder.Services.AddCommonRequestTimeouts(TimeSpan.FromSeconds(60));
+builder.Services.AddCommonRequestTimeouts(RequestTimeout(builder.Configuration));
 builder.Services.AddApiKeys();
 
 // The corpus and the prompts are copied beside the program, so it finds them wherever it is started from.
@@ -41,6 +41,15 @@ app.MapAsk();
 app.Services.GetRequiredService<PromptTemplate>();
 
 app.Run();
+
+static TimeSpan RequestTimeout(IConfiguration configuration)
+{
+    const string Name = "RequestTimeoutSeconds";
+    int seconds = configuration.GetValue(Name, 60);
+    return seconds > 0
+        ? TimeSpan.FromSeconds(seconds)
+        : throw new InvalidOperationException($"{Name} is {seconds}, and has to be more than 0.");
+}
 
 // Top-level statements compile to an internal Program, which WebApplicationFactory<Program> cannot see.
 public partial class Program;

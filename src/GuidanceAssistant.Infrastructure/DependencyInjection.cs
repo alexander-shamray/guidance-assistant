@@ -101,7 +101,7 @@ public static class DependencyInjection
         return services;
     }
 
-    // One retry: the caller waits a minute at most, and a model can need a third of it for one answer.
+    // One retry: the caller waits a minute by default, and a model can need a third of it for one answer.
     private static OpenAIClient Client(Uri endpoint, string key) => new(
         new ApiKeyCredential(key),
         new OpenAIClientOptions { Endpoint = endpoint, RetryPolicy = new ClientRetryPolicy(maxRetries: 1) });
