@@ -30,7 +30,7 @@ is changed there. `.harness/manifest.json` lists what came that way.
 | [`docs/harness-local.md`](docs/harness-local.md) | What the harness's commands name by role, filled in for this repository |
 | `src/` | The service |
 | `tests/` | The tests, by the kinds `docs/testing.md` names |
-| `data/` | The pages the corpus is fetched from, and the corpus. `fetch` writes it, and nobody edits it by hand |
+| `data/` | `sources.json` lists the pages to fetch. `corpus/` is what `fetch` made of them, and nobody edits it by hand |
 | `deploy/` | The local stack |
 
 ## Rules that hold here only

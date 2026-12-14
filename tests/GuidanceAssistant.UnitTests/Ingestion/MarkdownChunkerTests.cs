@@ -183,16 +183,58 @@ public sealed partial class MarkdownChunkerTests
         chunks.SelectMany(chunk => chunk.Text.Split("\n\n")[1].TrimStart('-', ' ').Split(' ')).ShouldBe(words);
     }
 
-    [Fact]
-    public void An_introduction_longer_than_half_a_chunk_is_not_repeated()
+    [Theory]
+    [InlineData(50, true)]
+    [InlineData(51, false)]
+    public void An_introduction_is_repeated_up_to_half_a_chunk(int length, bool repeated)
     {
+        string introduction = $"{"You cannot claim ".PadRight(length - 3, 'y')}:\n\n";
         string[] items = [.. Enumerable.Range(1, 4).Select(n => $"- item {n} {new string('x', 30)}")];
 
-        IReadOnlyList<GuidanceChunk> chunks =
-            Split($"You cannot claim {new string('y', 60)}:\n\n{string.Join('\n', items)}\n", Small);
+        IReadOnlyList<GuidanceChunk> chunks = Split($"{introduction}{string.Join('\n', items)}\n", Small);
 
-        chunks.Skip(1).ShouldAllBe(chunk => chunk.Text.StartsWith("- item"));
+        introduction.Length.ShouldBe(length);
+        chunks.Skip(1).ShouldAllBe(chunk => chunk.Text.StartsWith($"{(repeated ? introduction : "")}- item"));
         chunks.ShouldAllBe(chunk => chunk.Text.Length <= Small.MaxCharacters);
+    }
+
+    [Fact]
+    public void A_second_paragraph_of_an_item_does_not_end_the_list()
+    {
+        const string Introduction = "You cannot claim for:";
+        string[] blocks = ["- cars", $"  This includes {new string('v', 40)}.", $"- {new string('a', 40)}", "- wages"];
+
+        Split($"{Introduction}\n\n{string.Join("\n\n", blocks)}\n", Small)
+            .Select(chunk => chunk.Text)
+            .ShouldBe(
+            [
+                $"{Introduction}\n\n{blocks[0]}\n\n{blocks[1]}",
+                $"{Introduction}\n\n{blocks[2]}\n\n{blocks[3]}",
+            ]);
+    }
+
+    [Fact]
+    public void A_second_paragraph_stands_under_its_own_item_and_not_under_the_one_nested_before_it()
+    {
+        const string Introduction = "You cannot claim for:";
+        string[] blocks = ["- cars", $"  - {new string('n', 50)}", $"  This includes {new string('v', 40)}."];
+
+        Split($"{Introduction}\n\n{string.Join("\n\n", blocks)}\n", Small)
+            .Select(chunk => chunk.Text)
+            .ShouldBe(
+            [
+                $"{Introduction}\n\n{blocks[0]}\n\n{blocks[1]}",
+                $"{Introduction}\n\n{blocks[0]}\n{blocks[2]}",
+            ]);
+    }
+
+    [Fact]
+    public void A_second_paragraph_of_an_item_is_not_repeated_above_what_follows_the_list()
+    {
+        string list = $"You cannot claim for:\n\n- cars\n\n  {new string('v', 40)}. Vans too.";
+        string after = $"You can claim for {new string('b', 50)}.";
+
+        Split($"{list}\n\n{after}\n", Small).Select(chunk => chunk.Text).ShouldBe([list, after]);
     }
 
     [Fact]
