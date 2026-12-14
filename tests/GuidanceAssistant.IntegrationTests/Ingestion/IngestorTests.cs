@@ -200,7 +200,7 @@ public sealed class IngestorTests(SqlServerFixture sql) : IAsyncLifetime
     [InlineData(1024, 2)]
     public async Task The_registered_model_client_refuses_vectors_of_another_size_or_number(int size, int count)
     {
-        using WireMockServer server = WireMockServer.Start();
+        using WireMockServer server = LoopbackServer.Start();
         server
             .Given(Request.Create().WithPath("/v1/embeddings"))
             .RespondWith(Response.Create().WithHeader("Content-Type", "application/json").WithBodyAsJson(new
