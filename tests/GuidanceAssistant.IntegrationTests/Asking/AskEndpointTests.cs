@@ -17,6 +17,7 @@ using Microsoft.Extensions.AI;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
+using Microsoft.Extensions.Logging;
 using WireMock.RequestBuilders;
 using WireMock.ResponseBuilders;
 using WireMock.Server;
@@ -202,7 +203,11 @@ public sealed class AskEndpointTests(SqlServerFixture sql) : IDisposable
     [Fact]
     public async Task Two_invalid_replies_are_a_bad_gateway_that_shows_neither()
     {
-        WebApplicationFactory<Program> host = Host(Invented, Invented);
+        using LogLines log = new();
+        WebApplicationFactory<Program> host = Host(services => services
+            .AddSingleton<ILoggerProvider>(log)
+            .Replace(ServiceDescriptor.Singleton<IChatClient>(new ScriptedChatClient(Invented, "Not JSON, 85,000.")))
+            .Replace(FakeEmbeddings()));
         await IngestAsync(host, _corpus);
 
         (HttpStatusCode status, JsonElement body) = await AskAsync(host, CoveredQuestion);
@@ -210,6 +215,10 @@ public sealed class AskEndpointTests(SqlServerFixture sql) : IDisposable
         status.ShouldBe(HttpStatusCode.BadGateway);
         body.GetProperty("code").GetString().ShouldBe("answer.invalid");
         body.GetRawText().ShouldNotContain("85,000");
+        string line = log.Lines.Where(text => text.Contains("not accepted")).ShouldHaveSingleItem();
+        line.ShouldStartWith("Warning");
+        line.ShouldContain("FailedCheck, then NotJson, 20 tokens");
+        log.Lines.ShouldAllBe(text => !text.Contains("85,000") && !text.Contains(Passage));
     }
 
     /// <summary>A host whose chat or embedding model is the real client, over a server of the test's own.</summary>
@@ -294,19 +303,38 @@ public sealed class AskEndpointTests(SqlServerFixture sql) : IDisposable
         await IngestAsync(Host(), _corpus);
         using WireMockServer server = LoopbackServer.Start();
         server.Given(Request.Create()).RespondWith(Response.Create().WithDelay(TimeSpan.FromSeconds(20)));
-        WebApplicationFactory<Program> host = HostOver(Chat, server.Url!, services => services
-            .PostConfigure<RequestTimeoutOptions>(options => options.DefaultPolicy = new RequestTimeoutPolicy
-            {
-                Timeout = TimeSpan.FromSeconds(2),
-                TimeoutStatusCode = options.DefaultPolicy!.TimeoutStatusCode,
-                WriteTimeoutResponse = options.DefaultPolicy.WriteTimeoutResponse,
-            }));
 
-        (HttpStatusCode status, JsonElement body) = await AskAsync(host, CoveredQuestion);
+        (HttpStatusCode status, JsonElement body) =
+            await AskAsync(HostOver(Chat, server.Url!, ShortTimeout), CoveredQuestion);
 
         status.ShouldBe(HttpStatusCode.GatewayTimeout);
         body.GetProperty("code").GetString().ShouldBe("request.timed_out");
     }
+
+    [Theory]
+    [InlineData(Chat)]
+    [InlineData(Embedding)]
+    public async Task A_model_that_drops_the_connection_and_then_hangs_is_a_gateway_timeout(string model)
+    {
+        await IngestAsync(Host(), _corpus);
+        using DroppingServer server = new();
+
+        (HttpStatusCode status, JsonElement body) =
+            await AskAsync(HostOver(model, server.Url, ShortTimeout), CoveredQuestion);
+
+        server.Connections.ShouldBe(2);
+        status.ShouldBe(HttpStatusCode.GatewayTimeout);
+        body.GetProperty("code").GetString().ShouldBe("request.timed_out");
+    }
+
+    // Longer than the client waits before its one retry, which is under two seconds.
+    private static void ShortTimeout(IServiceCollection services) => services
+        .PostConfigure<RequestTimeoutOptions>(options => options.DefaultPolicy = new RequestTimeoutPolicy
+        {
+            Timeout = TimeSpan.FromSeconds(4),
+            TimeoutStatusCode = options.DefaultPolicy!.TimeoutStatusCode,
+            WriteTimeoutResponse = options.DefaultPolicy.WriteTimeoutResponse,
+        });
 
     [Fact]
     public async Task An_embedding_of_another_size_is_service_unavailable_and_names_both_sizes()

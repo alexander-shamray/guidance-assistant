@@ -34,7 +34,8 @@ Titles and links come from the corpus manifest and never from the model.
   meaning. That too is for the evaluation.
 - The reply has a limit of tokens. One that reaches it is cut off in the middle
   of its JSON, so the prompt allows five citations and the second attempt is
-  asked to be shorter.
+  asked to be shorter. An answer that lists ten conditions therefore quotes
+  fewer than it states, and a reader cannot tell which ones were checked.
 - A model that paraphrases where it should quote costs a second call.
 - The caller waits for the whole answer, since nothing can be shown before it
   is checked.
