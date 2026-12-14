@@ -31,6 +31,7 @@ is changed there. `.harness/manifest.json` lists what came that way.
 | `src/` | The service |
 | `tests/` | The tests, by the kinds `docs/testing.md` names |
 | `data/` | `sources.json` lists the pages to fetch. `corpus/` is what `fetch` made of them, and nobody edits it by hand |
+| `prompts/` | The prompts, a file for each version ([record 6](docs/adr/0006-prompt-versions.md)) |
 | `deploy/` | The local stack |
 
 ## Rules that hold here only
