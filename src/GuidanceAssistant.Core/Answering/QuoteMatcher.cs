@@ -15,7 +15,11 @@ public static partial class QuoteMatcher
     /// bars of a table, the bullets of a list, and whether quotation marks are curly. A quote that starts or ends
     /// inside a word or a number is not found, because "£90" is not what "£90,000" says.
     /// </summary>
-    public static bool Contains(string source, string quote)
+    public static bool Contains(string source, string quote) =>
+        // As it stands first: a quote on one line may have kept the bullets that the source has on lines of their own.
+        Holds(source, quote) || Holds(Bullet().Replace(source, " "), Bullet().Replace(quote, " "));
+
+    private static bool Holds(string source, string quote)
     {
         string wanted = Normalise(quote);
         if (wanted.Length < ShortestQuote)
@@ -54,14 +58,14 @@ public static partial class QuoteMatcher
         && at > 0 && char.IsLetterOrDigit(text[at - 1])
         && at + 1 < text.Length && char.IsLetterOrDigit(text[at + 1]);
 
-    // Only before a space, so that a line may begin with a negative number.
+    // Only before a space: a line that begins with "-5%" begins with a number.
     [GeneratedRegex(@"^\s*[-*•]\s", RegexOptions.Multiline | RegexOptions.CultureInvariant)]
     private static partial Regex Bullet();
 
     private static string Normalise(string text)
     {
         StringBuilder normal = new(text.Length);
-        foreach (char c in Bullet().Replace(text, " "))
+        foreach (char c in text)
         {
             char plain = c switch
             {
