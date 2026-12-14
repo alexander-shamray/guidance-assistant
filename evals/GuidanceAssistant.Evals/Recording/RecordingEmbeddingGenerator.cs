@@ -19,7 +19,7 @@ public sealed class RecordingEmbeddingGenerator(
         List<(string Key, string Text)> wanted =
             [.. values.Select(text => (RequestKey.ForEmbedding(model, text), text))];
         List<(string Key, string Text)> missing =
-            [.. wanted.Where(item => mode == RecordingMode.RecordAll || store.FindVector(item.Key) is null)];
+            [.. wanted.Where(item => store.FindVector(item.Key) is null)];
 
         if (missing.Count > 0)
         {

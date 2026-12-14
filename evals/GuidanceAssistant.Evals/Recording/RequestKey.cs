@@ -12,8 +12,16 @@ namespace GuidanceAssistant.Evals.Recording;
 /// </summary>
 public static class RequestKey
 {
-    public static string ForChat(string kind, string model, IEnumerable<ChatMessage> messages, ChatOptions? options) =>
-        Hash(new JsonObject
+    /// <exception cref="NotSupportedException">The options hold something that no hash can be made of.</exception>
+    public static string ForChat(string kind, string model, IEnumerable<ChatMessage> messages, ChatOptions? options)
+    {
+        if (options?.RawRepresentationFactory is not null)
+        {
+            throw new NotSupportedException(
+                $"{nameof(ChatOptions.RawRepresentationFactory)} is code, so a recording cannot tell when it changes.");
+        }
+
+        return Hash(new JsonObject
         {
             ["kind"] = kind,
             ["model"] = model,
@@ -23,6 +31,7 @@ public static class RequestKey
             ["options"] = JsonSerializer.SerializeToNode(options, AIJsonUtilities.DefaultOptions),
             ["tools"] = new JsonArray([.. (options?.Tools ?? []).Select(Tool)]),
         });
+    }
 
     /// <param name="model">Names whatever the vector depends on besides the text, so its size too.</param>
     public static string ForEmbedding(string model, string text) =>

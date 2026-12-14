@@ -12,7 +12,7 @@ public sealed class RecordingTests : IDisposable
 
     public void Dispose() => _directory.Dispose();
 
-    private RecordingStore Store() => new(_directory.Path);
+    private RecordingStore Store(bool forget = false) => new(_directory.Path, forget);
 
     private RecordingChatClient Chat(
         IChatClient? inner,
@@ -61,6 +61,10 @@ public sealed class RecordingTests : IDisposable
         { "another setting", Key(change: options => options.TopP = 0.5f) },
         { "no tools", Key(change: options => options.Tools = []) },
         { "tool's name", Key(change: options => options.Tools = [AIFunctionFactory.Create(() => 1, "second_tool")]) },
+        {
+            "tool's description",
+            Key(change: options => options.Tools = [AIFunctionFactory.Create(() => 1, "first_tool", "Says one.")])
+        },
         {
             "tool's parameters",
             Key(change: options => options.Tools = [AIFunctionFactory.Create((int year) => year, "first_tool")])
@@ -144,10 +148,8 @@ public sealed class RecordingTests : IDisposable
     {
         RecordingStore store = Store();
         ChatMessage[] request = [new(ChatRole.User, "When?")];
-        store.Add(
-            "chat",
-            RequestKey.ForChat("chat", "a-model", request, options: null),
-            new ChatRecording("Now.", "a-model", "stop", 1, 1, 2, ElapsedMilliseconds: 1500));
+        string key = RequestKey.ForChat("chat", "a-model", request, options: null);
+        store.Add("chat", "a-case", new ChatRecording(key, "Now.", "a-model", "stop", 1, 1, 2, ElapsedMilliseconds: 1500));
         RecordingChatClient replay = Chat(inner: null, RecordingMode.Replay, store);
 
         await replay.GetResponseAsync(request, cancellationToken: Ct);
@@ -162,10 +164,85 @@ public sealed class RecordingTests : IDisposable
         using ScriptedChatClient model = new("Old.", "New.");
         await Chat(model, RecordingMode.Record).GetResponseAsync("When?", cancellationToken: Ct);
 
-        await Chat(model, RecordingMode.RecordAll).GetResponseAsync("When?", cancellationToken: Ct);
+        RecordingChatClient again = Chat(model, RecordingMode.Record, Store(forget: true));
+        await again.GetResponseAsync("When?", cancellationToken: Ct);
+        (await again.GetResponseAsync("When?", cancellationToken: Ct)).Text.ShouldBe("New.", "Once in a run is enough.");
 
         (await Chat(inner: null, RecordingMode.Replay).GetResponseAsync("When?", cancellationToken: Ct))
             .Text.ShouldBe("New.");
+    }
+
+    [Fact]
+    public async Task Vectors_are_recorded_again_too_and_once_for_each_text()
+    {
+        using CountingGenerator model = new();
+        RecordingStore old = Store();
+        await Embeddings(model, RecordingMode.Record, old).GenerateAsync(["a"], cancellationToken: Ct);
+        old.Save();
+
+        RecordingEmbeddingGenerator again = Embeddings(model, RecordingMode.Record, Store(forget: true));
+        await again.GenerateAsync(["a"], cancellationToken: Ct);
+        await again.GenerateAsync(["a"], cancellationToken: Ct);
+
+        model.Texts.ShouldBe(["a", "a"]);
+    }
+
+    [Fact]
+    public async Task A_run_that_stopped_has_kept_its_replies_and_its_vectors()
+    {
+        using ScriptedChatClient model = new("Now.");
+        using CountingGenerator embedder = new();
+        RecordingStore stopped = Store();
+        await Chat(model, RecordingMode.Record, stopped).GetResponseAsync("When?", cancellationToken: Ct);
+        await Embeddings(embedder, RecordingMode.Record, stopped).GenerateAsync(["a"], cancellationToken: Ct);
+
+        await Chat(inner: null, RecordingMode.Replay).GetResponseAsync("When?", cancellationToken: Ct);
+        await Embeddings(null, RecordingMode.Replay, Store()).GenerateAsync(["a"], cancellationToken: Ct);
+    }
+
+    [Fact]
+    public async Task A_reply_is_in_a_file_named_after_its_case_and_a_changed_request_takes_its_place()
+    {
+        using ScriptedChatClient model = new("Old.", "Repaired.", "New.", "Repaired again.");
+        await RunAsync("When?", "Again.");
+        await RunAsync("When exactly?", "Once more.");
+
+        Directory.EnumerateFiles(Path.Combine(_directory.Path, "chat")).Select(Path.GetFileName).Order()
+            .ShouldBe(["vat-2.json", "vat.json"]);
+        File.ReadAllText(Path.Combine(_directory.Path, "chat", "vat.json")).ShouldContain("New.");
+        File.ReadAllText(Path.Combine(_directory.Path, "chat", "vat-2.json")).ShouldContain("Repaired again.");
+
+        async Task RunAsync(params string[] questions)
+        {
+            RecordingStore store = Store();
+            RecordingChatClient chat = Chat(model, RecordingMode.Record, store);
+            chat.Subject = "vat";
+            foreach (string question in questions)
+                await chat.GetResponseAsync(question, cancellationToken: Ct);
+            store.Save();
+        }
+    }
+
+    [Fact]
+    public async Task What_a_recording_cannot_hold_is_refused()
+    {
+        using ScriptedChatClient model = new("Now.");
+        ChatOptions raw = new() { RawRepresentationFactory = _ => new object() };
+        using CallingClient calling = new();
+
+        await Should.ThrowAsync<NotSupportedException>(
+            () => Chat(model, RecordingMode.Record).GetResponseAsync("When?", raw, Ct));
+        await Should.ThrowAsync<NotSupportedException>(
+            () => Chat(calling, RecordingMode.Record).GetResponseAsync("When?", cancellationToken: Ct));
+    }
+
+    [Fact]
+    public async Task No_vector_is_taken_for_a_secret()
+    {
+        using CountingGenerator model = new();
+        await Embeddings(model, RecordingMode.Record, Store()).GenerateAsync(["a"], cancellationToken: Ct);
+
+        File.ReadAllText(Path.Combine(_directory.Path, "embeddings.jsonl")).ShouldNotContain("\"key\"");
     }
 
     [Fact]
@@ -234,6 +311,16 @@ public sealed class RecordingTests : IDisposable
         }
 
         File.ReadAllText(Directory.EnumerateFiles(Path.Combine(_directory.Path, "chat")).Single()).ShouldContain("£");
+    }
+
+    /// <summary>A model that replies with a call of a tool.</summary>
+    private sealed class CallingClient() : DelegatingChatClient(new ScriptedChatClient())
+    {
+        public override Task<ChatResponse> GetResponseAsync(
+            IEnumerable<ChatMessage> messages,
+            ChatOptions? options = null,
+            CancellationToken cancellationToken = default) => Task.FromResult(
+                new ChatResponse(new ChatMessage(ChatRole.Assistant, [new FunctionCallContent("1", "first_tool")])));
     }
 
     private sealed class CountingGenerator : IEmbeddingGenerator<string, Embedding<float>>

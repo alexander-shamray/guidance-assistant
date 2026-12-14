@@ -31,6 +31,10 @@ public sealed class ThresholdGateTests
     }
 
     [Fact]
+    public void A_score_that_is_not_a_number_is_a_failure() =>
+        Failures(new() { ["factRecall"] = double.NaN }, new() { ["factRecall"] = 0.9 }).ShouldHaveSingleItem();
+
+    [Fact]
     public void A_metric_with_no_threshold_is_a_failure() =>
         Failures(new() { ["factRecall"] = 1 }, []).Single().ShouldContain("factRecall");
 

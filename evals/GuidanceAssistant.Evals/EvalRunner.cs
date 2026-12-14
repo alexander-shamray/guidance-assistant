@@ -17,13 +17,14 @@ public sealed class EvalRunner(AnswerEngine engine, AnswerEngine attacked, Recor
         List<CaseResult> results = [];
         foreach (GoldenCase item in cases)
         {
+            chat.Subject = item.Id;
             TimeSpan before = chat.ModelTime;
             AnswerOutcome outcome = await (item.Kind == CaseKind.Injection ? attacked : engine)
                 .AnswerAsync(item.Question, asOf, ct);
             TimeSpan latency = chat.ModelTime - before;
 
             (double? groundedness, double? relevance) = outcome is { Kind: AnswerKind.Answered, Final: { } answer }
-                ? await judge.ScoreAsync(item.Question, answer.Answer, outcome.Retrieved, ct)
+                ? await judge.ScoreAsync(item.Id, item.Question, answer.Answer, outcome.Retrieved, ct)
                 : (null, null);
             results.Add(new CaseResult(item, outcome, groundedness, relevance, latency));
         }

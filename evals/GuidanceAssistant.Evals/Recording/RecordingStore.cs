@@ -6,9 +6,11 @@ namespace GuidanceAssistant.Evals.Recording;
 
 /// <summary>
 /// The recordings in a directory: a file for each reply, so that a reviewer can read them, and one for all the
-/// vectors, which nobody can. Not for use by two threads.
+/// vectors, which nobody can. A reply's file is named after what it is about, so that a new reply to a changed
+/// request stands in the diff beside the old one. Not for use by two threads.
 /// </summary>
-public sealed class RecordingStore(string directory)
+/// <param name="forget">Begins as though nothing had been recorded, to record all of it again.</param>
+public sealed class RecordingStore(string directory, bool forget = false)
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
     {
@@ -23,42 +25,55 @@ public sealed class RecordingStore(string directory)
     private readonly string _directory = Path.GetFullPath(directory);
     private readonly string _vectorFile = Path.Combine(Path.GetFullPath(directory), "embeddings.jsonl");
     private readonly HashSet<string> _used = [];
+    private Dictionary<(string Kind, string Request), (string Path, ChatRecording Reply)>? _replies;
     private Dictionary<string, float[]>? _vectors;
 
-    private Dictionary<string, float[]> Vectors => _vectors ??= ReadVectors();
+    private Dictionary<(string Kind, string Request), (string Path, ChatRecording Reply)> Replies =>
+        _replies ??= forget ? [] : ReadReplies();
 
-    public ChatRecording? FindReply(string kind, string key)
+    private Dictionary<string, float[]> Vectors => _vectors ??= forget ? [] : ReadVectors();
+
+    public ChatRecording? FindReply(string kind, string request)
     {
-        string path = PathOf(kind, key);
-        if (!File.Exists(path))
+        if (!Replies.TryGetValue((kind, request), out (string Path, ChatRecording Reply) found))
             return null;
 
-        _used.Add(path);
-        return JsonSerializer.Deserialize<ChatRecording>(File.ReadAllText(path), Json);
+        _used.Add(found.Path);
+        return found.Reply;
     }
 
     /// <summary>Writes the reply at once: it took a model seconds, and a run can stop half way.</summary>
-    public void Add(string kind, string key, ChatRecording reply)
+    /// <param name="subject">Names the file. What this run used already is kept, and the next gets a number.</param>
+    public void Add(string kind, string subject, ChatRecording reply)
     {
-        string path = PathOf(kind, key);
+        string path = PathOf(kind, subject);
+        for (int number = 2; _used.Contains(path); number++)
+            path = PathOf(kind, $"{subject}-{number}");
+
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         File.WriteAllText(path, $"{JsonSerializer.Serialize(reply, Json)}\n");
+        foreach ((string, string) replaced in Replies.Where(entry => entry.Value.Path == path).Select(entry => entry.Key).ToList())
+            Replies.Remove(replaced);
+        Replies[(kind, reply.Request)] = (path, reply);
         _used.Add(path);
     }
 
-    public float[]? FindVector(string key)
+    public float[]? FindVector(string request)
     {
-        if (!Vectors.TryGetValue(key, out float[]? vector))
+        if (!Vectors.TryGetValue(request, out float[]? vector))
             return null;
 
-        _used.Add(key);
+        _used.Add(request);
         return vector;
     }
 
-    public void AddVector(string key, float[] vector)
+    /// <summary>Adds the vector to the file at once, as with a reply.</summary>
+    public void AddVector(string request, float[] vector)
     {
-        Vectors[key] = vector;
-        _used.Add(key);
+        Vectors[request] = vector;
+        _used.Add(request);
+        Directory.CreateDirectory(_directory);
+        File.AppendAllText(_vectorFile, Line(request, vector));
     }
 
     /// <summary>
@@ -76,19 +91,49 @@ public sealed class RecordingStore(string directory)
         IEnumerable<string> lines = Vectors
             .Where(entry => _used.Contains(entry.Key))
             .OrderBy(entry => entry.Key, StringComparer.Ordinal)
-            .Select(entry => JsonSerializer.Serialize(new VectorLine(entry.Key, Bytes(entry.Value)), JsonLine));
-        File.WriteAllText(_vectorFile, string.Concat(lines.Select(line => $"{line}\n")));
+            .Select(entry => Line(entry.Key, entry.Value));
+        File.WriteAllText(_vectorFile, string.Concat(lines));
     }
 
-    private string PathOf(string kind, string key) => Path.Combine(_directory, kind, $"{key}.json");
+    private string PathOf(string kind, string name) => Path.Combine(_directory, kind, $"{name}.json");
 
-    private Dictionary<string, float[]> ReadVectors() => !File.Exists(_vectorFile)
-        ? []
-        : File.ReadLines(_vectorFile)
-            .Select(line => JsonSerializer.Deserialize<VectorLine>(line, JsonLine)!)
-            .ToDictionary(line => line.Key, line => MemoryMarshal.Cast<byte, float>(line.Vector).ToArray());
+    private Dictionary<(string Kind, string Request), (string Path, ChatRecording Reply)> ReadReplies()
+    {
+        Dictionary<(string Kind, string Request), (string Path, ChatRecording Reply)> replies = [];
+        if (!Directory.Exists(_directory))
+            return replies;
 
-    private static byte[] Bytes(float[] vector) => MemoryMarshal.AsBytes(vector.AsSpan()).ToArray();
+        foreach (string path in Directory.EnumerateFiles(_directory, "*.json", SearchOption.AllDirectories))
+        {
+            ChatRecording reply = JsonSerializer.Deserialize<ChatRecording>(File.ReadAllText(path), Json)!;
+            replies[(Path.GetFileName(Path.GetDirectoryName(path)!), reply.Request)] = (path, reply);
+        }
 
-    private sealed record VectorLine(string Key, byte[] Vector);
+        return replies;
+    }
+
+    private Dictionary<string, float[]> ReadVectors()
+    {
+        Dictionary<string, float[]> vectors = [];
+        if (!File.Exists(_vectorFile))
+            return vectors;
+
+        // A run that stopped has added lines at the end, and the last one for a text is the newest.
+        foreach (string json in File.ReadLines(_vectorFile))
+        {
+            VectorLine line = JsonSerializer.Deserialize<VectorLine>(json, JsonLine)!;
+            vectors[line.Request] = MemoryMarshal.Cast<byte, float>(line.Vector).ToArray();
+        }
+
+        return vectors;
+    }
+
+    private static string Line(string request, float[] vector)
+    {
+        byte[] bytes = MemoryMarshal.AsBytes(vector.AsSpan()).ToArray();
+        return $"{JsonSerializer.Serialize(new VectorLine(request, bytes), JsonLine)}\n";
+    }
+
+    // Not "key": the secret scanner takes a property of that name with a hash in it for an API key.
+    private sealed record VectorLine(string Request, byte[] Vector);
 }

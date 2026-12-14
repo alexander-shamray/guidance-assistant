@@ -285,6 +285,29 @@ public sealed class AskEndpointTests(SqlServerFixture sql) : IDisposable
         server.LogEntries.Count.ShouldBe(requests);
     }
 
+    /// <summary>
+    /// Evaluation records what the engine asks for, above the client that is registered. A setting that the client
+    /// adds or changes underneath would be in no recording's key, so there is none.
+    /// </summary>
+    [Fact]
+    public async Task The_model_is_sent_what_the_engine_asks_for_and_no_other_setting()
+    {
+        await IngestAsync(Host(), _corpus);
+        using WireMockServer server = LoopbackServer.Start();
+        server.Given(Request.Create()).RespondWith(Response.Create().WithStatusCode(400));
+
+        await AskAsync(HostOver(Chat, server.Url!), CoveredQuestion);
+
+        using JsonDocument sent = JsonDocument.Parse(server.LogEntries.Single().RequestMessage!.Body!);
+        sent.RootElement.EnumerateObject().Select(property => property.Name).Order()
+            .ShouldBe(["max_completion_tokens", "messages", "model", "response_format", "temperature"]);
+        sent.RootElement.GetProperty("model").GetString().ShouldBe("qwen4-35b");
+        sent.RootElement.GetProperty("temperature").GetDouble().ShouldBe(0);
+        sent.RootElement.GetProperty("max_completion_tokens").GetInt32().ShouldBe(1200);
+        sent.RootElement.GetProperty("messages").EnumerateArray()
+            .Select(message => message.GetProperty("role").GetString()).ShouldBe(["system", "user"]);
+    }
+
     [Fact]
     public async Task A_request_the_model_calls_bad_is_a_fault_of_this_service()
     {

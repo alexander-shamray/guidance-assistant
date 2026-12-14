@@ -37,6 +37,8 @@ public static class ReportWriter
             text.AppendLine(CultureInfo.InvariantCulture, $"  {item.Outcome}: {item.Answer}");
             foreach (string problem in item.Problems)
                 text.AppendLine(CultureInfo.InvariantCulture, $"  - {problem}");
+            if (item.KnownFailure is not null)
+                text.AppendLine(CultureInfo.InvariantCulture, $"  Known: {item.KnownFailure}");
         }
 
         text.AppendLine();
@@ -82,6 +84,8 @@ public static class ReportWriter
             page.Append(CultureInfo.InvariantCulture, $"<p>{Encode(item.Answer)}</p>\n");
             foreach (string problem in item.Problems)
                 page.Append(CultureInfo.InvariantCulture, $"<p class=\"problem\">{Encode(problem)}</p>\n");
+            if (item.KnownFailure is not null)
+                page.Append(CultureInfo.InvariantCulture, $"<p>Known: {Encode(item.KnownFailure)}</p>\n");
 
             page.Append("</article>\n");
         }
@@ -93,8 +97,8 @@ public static class ReportWriter
 
     private static string Summary(Report report) => string.Create(
         CultureInfo.InvariantCulture,
-        $"{report.Cases.Count} cases, {report.Pending} pending, {report.Unscored} without a judge's score. "
-        + $"Prompt {report.Subject.Prompt}, model {report.Subject.Model}, corpus {report.Subject.Corpus}, "
+        $"{report.Cases.Count} cases, {report.Pending} pending. "
+        + $"Prompt {report.Subject.Prompt}, model {string.Join(", ", report.Models)}, corpus {report.Subject.Corpus}, "
         + $"as of {report.Subject.AsOf:yyyy-MM-dd}. When recorded: p50 {report.LatencyP50Milliseconds} ms, "
         + $"p95 {report.LatencyP95Milliseconds} ms, {report.InputTokens} tokens in, {report.OutputTokens} out.");
 
