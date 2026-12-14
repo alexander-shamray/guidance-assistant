@@ -36,7 +36,8 @@ jobs:
       - run: dotnet build --no-restore --configuration Release
       # Apart from the tests, so that a slow download is not taken for a slow test.
       - name: Pull the SQL Server image
-        run: docker pull --quiet "$(sed -n 's|.*image: \(mcr.microsoft.com/mssql/server:.*\)|\1|p' deploy/docker-compose.yml)"
+        run: |
+          docker pull --quiet "$(sed -n 's|.*image: \(mcr.microsoft.com/mssql/server:.*\)|\1|p' deploy/docker-compose.yml)"
       - run: dotnet test --no-build --configuration Release
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
