@@ -34,5 +34,7 @@ public static class ApiKeyExtensions
 
     // A server trims a header's value, so a key that ends in a line break would never match.
     private static bool IsComplete(ApiKey key) =>
-        !string.IsNullOrWhiteSpace(key.Name) && key.Key.Length > 0 && key.Key.All(c => c is > ' ' and <= '~');
+        !string.IsNullOrWhiteSpace(key.Name)
+        && !string.IsNullOrEmpty(key.Key)
+        && key.Key.All(c => c is > ' ' and <= '~');
 }

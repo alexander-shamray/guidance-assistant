@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace GuidanceAssistant.IntegrationTests;
@@ -105,6 +106,18 @@ public sealed class HostTests : IDisposable
         using WebApplicationFactory<Program> host = _host.WithWebHostBuilder(web => web
             .UseSetting("Auth:ApiKeys:0:Name", name)
             .UseSetting("Auth:ApiKeys:0:Key", key));
+
+        Should.Throw<Exception>(() => host.CreateClient()).ToString().ShouldContain("Auth:ApiKeys");
+    }
+
+    [Fact]
+    public void A_host_whose_settings_file_holds_a_null_key_does_not_start()
+    {
+        using MemoryStream settings = new("""{"Auth":{"ApiKeys":[{"Name":"caller","Key":null}]}}"""u8.ToArray());
+        using WebApplicationFactory<Program> host = new WebApplicationFactory<Program>()
+            .WithWebHostBuilder(web => web
+                .UseEnvironment("Production")
+                .ConfigureAppConfiguration(configuration => configuration.AddJsonStream(settings)));
 
         Should.Throw<Exception>(() => host.CreateClient()).ToString().ShouldContain("Auth:ApiKeys");
     }
