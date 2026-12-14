@@ -16,6 +16,10 @@ internal sealed class TranslatingEmbeddingGenerator(IEmbeddingGenerator<string, 
         {
             return await base.GenerateAsync(values, options, cancellationToken);
         }
+        catch (Exception failure) when (ModelFailures.IsCancelled(failure, cancellationToken))
+        {
+            throw new OperationCanceledException(failure.Message, failure, cancellationToken);
+        }
         catch (Exception failure) when (ModelFailures.IsUnavailable(failure))
         {
             throw new ModelUnavailableException("The embedding model is not available.", failure);
