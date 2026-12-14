@@ -10,6 +10,7 @@ public sealed class ApiKeyOptions
 
 public sealed class ApiKey
 {
+    /// <summary>Two keys with one name are one caller, which is how a key is replaced without a gap.</summary>
     public string Name { get; set; } = "";
 
     public string Key { get; set; } = "";
