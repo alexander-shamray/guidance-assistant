@@ -9,6 +9,7 @@ evals/reports/
 __pycache__/
 .superpowers/
 .env
+*.env
 *.user
 .vs/
 .idea/

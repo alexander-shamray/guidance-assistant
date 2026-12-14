@@ -9,7 +9,7 @@ public sealed class CorpusReadiness(
     VectorStoreCollection<string, ChunkRecord> chunks,
     CorpusChunks expected)
 {
-    private const string Remedy = "Run `dotnet run --project src/GuidanceAssistant.Ingestion -- ingest`.";
+    private const string Remedy = "Run the ingestion: README.md has the command.";
 
     /// <returns>What is wrong and how to mend it, or null when nothing is.</returns>
     public async Task<string?> FindProblemAsync(CancellationToken ct)

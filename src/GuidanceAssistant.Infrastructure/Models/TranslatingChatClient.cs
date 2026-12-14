@@ -19,7 +19,7 @@ internal sealed class TranslatingChatClient(IChatClient inner) : DelegatingChatC
         {
             throw new OperationCanceledException(failure.Message, failure, cancellationToken);
         }
-        catch (Exception failure) when (ModelFailures.IsUnavailable(failure))
+        catch (Exception failure) when (ModelFailures.IsUnavailable(failure, cancellationToken))
         {
             throw new ModelUnavailableException("The language model is not available.", failure);
         }

@@ -29,7 +29,7 @@ flowchart LR
    a second failure is an error. No unchecked reply reaches the caller.
 
 The check proves that the quotations are real. It does not prove that the
-answer follows from them: the evaluation measures that.
+answer follows from them: that is for an evaluation to measure.
 
 ## A corpus
 

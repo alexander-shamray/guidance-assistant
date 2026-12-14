@@ -15,4 +15,11 @@ public sealed class ChatModelOptions
 
     [Required]
     public string Model { get; set; } = "";
+
+    /// <summary>
+    /// How long one call may take. It is longer than a request to this service may, so that the request's own limit
+    /// comes first and a slow model is not asked the same again for nothing.
+    /// </summary>
+    [Range(1, 86_400)]
+    public int TimeoutSeconds { get; set; } = 600;
 }

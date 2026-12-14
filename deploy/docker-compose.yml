@@ -1,7 +1,7 @@
 # Without a profile: what the service needs beside it on a developer's machine.
 #   --profile ollama   the service too, with small models that it downloads; docker-compose.gpu.yml beside
 #                      this file gives them an NVIDIA graphics card
-#   --profile app      the service too, with the models that deploy/.env names
+#   --profile app      the service too, with the models that deploy/app.env names (see README.md)
 # Every port is on 127.0.0.1 alone, because the dashboard asks nobody who they are.
 name: guidance-assistant
 
@@ -44,6 +44,8 @@ services:
       Models__Embedding__ApiKey: "${EMBEDDING_API_KEY:-local}"
       Models__Embedding__Model: "${EMBEDDING_MODEL:-qwen3-embedding:0.6b}"
       Models__Embedding__Dimensions: "${EMBEDDING_DIMENSIONS:-1024}"
+    # Docker Desktop knows this name by itself, and Docker on Linux does not.
+    extra_hosts: &host [ "host.docker.internal:host-gateway" ]
     depends_on:
       sql: { condition: service_healthy }
       models: { condition: service_completed_successfully, required: false }
@@ -61,6 +63,9 @@ services:
       Auth__ApiKeys__0__Name: local
       Auth__ApiKeys__0__Key: "${API_KEY:-local-development}"
       OTEL_EXPORTER_OTLP_ENDPOINT: http://dashboard:18889
+      # Without a value it is not set at all, and the service has its own.
+      Retrieval__QueryPrefix:
+    extra_hosts: *host
     ports: [ "127.0.0.1:8088:8080" ]
     depends_on:
       ingest: { condition: service_completed_successfully }
@@ -79,11 +84,17 @@ services:
       timeout: 5s
       retries: 12
 
-  # Downloads the two models and ends.
+  # Downloads the two models unless they are here, so that a later start needs no network, and ends.
   models:
     image: ollama/ollama:0.40.22
     profiles: [ ollama ]
-    entrypoint: [ sh, -c, "ollama pull ${EMBEDDING_MODEL:-qwen3-embedding:0.6b} && ollama pull ${CHAT_MODEL:-qwen3:4b-instruct}" ]
+    entrypoint:
+      - sh
+      - -ec
+      - for model; do ollama show "$$model" > /dev/null 2>&1 || ollama pull "$$model"; done
+      - sh
+      - "${EMBEDDING_MODEL:-qwen3-embedding:0.6b}"
+      - "${CHAT_MODEL:-qwen3:4b-instruct}"
     environment:
       OLLAMA_HOST: http://ollama:11434
     depends_on:

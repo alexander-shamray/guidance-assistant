@@ -110,15 +110,28 @@ four were answered correctly, and a fifth, on passports, was refused as not
 covered. The small model is much weaker than the one above on harder questions:
 it leaves out parts of an answer, and refuses some that the guidance covers.
 
-`--profile app` starts the same service with models of your own, named in
-`deploy/.env`. `host.docker.internal` is your own machine:
+The same command with `down` in place of `up` stops it all. The database and
+the models stay for the next time, and `down -v` deletes them too.
+
+`--profile app` starts the same service with models of your own. Name them in
+`deploy/app.env`, where `host.docker.internal` is your own machine:
 
 ```bash
+cat > deploy/app.env <<'END'
 EMBEDDING_ENDPOINT=http://host.docker.internal:11436/v1
 EMBEDDING_MODEL=qwen3-embedding-0.6b
 CHAT_ENDPOINT=http://host.docker.internal:11435/v1
 CHAT_MODEL=qwen4-35b
+END
+
+docker compose --env-file deploy/.env --env-file deploy/app.env \
+  -f deploy/docker-compose.yml --profile app up
 ```
+
+On Linux a container does not reach a server that listens on 127.0.0.1. Start
+the two models with `--host 172.17.0.1` there, the usual address of Docker's
+own network. The file can also hold `EMBEDDING_DIMENSIONS`, the two `_API_KEY`
+settings and `Retrieval__QueryPrefix`.
 
 ## Corpus
 

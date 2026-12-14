@@ -19,4 +19,8 @@ public sealed class EmbeddingModelOptions
     /// <summary>SQL Server stores a vector of at most 1,998 numbers of single precision.</summary>
     [Range(1, 1998)]
     public int Dimensions { get; set; } = 1024;
+
+    /// <summary>How long one call may take. Ingestion sends several passages in one.</summary>
+    [Range(1, 86_400)]
+    public int TimeoutSeconds { get; set; } = 600;
 }

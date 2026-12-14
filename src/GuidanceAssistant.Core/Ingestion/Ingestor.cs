@@ -10,7 +10,8 @@ public sealed class Ingestor(
     IEmbeddingGenerator<string, Embedding<float>> model,
     IIngestLog log)
 {
-    // A processor without a graphics card embeds about 85 tokens a second, and the client waits 100 seconds.
+    // Small, because a processor without a graphics card can need minutes for 32, and what a run that stops leaves
+    // behind is whole batches.
     private const int BatchSize = 8;
 
     private const int MostChunks = 100_000;

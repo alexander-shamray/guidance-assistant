@@ -25,6 +25,9 @@ updates:
     directory: /src/GuidanceAssistant.Api
     schedule:
       interval: weekly
+    # The SDK has to be the one that global.json names, so the two are moved together, by hand.
+    ignore:
+      - dependency-name: dotnet/sdk
 
   - package-ecosystem: docker-compose
     directory: /deploy

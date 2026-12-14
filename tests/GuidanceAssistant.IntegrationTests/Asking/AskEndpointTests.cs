@@ -5,6 +5,7 @@ using GuidanceAssistant.Core.Answering;
 using GuidanceAssistant.Core.Corpus;
 using GuidanceAssistant.Core.Ingestion;
 using GuidanceAssistant.Core.Models;
+using GuidanceAssistant.Infrastructure.Models;
 using GuidanceAssistant.Infrastructure.Persistence;
 using GuidanceAssistant.IntegrationTests.Ingestion;
 using GuidanceAssistant.UnitTests.Answering;
@@ -325,6 +326,27 @@ public sealed class AskEndpointTests(SqlServerFixture sql) : IDisposable
         server.Connections.ShouldBe(2);
         status.ShouldBe(HttpStatusCode.GatewayTimeout);
         body.GetProperty("code").GetString().ShouldBe("request.timed_out");
+    }
+
+    [Theory]
+    [InlineData(Chat)]
+    [InlineData(Embedding)]
+    public async Task A_model_that_takes_longer_than_its_own_limit_is_service_unavailable(string model)
+    {
+        await IngestAsync(Host(), _corpus);
+        using WireMockServer server = LoopbackServer.Start();
+
+        // Beyond the minute of the request, which would else be what ends it.
+        server.Given(Request.Create()).RespondWith(Response.Create().WithDelay(TimeSpan.FromSeconds(90)));
+
+        (HttpStatusCode status, JsonElement body) = await AskAsync(
+            HostOver(model, server.Url!, services => services
+                .PostConfigure<ChatModelOptions>(options => options.TimeoutSeconds = 1)
+                .PostConfigure<EmbeddingModelOptions>(options => options.TimeoutSeconds = 1)),
+            CoveredQuestion);
+
+        status.ShouldBe(HttpStatusCode.ServiceUnavailable);
+        body.GetProperty("code").GetString().ShouldBe("model.unavailable");
     }
 
     // Longer than the client waits before its one retry, which is under two seconds.
