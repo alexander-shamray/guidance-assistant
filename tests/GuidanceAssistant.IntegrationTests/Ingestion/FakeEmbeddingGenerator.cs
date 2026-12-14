@@ -12,7 +12,10 @@ internal sealed class FakeEmbeddingGenerator(int dimensions) : IEmbeddingGenerat
 
     public int Calls { get; private set; }
 
-    public Task<GeneratedEmbeddings<Embedding<float>>> GenerateAsync(
+    /// <summary>Runs inside each call, with its number.</summary>
+    public Func<int, Task>? During { get; set; }
+
+    public async Task<GeneratedEmbeddings<Embedding<float>>> GenerateAsync(
         IEnumerable<string> values,
         EmbeddingGenerationOptions? options = null,
         CancellationToken cancellationToken = default)
@@ -20,10 +23,13 @@ internal sealed class FakeEmbeddingGenerator(int dimensions) : IEmbeddingGenerat
         if (++Calls == FailingCall)
             throw new HttpRequestException("The model server went away.");
 
+        if (During is not null)
+            await During(Calls);
+
         List<string> texts = [.. values];
         Texts.AddRange(texts);
 
-        return Task.FromResult(new GeneratedEmbeddings<Embedding<float>>(texts.Select(text => Of(text, dimensions))));
+        return new GeneratedEmbeddings<Embedding<float>>(texts.Select(text => Of(text, dimensions)));
     }
 
     public object? GetService(Type serviceType, object? serviceKey = null) => null;

@@ -158,6 +158,39 @@ public sealed class IngestorTests(SqlServerFixture sql) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task An_ingest_that_loses_its_lock_stops_and_is_not_ready()
+    {
+        _model.During = async call =>
+        {
+            if (call == 2)
+                await EndTheSessionThatHoldsTheLockAsync();
+        };
+
+        (await Should.ThrowAsync<InvalidOperationException>(
+            () => Ingestor.IngestAsync(TestCorpus.Of(("a", Sections(40))), Ct)))
+            .Message.ShouldContain("lock");
+
+        (await StoredAsync()).Count.ShouldBe(32);
+        (await Log.ReadyVersionAsync(Chunks.Name, Ct)).ShouldBeNull();
+    }
+
+    private async Task EndTheSessionThatHoldsTheLockAsync()
+    {
+        int session = await Database.Database
+            .SqlQuery<int>(
+                $"""
+                SELECT request_session_id AS Value FROM sys.dm_tran_locks
+                WHERE resource_type = 'APPLICATION' AND resource_database_id = DB_ID()
+                """)
+            .SingleAsync(Ct);
+
+        // KILL takes no parameter, and the number is the server's own.
+#pragma warning disable EF1002
+        await Database.Database.ExecuteSqlRawAsync($"KILL {session}", Ct);
+#pragma warning restore EF1002
+    }
+
+    [Fact]
     public async Task The_newest_run_is_the_last_one_started_whatever_the_clock_said()
     {
         int first = await Log.StartedAsync("c", "version-one", Ct);

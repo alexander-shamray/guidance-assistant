@@ -20,7 +20,7 @@ public sealed class Ingestor(
     public async Task<IngestReport> IngestAsync(GuidanceCorpus corpus, CancellationToken ct)
     {
         CorpusChunks wanted = CorpusChunks.Of(corpus);
-        await using IAsyncDisposable alone = await log.LockAsync(chunks.Name, ct);
+        await using IIngestLock alone = await log.LockAsync(chunks.Name, ct);
         int run = await log.StartedAsync(chunks.Name, wanted.Version, ct);
         await chunks.EnsureCollectionExistsAsync(ct);
 
@@ -34,20 +34,21 @@ public sealed class Ingestor(
         foreach (GuidanceChunk[] batch in missing.Chunk(BatchSize))
         {
             GeneratedEmbeddings<Embedding<float>> vectors =
-                await model.GenerateAsync(batch.Select(TextToEmbed), cancellationToken: ct);
+                await model.GenerateAsync(batch.Select(chunk => chunk.TextToEmbed), cancellationToken: ct);
+            await alone.EnsureHeldAsync(ct);
             await chunks.UpsertAsync(batch.Zip(vectors, ToRecord), ct);
         }
 
+        await alone.EnsureHeldAsync(ct);
         List<string> stale = [.. stored.Except(wanted.Chunks.Select(chunk => chunk.Id))];
         if (stale.Count > 0)
             await chunks.DeleteAsync(stale, ct);
 
+        await alone.EnsureHeldAsync(ct);
         await log.CompletedAsync(run, ct);
 
         return new IngestReport(missing.Count, wanted.Chunks.Count - missing.Count, stale.Count);
     }
-
-    private static string TextToEmbed(GuidanceChunk chunk) => $"{chunk.HeadingPath}\n\n{chunk.Text}";
 
     private static ChunkRecord ToRecord(GuidanceChunk chunk, Embedding<float> vector) => new()
     {

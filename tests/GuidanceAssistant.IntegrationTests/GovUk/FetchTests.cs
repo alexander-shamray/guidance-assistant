@@ -270,6 +270,24 @@ public sealed class FetchTests : IDisposable
     }
 
     [Fact]
+    public async Task A_directory_in_use_is_left_as_it_was()
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "Only Windows refuses to move a file that is open.");
+        PublishGuide("register-for-vat");
+        string corpus = Path.Combine(_directory.Path, "corpus");
+        await FetchCommand.RunAsync(_client, Sources("register-for-vat"), corpus, Ct);
+        string before = CorpusVersion(corpus);
+        GuidanceCorpus changed = GuidanceCorpus.Of(
+            GuidanceCorpus.Load(corpus).Documents.Select(d => d with { Markdown = "Changed.\n" }));
+
+        await using (File.Open(Directory.EnumerateFiles(corpus).Max()!, FileMode.Open, FileAccess.Read, FileShare.Read))
+            await Should.ThrowAsync<IOException>(() => CorpusWriter.WriteAsync(corpus, changed, Ct));
+
+        CorpusVersion(corpus).ShouldBe(before);
+        Directory.EnumerateDirectories(_directory.Path).ShouldBe([corpus]);
+    }
+
+    [Fact]
     public async Task Requests_say_which_client_they_come_from()
     {
         PublishGuide("register-for-vat");
