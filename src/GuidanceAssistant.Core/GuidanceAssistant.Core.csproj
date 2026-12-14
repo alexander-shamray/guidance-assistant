@@ -2,6 +2,8 @@
 
   <ItemGroup>
     <PackageReference Include="Blueprint.Common.Application" />
+    <PackageReference Include="Microsoft.Extensions.AI" />
+    <PackageReference Include="Microsoft.Extensions.VectorData.Abstractions" />
   </ItemGroup>
 
 </Project>
