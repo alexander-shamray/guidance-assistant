@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <ItemGroup>
+    <PackageReference Include="Blueprint.Common.Web" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\GuidanceAssistant.Infrastructure\GuidanceAssistant.Infrastructure.csproj" />
+  </ItemGroup>
+
+</Project>

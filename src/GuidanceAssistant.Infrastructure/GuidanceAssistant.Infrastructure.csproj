@@ -1,0 +1,7 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <ProjectReference Include="..\GuidanceAssistant.Core\GuidanceAssistant.Core.csproj" />
+  </ItemGroup>
+
+</Project>

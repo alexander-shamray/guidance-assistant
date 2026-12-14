@@ -1,0 +1,26 @@
+<Project>
+
+  <PropertyGroup>
+    <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
+    <CentralPackageTransitivePinningEnabled>true</CentralPackageTransitivePinningEnabled>
+    <CentralPackageVersionOverrideEnabled>false</CentralPackageVersionOverrideEnabled>
+  </PropertyGroup>
+
+  <ItemGroup Label="Blueprint">
+    <PackageVersion Include="Blueprint.Common.Application" Version="[0.1.0-main.6276]" />
+    <PackageVersion Include="Blueprint.Common.Domain" Version="[0.1.0-main.6276]" />
+    <PackageVersion Include="Blueprint.Common.Web" Version="[0.1.0-main.6276]" />
+  </ItemGroup>
+
+  <!-- No project names these. Each lifts a transitive version that has a known vulnerability. -->
+  <ItemGroup Label="Transitive pins">
+    <PackageVersion Include="Microsoft.Bcl.Cryptography" Version="10.0.16" />
+  </ItemGroup>
+
+  <ItemGroup Label="Tests">
+    <PackageVersion Include="Microsoft.AspNetCore.Mvc.Testing" Version="10.0.16" />
+    <PackageVersion Include="Shouldly" Version="4.3.0" />
+    <PackageVersion Include="xunit.v3" Version="4.0.4" />
+  </ItemGroup>
+
+</Project>
