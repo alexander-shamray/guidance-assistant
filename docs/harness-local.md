@@ -20,8 +20,8 @@ The decisions behind the code are in `docs/adr/`.
 
 ## Ship checks
 
-None. CI runs every check the repository has: `build`, which formats, builds
-and tests, and `secrets`, which scans the history.
+None. CI runs every check the repository has: `build`, which checks the
+format, builds and tests, and `secrets`, which scans the history.
 
 The required checks, which `/ship` step 6's wait holds the list to:
 `harness-drift`. It is the only one until the pull request that adds the

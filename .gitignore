@@ -1,6 +1,12 @@
 artifacts/
 evals/reports/
 .claude/worktrees/
+.claude/cache/
+.claude/settings.local.json
+.claude/skills/codebase-index/.skill_version
+.mcp.json
+.remember/
+__pycache__/
 .superpowers/
 .env
 *.user

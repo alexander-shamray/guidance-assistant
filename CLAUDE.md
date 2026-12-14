@@ -29,7 +29,7 @@ is changed there. `.harness/manifest.json` lists what came that way.
 | [`docs/testing.md`](docs/testing.md) | The order of a change, and what each kind of test is for |
 | [`docs/harness-local.md`](docs/harness-local.md) | What the harness's commands name by role, filled in for this repository |
 | `src/` | The service |
-| `tests/` | The unit tests, and the integration tests over a real SQL Server |
+| `tests/` | The tests, by the kinds `docs/testing.md` names |
 | `deploy/` | The local stack |
 
 ## Rules that hold here only
