@@ -370,7 +370,9 @@
       "31 October",
       "31 January"
     ],
-    "mustNotContain": [],
+    "mustNotContain": [
+      "2024 to 2025"
+    ],
     "sourcePassages": [
       "HMRC must receive your paper tax return by 11:59pm on 31 October 2026 or you’ll get a late filing penalty.",
       "You must submit your online tax return by 11:59pm on 31 January 2027 or you’ll get a late filing penalty."
