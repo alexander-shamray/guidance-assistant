@@ -206,7 +206,11 @@ public sealed class RecordingTests : IDisposable
     {
         using CountingGenerator model = new();
         await Embeddings(model, RecordingMode.Record, Store()).GenerateAsync(["a"], cancellationToken: Ct);
-        File.AppendAllText(Path.Combine(_directory.Path, "embeddings.jsonl"), "{\"request\":\"12");
+        string file = Path.Combine(_directory.Path, "embeddings.jsonl");
+        File.AppendAllText(file, "{\"request\":\"12");
+        string cut = File.ReadAllText(file);
+        await Embeddings(null, RecordingMode.Replay, Store()).GenerateAsync(["a"], cancellationToken: Ct);
+        File.ReadAllText(file).ShouldBe(cut, "Replay writes nothing.");
 
         await Embeddings(model, RecordingMode.Record, Store()).GenerateAsync(["a", "bb"], cancellationToken: Ct);
         await Embeddings(null, RecordingMode.Replay, Store()).GenerateAsync(["a", "bb"], cancellationToken: Ct);

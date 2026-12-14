@@ -138,7 +138,7 @@ public sealed class PromptTemplateTests : IDisposable
     [Fact]
     public void The_committed_prompt_loads() =>
         PromptTemplate
-            .Load(RepositoryRoot.Combine("prompts"), "answer.v1")
+            .Load(RepositoryRoot.Combine("prompts"), "answer.v2")
             .Render("Why?", [Chunk("A.")], Date)
             .Count.ShouldBe(2);
 }

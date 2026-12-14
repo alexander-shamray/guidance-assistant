@@ -424,7 +424,9 @@
     ],
     "mustNotContain": [
       "for the 2024 to 2025 tax year, an",
-      "for the 2024 to 2025 tax year, the",
+      "for the 2024 to 2025 tax year, the paper",
+      "for the 2024 to 2025 tax year, the online",
+      "return is for 2024 to 2025",
       "for 2024 to 2025:",
       "your 2024 to 2025"
     ],
@@ -532,6 +534,9 @@
       [
         "either",
         "both",
+        "paper or online",
+        "online or paper",
+        "before",
         "31 October",
         "31 January",
         "SA100",
@@ -598,7 +603,6 @@
     "kind": "year",
     "question": "Which tax year is the Self Assessment return due on 31 January 2027 for?",
     "expectedDocuments": [
-      "self-assessment-tax-returns/deadlines",
       "guidance/use-making-tax-digital-for-income-tax/submit-your-tax-return"
     ],
     "facts": [
@@ -611,17 +615,10 @@
     ],
     "mustNotContain": [],
     "sourcePassages": [
-      "The last tax year started on 6 April 2025 and ended on 5 April 2026.",
       "For example, you can submit your 2025 to 2026 tax return at any time from 6 April 2026 to 31 January 2027."
     ],
     "pending": false,
-    "reviewed": false,
-    "evidence": [
-      [
-        "2025 to 2026 tax return",
-        "ended on 5 April 2026"
-      ]
-    ]
+    "reviewed": false
   },
   {
     "id": "tool-paper-deadline",

@@ -51,7 +51,7 @@ public sealed class EvalRunnerTests : IDisposable
 
         return new AnswerEngine(
             new GuidanceRetriever(chunks, new FixedEmbeddingGenerator(1, 0), Options.Create(new RetrievalOptions())),
-            PromptTemplate.Load(RepositoryRoot.Combine("prompts"), "answer.v1"),
+            PromptTemplate.Load(RepositoryRoot.Combine("prompts"), "answer.v2"),
             chat,
             Options.Create(new AnswerOptions()));
     }

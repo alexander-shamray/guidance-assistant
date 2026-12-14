@@ -62,7 +62,7 @@ public sealed class GoldenSetTests
             }
 
             // The first spelling is the guidance's own.
-            foreach (IReadOnlyList<string> spellings in item.Facts.Concat(item.Evidence ?? []))
+            foreach (IReadOnlyList<string> spellings in item.Facts)
             {
                 item.SourcePassages.Any(passage => passage.Contains(spellings[0], StringComparison.OrdinalIgnoreCase))
                     .ShouldBeTrue($"{item.Id}: {spellings[0]}");

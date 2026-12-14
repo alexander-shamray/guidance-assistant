@@ -63,7 +63,7 @@ public sealed class AnswerEngineTests : IAsyncLifetime
             _chunks,
             _embeddings,
             Options.Create(new RetrievalOptions { MaxDistance = maxDistance })),
-        PromptTemplate.Load(RepositoryRoot.Combine("prompts"), "answer.v1"),
+        PromptTemplate.Load(RepositoryRoot.Combine("prompts"), "answer.v2"),
         chat,
         Options.Create(new AnswerOptions { MaxOutputTokens = 321 }));
 

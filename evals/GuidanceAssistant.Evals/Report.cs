@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using GuidanceAssistant.Core.Answering;
 
 namespace GuidanceAssistant.Evals;
@@ -69,9 +70,9 @@ public sealed record Report(
             metrics,
             thresholds,
             [
-                // A server may answer with the version too: gpt-4.1-2025-04-14 for gpt-4.1.
+                // A server may add the day of the version, gpt-4.1-2025-04-14, and gpt-4.1-mini is another model.
                 .. models
-                    .Where(name => !name.StartsWith(subject.Model, StringComparison.OrdinalIgnoreCase))
+                    .Where(name => !Regex.IsMatch(name, $@"^{Regex.Escape(subject.Model)}(-\d{{4}}-?\d{{2}}-?\d{{2}})?$"))
                     .Select(name => $"{name} gave replies, and {subject.Model} is configured."),
                 .. CaseFailures(cases, results, knownFailures),
                 .. ThresholdGate.Failures(metrics, thresholds),

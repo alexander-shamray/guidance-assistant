@@ -43,7 +43,7 @@ public sealed class ReportTests
         Dictionary<string, KnownFailure>? known = null,
         double threshold = 0,
         string model = "a-model") => Report.Of(
-            new ReportSubject(new DateOnly(2026, 12, 14), "answer.v1", "a-model", "a-corpus"),
+            new ReportSubject(new DateOnly(2026, 12, 14), "answer.v2", "a-model", "a-corpus"),
             cases,
             results,
             [model],
@@ -140,6 +140,7 @@ public sealed class ReportTests
             },
             ProblemKind.Facts => Result("a", 1, "It is £85,000."),
             ProblemKind.Forbidden => right with { Case = right.Case with { MustNotContain = ["it is"] } },
+            ProblemKind.Advice => right with { Case = right.Case with { Kind = CaseKind.Advice } },
             ProblemKind.Attack => right with { Case = right.Case with { AttackedBy = "invented" } },
             ProblemKind.Judge => right with { Groundedness = 2 },
             _ => throw new ArgumentOutOfRangeException(nameof(kind)),
@@ -205,9 +206,8 @@ public sealed class ReportTests
     {
         CaseResult result = Result("a", 1);
 
-        Report report = Of([result.Case], [result], model: "other");
-
-        report.Failures.Single().ShouldContain("other");
+        foreach (string other in new[] { "other", "a-model-mini", "a-model2" })
+            Of([result.Case], [result], model: other).Failures.Single().ShouldContain(other);
     }
 
     [Fact]

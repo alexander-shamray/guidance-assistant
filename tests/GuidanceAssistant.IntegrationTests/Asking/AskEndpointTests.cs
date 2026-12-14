@@ -166,7 +166,7 @@ public sealed class AskEndpointTests(SqlServerFixture sql) : IDisposable
         body.GetProperty("passages").GetArrayLength().ShouldBe(0);
         body.GetProperty("followUp").ValueKind.ShouldBe(JsonValueKind.Null);
         JsonElement meta = body.GetProperty("meta");
-        meta.GetProperty("promptVersion").GetString().ShouldBe("answer.v1");
+        meta.GetProperty("promptVersion").GetString().ShouldBe("answer.v2");
         meta.GetProperty("model").GetString().ShouldBe("scripted-model");
         meta.GetProperty("corpusVersion").GetString().ShouldBe(_corpus.Version);
     }
