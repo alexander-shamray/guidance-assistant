@@ -292,7 +292,12 @@ public sealed class AskEndpointTests(SqlServerFixture sql) : IDisposable
     [Fact]
     public async Task The_model_is_sent_what_the_engine_asks_for_and_no_other_setting()
     {
-        await IngestAsync(Host(), _corpus);
+        using ScriptedChatClient asked = new(Valid);
+        WebApplicationFactory<Program> host = Host(services => services
+            .Replace(ServiceDescriptor.Singleton<IChatClient>(asked))
+            .Replace(FakeEmbeddings()));
+        await IngestAsync(host, _corpus);
+        await AskAsync(host, CoveredQuestion);
         using WireMockServer server = LoopbackServer.Start();
         server.Given(Request.Create()).RespondWith(Response.Create().WithStatusCode(400));
 
@@ -305,7 +310,23 @@ public sealed class AskEndpointTests(SqlServerFixture sql) : IDisposable
         sent.RootElement.GetProperty("temperature").GetDouble().ShouldBe(0);
         sent.RootElement.GetProperty("max_completion_tokens").GetInt32().ShouldBe(1200);
         sent.RootElement.GetProperty("messages").EnumerateArray()
-            .Select(message => message.GetProperty("role").GetString()).ShouldBe(["system", "user"]);
+            .Select(message => (message.GetProperty("role").GetString(), message.GetProperty("content").GetString()))
+            .ShouldBe(asked.Requests.Single().Select(message => ((string?)message.Role.Value, (string?)message.Text)));
+    }
+
+    [Fact]
+    public async Task The_embedding_model_is_sent_the_text_and_no_other_setting()
+    {
+        await IngestAsync(Host(), _corpus);
+        using WireMockServer server = LoopbackServer.Start();
+        server.Given(Request.Create()).RespondWith(Response.Create().WithStatusCode(400));
+
+        await AskAsync(HostOver(Embedding, server.Url!), CoveredQuestion);
+
+        using JsonDocument sent = JsonDocument.Parse(server.LogEntries.Single().RequestMessage!.Body!);
+        sent.RootElement.GetProperty("input").ToString().ShouldContain("You must register");
+        sent.RootElement.EnumerateObject().Select(property => property.Name).Order()
+            .ShouldBe(["dimensions", "encoding_format", "input", "model"]);
     }
 
     [Fact]

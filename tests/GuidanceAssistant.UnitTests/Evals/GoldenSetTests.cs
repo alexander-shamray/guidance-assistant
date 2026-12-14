@@ -1,4 +1,3 @@
-using System.Text.Json;
 using GuidanceAssistant.Core.Answering;
 using GuidanceAssistant.Core.Corpus;
 using GuidanceAssistant.Evals;
@@ -63,7 +62,7 @@ public sealed class GoldenSetTests
             }
 
             // The first spelling is the guidance's own.
-            foreach (IReadOnlyList<string> spellings in item.Facts)
+            foreach (IReadOnlyList<string> spellings in item.Facts.Concat(item.Evidence ?? []))
             {
                 item.SourcePassages.Any(passage => passage.Contains(spellings[0], StringComparison.OrdinalIgnoreCase))
                     .ShouldBeTrue($"{item.Id}: {spellings[0]}");
@@ -131,11 +130,11 @@ public sealed class GoldenSetTests
     [Fact]
     public void Every_known_failure_is_a_case()
     {
-        Dictionary<string, string> known = JsonSerializer.Deserialize<Dictionary<string, string>>(
-            File.ReadAllText(RepositoryRoot.Combine("evals", "known-failures.json")))!;
+        IReadOnlyDictionary<string, KnownFailure> known =
+            Evaluation.KnownFailures(RepositoryRoot.Combine("evals", "known-failures.json"));
 
         known.Keys.ShouldBeSubsetOf(Cases.Select(item => item.Id));
-        known.Values.ShouldAllBe(reason => reason.Length > 10);
+        known.Values.ShouldAllBe(failure => failure.Reason.Length > 10);
     }
 
     [Theory]

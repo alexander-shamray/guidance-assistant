@@ -41,8 +41,10 @@ is judged by a model, with the evaluators of
 
 A mean over many questions hides one answer that has become wrong. So every
 question also counts for itself: one that fails shuts the gate, unless
-`evals/known-failures.json` says why it fails. A question on that list that no
-longer fails shuts the gate as well, so the list only holds what is true.
+`evals/known-failures.json` says what is wrong with it and why. Anything else
+that goes wrong with that question still counts, and an entry that is no longer
+true shuts the gate as well. A first reply that had to be repaired fails no
+question, since the reader gets the repaired one. It only lowers a score.
 
 A score with no threshold fails, and so does a threshold with no score, an
 answer the judge did not score and a question that was not asked, so none of

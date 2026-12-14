@@ -137,6 +137,7 @@ public sealed class RecordingTests : IDisposable
         model.Requests.Count.ShouldBe(1);
         replayed.Text.ShouldBe(first.Text);
         replayed.ModelId.ShouldBe("scripted-model");
+        record.Models.ShouldBe(["scripted-model"]);
         replayed.FinishReason.ShouldBe(new ChatFinishReason(reason));
         replayed.Usage.ShouldNotBeNull().InputTokenCount.ShouldBe(100);
         replayed.Usage.OutputTokenCount.ShouldBe(10);
@@ -198,6 +199,32 @@ public sealed class RecordingTests : IDisposable
 
         await Chat(inner: null, RecordingMode.Replay).GetResponseAsync("When?", cancellationToken: Ct);
         await Embeddings(null, RecordingMode.Replay, Store()).GenerateAsync(["a"], cancellationToken: Ct);
+    }
+
+    [Fact]
+    public async Task A_line_that_was_half_written_is_dropped_and_the_next_vector_is_whole()
+    {
+        using CountingGenerator model = new();
+        await Embeddings(model, RecordingMode.Record, Store()).GenerateAsync(["a"], cancellationToken: Ct);
+        File.AppendAllText(Path.Combine(_directory.Path, "embeddings.jsonl"), "{\"request\":\"12");
+
+        await Embeddings(model, RecordingMode.Record, Store()).GenerateAsync(["a", "bb"], cancellationToken: Ct);
+        await Embeddings(null, RecordingMode.Replay, Store()).GenerateAsync(["a", "bb"], cancellationToken: Ct);
+
+        model.Texts.ShouldBe(["a", "bb"]);
+    }
+
+    [Fact]
+    public async Task Two_replies_to_one_request_are_refused()
+    {
+        using ScriptedChatClient model = new("Now.");
+        await Chat(model, RecordingMode.Record).GetResponseAsync("When?", cancellationToken: Ct);
+        string file = Directory.EnumerateFiles(Path.Combine(_directory.Path, "chat")).Single();
+        File.Copy(file, Path.Combine(_directory.Path, "chat", "renamed.json"));
+
+        (await Should.ThrowAsync<InvalidDataException>(
+            () => Chat(null, RecordingMode.Replay).GetResponseAsync("When?", cancellationToken: Ct)))
+            .Message.ShouldContain("renamed.json");
     }
 
     [Fact]

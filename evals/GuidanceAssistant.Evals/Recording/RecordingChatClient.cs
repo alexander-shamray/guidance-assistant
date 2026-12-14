@@ -13,6 +13,11 @@ public sealed class RecordingChatClient(
     RecordingStore store,
     RecordingMode mode) : IChatClient
 {
+    private readonly HashSet<string> _models = [];
+
+    /// <summary>The names that came with the replies.</summary>
+    public IReadOnlySet<string> Models => _models;
+
     /// <summary>Names the files that the replies are written to, such as the case they answer.</summary>
     public string Subject { get; set; } = "unnamed";
 
@@ -68,6 +73,7 @@ public sealed class RecordingChatClient(
 
     private ChatResponse Response(ChatRecording reply)
     {
+        _models.Add(reply.Model ?? "a model without a name");
         ModelTime += TimeSpan.FromMilliseconds(reply.ElapsedMilliseconds);
 
         return new ChatResponse(new ChatMessage(ChatRole.Assistant, reply.Text))

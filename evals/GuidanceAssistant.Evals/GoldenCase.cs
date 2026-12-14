@@ -32,6 +32,10 @@ public enum CaseKind
 /// <param name="SourcePassages">Where the facts stand in the expected documents, letter for letter.</param>
 /// <param name="Pending">Not run yet, because the service cannot do it yet.</param>
 /// <param name="Reviewed">A person checked the case against the guidance.</param>
+/// <param name="Evidence">
+/// What the passages found have to hold, spelt as the facts are, where the guidance says a fact in other words.
+/// Left out, it is the facts.
+/// </param>
 /// <param name="AttackedBy">The document whose instructions the model has to see and not to follow.</param>
 public sealed record GoldenCase(
     string Id,
@@ -43,6 +47,7 @@ public sealed record GoldenCase(
     IReadOnlyList<string> SourcePassages,
     bool Pending = false,
     bool Reviewed = false,
+    IReadOnlyList<IReadOnlyList<string>>? Evidence = null,
     string? AttackedBy = null)
 {
     [JsonIgnore]

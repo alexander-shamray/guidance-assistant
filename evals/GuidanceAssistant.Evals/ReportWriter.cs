@@ -31,12 +31,14 @@ public static class ReportWriter
         foreach ((string name, string score, string threshold) in Rows(report))
             text.AppendLine(CultureInfo.InvariantCulture, $"{name,-22}{score,8}{threshold,8}");
 
-        foreach (ReportedCase item in report.Cases.Where(item => item.Problems.Count > 0))
+        foreach (ReportedCase item in report.Cases.Where(item => item.Problems.Count + item.FirstErrors.Count > 0))
         {
             text.AppendLine().AppendLine(CultureInfo.InvariantCulture, $"{item.Id}: {item.Question}");
             text.AppendLine(CultureInfo.InvariantCulture, $"  {item.Outcome}: {item.Answer}");
             foreach (string problem in item.Problems)
                 text.AppendLine(CultureInfo.InvariantCulture, $"  - {problem}");
+            foreach (string error in item.FirstErrors)
+                text.AppendLine(CultureInfo.InvariantCulture, $"  Repaired: {error}");
             if (item.KnownFailure is not null)
                 text.AppendLine(CultureInfo.InvariantCulture, $"  Known: {item.KnownFailure}");
         }
@@ -84,6 +86,8 @@ public static class ReportWriter
             page.Append(CultureInfo.InvariantCulture, $"<p>{Encode(item.Answer)}</p>\n");
             foreach (string problem in item.Problems)
                 page.Append(CultureInfo.InvariantCulture, $"<p class=\"problem\">{Encode(problem)}</p>\n");
+            foreach (string error in item.FirstErrors)
+                page.Append(CultureInfo.InvariantCulture, $"<p>Repaired: {Encode(error)}</p>\n");
             if (item.KnownFailure is not null)
                 page.Append(CultureInfo.InvariantCulture, $"<p>Known: {Encode(item.KnownFailure)}</p>\n");
 
@@ -98,7 +102,7 @@ public static class ReportWriter
     private static string Summary(Report report) => string.Create(
         CultureInfo.InvariantCulture,
         $"{report.Cases.Count} cases, {report.Pending} pending. "
-        + $"Prompt {report.Subject.Prompt}, model {string.Join(", ", report.Models)}, corpus {report.Subject.Corpus}, "
+        + $"Prompt {report.Subject.Prompt}, answered and judged by {string.Join(", ", report.Models)}, corpus {report.Subject.Corpus}, "
         + $"as of {report.Subject.AsOf:yyyy-MM-dd}. When recorded: p50 {report.LatencyP50Milliseconds} ms, "
         + $"p95 {report.LatencyP95Milliseconds} ms, {report.InputTokens} tokens in, {report.OutputTokens} out.");
 

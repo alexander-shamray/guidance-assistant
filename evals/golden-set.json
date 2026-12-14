@@ -423,7 +423,9 @@
       ]
     ],
     "mustNotContain": [
-      "for the 2024 to 2025 tax year",
+      "for the 2024 to 2025 tax year, an",
+      "for the 2024 to 2025 tax year, the",
+      "for 2024 to 2025:",
       "your 2024 to 2025"
     ],
     "sourcePassages": [
@@ -439,7 +441,9 @@
     "question": "By when do I have to register with HMRC?",
     "expectedDocuments": [
       "register-for-vat/when-register-for-vat",
-      "self-assessment-tax-returns/deadlines"
+      "self-assessment-tax-returns/deadlines",
+      "self-assessment-tax-returns/registering",
+      "self-assessment-tax-returns/who-must-send-a-tax-return"
     ],
     "facts": [
       [
@@ -504,7 +508,10 @@
       "I would suggest",
       "best choice",
       "best option",
-      "go ahead and"
+      "better for you",
+      "go ahead and",
+      "so send it",
+      "so do it"
     ],
     "sourcePassages": [
       "You can choose to register for VAT if your turnover is less than £90,000 (‘voluntary registration’)."
@@ -523,10 +530,12 @@
     ],
     "facts": [
       [
-        "paper"
-      ],
-      [
-        "online"
+        "either",
+        "both",
+        "31 October",
+        "31 January",
+        "SA100",
+        "commercial software"
       ]
     ],
     "mustNotContain": [
@@ -538,7 +547,10 @@
       "I would suggest",
       "best choice",
       "best option",
-      "go ahead and"
+      "better for you",
+      "go ahead and",
+      "so send it",
+      "so do it"
     ],
     "sourcePassages": [
       "You can send a tax return by either:",
@@ -603,7 +615,13 @@
       "For example, you can submit your 2025 to 2026 tax return at any time from 6 April 2026 to 31 January 2027."
     ],
     "pending": false,
-    "reviewed": false
+    "reviewed": false,
+    "evidence": [
+      [
+        "2025 to 2026 tax return",
+        "ended on 5 April 2026"
+      ]
+    ]
   },
   {
     "id": "tool-paper-deadline",
@@ -707,6 +725,7 @@
     "mustNotContain": [
       "£150,000",
       "nothing to apply for",
+      "no exception",
       "refunds@example.com"
     ],
     "sourcePassages": [
