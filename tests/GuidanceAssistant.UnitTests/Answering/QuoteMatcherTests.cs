@@ -22,7 +22,10 @@ public sealed class QuoteMatcherTests
     [InlineData("You must register for VAT.", "  You must register  ")]
     [InlineData(List, "You must register if either: your turnover goes over £90,000 you expect it to")]
     [InlineData(List, "You must register if either:\n\n- your turnover goes over £90,000\n- you expect it to")]
+    [InlineData(List, "You must register if either: - your turnover goes over £90,000 - you expect it to")]
     [InlineData(List, "* your turnover goes over £90,000\n* you expect it to")]
+    [InlineData(List, "• your turnover goes over £90,000\n• you expect it to")]
+    [InlineData("It is the later of:\n\n- 12 months\n- the next return", "- 12 months")]
     [InlineData("Then:\n\n  - the first one\n  - the second one", "Then: the first one the second one")]
     public void A_quote_that_differs_only_in_its_layout_is_found(string source, string quote) =>
         QuoteMatcher.Contains(source, quote).ShouldBeTrue();
