@@ -1,0 +1,197 @@
+using System.Text.RegularExpressions;
+using GuidanceAssistant.Core.Corpus;
+using GuidanceAssistant.Core.Ingestion;
+
+namespace GuidanceAssistant.UnitTests.Ingestion;
+
+public sealed partial class MarkdownChunkerTests
+{
+    private static readonly ChunkingOptions Small = new(MaxCharacters: 100, OverlapCharacters: 30);
+
+    private static CorpusDocument Document(string markdown) => new(
+        new ManifestEntry(
+            "self-assessment-tax-returns/deadlines",
+            "Self Assessment tax returns: Deadlines",
+            new Uri("https://www.gov.uk/self-assessment-tax-returns/deadlines"),
+            UpdatedOn: new DateOnly(2026, 4, 6),
+            RetrievedOn: new DateOnly(2026, 12, 14),
+            Licence: "OGL-UK-3.0",
+            ContentHash: GuidanceCorpus.HashOf(markdown)),
+        markdown);
+
+    private static IReadOnlyList<GuidanceChunk> Split(string markdown, ChunkingOptions? options = null) =>
+        MarkdownChunker.Split(Document(markdown), options ?? new ChunkingOptions());
+
+    [Fact]
+    public void A_chunk_never_crosses_a_heading() =>
+        Split("## One\n\nFirst.\n\n## Two\n\nSecond.\n")
+            .Select(chunk => chunk.Text)
+            .ShouldBe(["First.", "Second."]);
+
+    [Fact]
+    public void The_heading_path_joins_title_and_headings() =>
+        Split("## If you file late\n\nA.\n\n### Penalties\n\nB.\n\n#### Daily\n\nC.\n\n## Paying\n\nD.\n")
+            .Select(chunk => chunk.HeadingPath)
+            .ShouldBe(
+            [
+                "Self Assessment tax returns: Deadlines > If you file late",
+                "Self Assessment tax returns: Deadlines > If you file late > Penalties",
+                "Self Assessment tax returns: Deadlines > If you file late > Penalties > Daily",
+                "Self Assessment tax returns: Deadlines > Paying",
+            ]);
+
+    [Fact]
+    public void A_heading_that_skips_a_level_replaces_the_deeper_one_before_it() =>
+        Split("## One\n\n#### Deep\n\nA.\n\n### Middle\n\nB.\n")
+            .Select(chunk => chunk.HeadingPath)
+            .ShouldBe(
+            [
+                "Self Assessment tax returns: Deadlines > One > Deep",
+                "Self Assessment tax returns: Deadlines > One > Middle",
+            ]);
+
+    [Fact]
+    public void Text_before_the_first_heading_is_kept_under_the_title()
+    {
+        GuidanceChunk first = Split("Before.\n\n## One\n\nFirst.\n")[0];
+
+        first.HeadingPath.ShouldBe("Self Assessment tax returns: Deadlines");
+        first.Text.ShouldBe("Before.");
+        first.DocumentId.ShouldBe("self-assessment-tax-returns/deadlines");
+    }
+
+    [Fact]
+    public void A_heading_with_nothing_under_it_gives_no_chunk() =>
+        Split("## One\n\n### Two\n\nText.\n").Count.ShouldBe(1);
+
+    [Fact]
+    public void A_long_section_splits_between_paragraphs_and_overlaps()
+    {
+        string first = $"{new string('a', 50)}. Short end.";
+        string second = $"{new string('b', 60)}.";
+
+        Split($"{first}\n\n{second}\n", Small)
+            .Select(chunk => chunk.Text)
+            .ShouldBe([first, $"Short end.\n\n{second}"]);
+    }
+
+    [Fact]
+    public void The_words_that_introduce_a_list_are_repeated_above_it()
+    {
+        string before = $"{new string('a', 50)}.";
+
+        Split($"{before}\n\nYou must send:\n\n- the form we sent you\n- the fee for the year\n", Small)
+            .Select(chunk => chunk.Text)
+            .ShouldBe(
+            [
+                $"{before}\n\nYou must send:",
+                "You must send:\n\n- the form we sent you\n- the fee for the year",
+            ]);
+    }
+
+    [Fact]
+    public void An_overlap_that_would_not_fit_is_left_out()
+    {
+        string first = $"{new string('a', 60)}. Short end.";
+        string second = $"{new string('b', 94)}.";
+
+        Split($"{first}\n\n{second}\n", Small).Select(chunk => chunk.Text).ShouldBe([first, second]);
+    }
+
+    [Fact]
+    public void A_long_list_splits_between_items()
+    {
+        string[] items = [.. Enumerable.Range(1, 6).Select(n => $"- item {n} {new string('x', 30)}")];
+
+        IReadOnlyList<GuidanceChunk> chunks = Split($"{string.Join('\n', items)}\n", Small);
+
+        chunks.Count.ShouldBeGreaterThan(1);
+        chunks.SelectMany(chunk => chunk.Text.Split('\n')).ShouldAllBe(line => items.Contains(line));
+        items.ShouldAllBe(item => chunks.Any(chunk => chunk.Text.Contains(item)));
+    }
+
+    [Fact]
+    public void A_table_is_not_split_inside_a_row_and_repeats_its_header()
+    {
+        string[] rows = [.. Enumerable.Range(1, 5).Select(n => $"| Band number {n} | {n}0% of it |")];
+        string table = $"| Band | Rate |\n| --- | --- |\n{string.Join('\n', rows)}\n";
+
+        IReadOnlyList<GuidanceChunk> chunks = Split(table, Small);
+
+        chunks.Count.ShouldBeGreaterThan(1);
+        chunks.ShouldAllBe(chunk => chunk.Text.StartsWith("| Band | Rate |\n| --- | --- |\n| Band number"));
+        chunks.ShouldAllBe(chunk => chunk.Text.Length <= Small.MaxCharacters);
+        chunks.SelectMany(chunk => chunk.Text.Split('\n').Skip(2)).ShouldBe(rows);
+    }
+
+    [Fact]
+    public void A_paragraph_longer_than_the_limit_splits_between_sentences()
+    {
+        string[] sentences = [.. Enumerable.Range(1, 5).Select(n => $"Sentence {n} {new string('x', 30)}.")];
+
+        IReadOnlyList<GuidanceChunk> chunks = Split($"{string.Join(' ', sentences)}\n", Small);
+
+        chunks.Count.ShouldBeGreaterThan(1);
+        chunks.ShouldAllBe(chunk => chunk.Text.StartsWith("Sentence") && chunk.Text.EndsWith('.'));
+        chunks.ShouldAllBe(chunk => chunk.Text.Length <= Small.MaxCharacters);
+        sentences.ShouldAllBe(sentence => chunks.Any(chunk => chunk.Text.Contains(sentence)));
+    }
+
+    [Fact]
+    public void A_sentence_longer_than_the_limit_splits_between_words()
+    {
+        string[] words = [.. Enumerable.Range(100, 60).Select(n => $"word{n}")];
+
+        IReadOnlyList<GuidanceChunk> chunks = Split($"{string.Join(' ', words)}\n", Small);
+
+        chunks.ShouldAllBe(chunk => chunk.Text.Length <= Small.MaxCharacters);
+        chunks.SelectMany(chunk => chunk.Text.Split(' ')).Distinct().ShouldBe(words);
+    }
+
+    [Fact]
+    public void Adding_a_section_above_keeps_the_ids_below()
+    {
+        string id = Split("## Two\n\nSecond.\n").Single().Id;
+
+        id.ShouldMatch("^self-assessment-tax-returns/deadlines#[0-9a-f]{12}$");
+        Split("## One\n\nFirst.\n\n## Two\n\nSecond.\n")[1].Id.ShouldBe(id);
+        Split("## Two\n\nSecond, changed.\n").Single().Id.ShouldNotBe(id);
+    }
+
+    [Fact]
+    public void Two_identical_sections_get_two_ids()
+    {
+        IReadOnlyList<GuidanceChunk> chunks = Split("## For example\n\nSame.\n\n## For example\n\nSame.\n");
+
+        chunks[1].Id.ShouldBe($"{chunks[0].Id}-2");
+    }
+
+    [Fact]
+    public void Every_sentence_of_the_real_corpus_is_in_some_chunk()
+    {
+        GuidanceCorpus corpus = GuidanceCorpus.Load(RepositoryRoot.Combine("data", "corpus"));
+
+        List<string> lost = [];
+        foreach (CorpusDocument document in corpus.Documents)
+        {
+            IReadOnlyList<GuidanceChunk> chunks = MarkdownChunker.Split(document, new ChunkingOptions());
+            lost.AddRange(
+                from line in document.Markdown.Split('\n', StringSplitOptions.RemoveEmptyEntries)
+                where !Heading().IsMatch(line)
+                from sentence in SentenceEnd().Split(line)
+                where !chunks.Any(chunk => chunk.Text.Contains(sentence, StringComparison.Ordinal))
+                select $"{document.Entry.Id}: {sentence}");
+
+            chunks.ShouldAllBe(chunk => chunk.Text.Length <= 1600);
+            chunks.Select(chunk => chunk.Id).ShouldBeUnique();
+        }
+
+        lost.ShouldBeEmpty();
+    }
+
+    [GeneratedRegex("^#{1,6} ")]
+    private static partial Regex Heading();
+
+    [GeneratedRegex(@"(?<=[.!?]) ")]
+    private static partial Regex SentenceEnd();
+}
