@@ -13,8 +13,12 @@ internal static partial class MarkdownCutter
         string before = "";
         foreach (string block in blocks)
         {
-            // A list with empty lines between its items is several blocks, and one introduction serves them all.
-            list = IsItem(block) ? list ?? new ListContext(Introduction(before), limit) : null;
+            // A list with empty lines in it is several blocks, and one introduction serves them all.
+            if (IsItem(block))
+                list ??= new ListContext(Introduction(before), limit);
+            else if (!IsInsideItem(block))
+                list = null;
+
             before = block;
 
             IReadOnlyList<MarkdownPiece> pieces =
@@ -32,7 +36,7 @@ internal static partial class MarkdownCutter
     /// </summary>
     public static string Tail(string block, int limit)
     {
-        if (IsItem(block) || IsTable(block))
+        if (IsItem(block) || IsInsideItem(block) || IsTable(block))
             return "";
 
         string tail = "";
@@ -49,6 +53,9 @@ internal static partial class MarkdownCutter
     }
 
     private static bool IsItem(string text) => ListItem().IsMatch(text);
+
+    // The second paragraph of an item is set in under the first.
+    private static bool IsInsideItem(string text) => text.StartsWith(' ') && !IsItem(text);
 
     private static bool IsTable(string block) =>
         block.StartsWith('|') && block.Count(c => c == '\n') >= TableHeaderLines;
@@ -112,7 +119,7 @@ internal static partial class MarkdownCutter
             foreach (string line in block.Split('\n'))
             {
                 int indent = line.Length - line.TrimStart(' ').Length;
-                while (IsItem(line) && _above.Count > 0 && _above.Peek().Indent >= indent)
+                while ((IsItem(line) || IsInsideItem(line)) && _above.Count > 0 && _above.Peek().Indent >= indent)
                     _above.Pop();
 
                 string header = $"{introduction}{string.Concat(_above.Reverse().Select(item => $"{item.Text}\n"))}";
