@@ -28,6 +28,9 @@ public sealed class RecordingStore(string directory, bool forget = false)
     private Dictionary<(string Kind, string Request), (string Path, ChatRecording Reply)>? _replies;
     private Dictionary<string, float[]>? _vectors;
 
+    // The file without its half written last line, until something is added to it.
+    private string? _repaired;
+
     private Dictionary<(string Kind, string Request), (string Path, ChatRecording Reply)> Replies =>
         _replies ??= forget ? [] : ReadReplies();
 
@@ -73,6 +76,10 @@ public sealed class RecordingStore(string directory, bool forget = false)
         Vectors[request] = vector;
         _used.Add(request);
         Directory.CreateDirectory(_directory);
+        if (_repaired is not null)
+            File.WriteAllText(_vectorFile, _repaired);
+
+        _repaired = null;
         File.AppendAllText(_vectorFile, Line(request, vector));
     }
 
@@ -123,11 +130,10 @@ public sealed class RecordingStore(string directory, bool forget = false)
         if (!File.Exists(_vectorFile))
             return vectors;
 
-        // A run that was killed can leave the last line half written, and the next one would be joined to it.
+        // A run that was killed can leave the last line half written.
         string text = File.ReadAllText(_vectorFile);
         string whole = text[..(text.LastIndexOf('\n') + 1)];
-        if (whole.Length < text.Length)
-            File.WriteAllText(_vectorFile, whole);
+        _repaired = whole.Length < text.Length ? whole : null;
 
         // A run that stopped has added lines at the end, and the last one for a text is the newest.
         foreach (string json in whole.Split('\n', StringSplitOptions.RemoveEmptyEntries))

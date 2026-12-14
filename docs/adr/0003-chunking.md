@@ -33,7 +33,9 @@ can name the chunks it expects.
 The model gets the five nearest chunks, and none that is further than 0.55 from
 the question. Over the evaluation's questions the nearest chunk of an answer was
 at 0.335 or nearer, and that of three questions the corpus does not cover at 0.45
-or further. Eight chunks in place of five put right none of the three answers
+or further. Five others it does not cover had one at 0.22 to 0.33, among those of
+the answers. So the distance only saves a call for a question on another subject,
+and the model has to refuse the rest. Eight chunks in place of five put right none of the three answers
 that were wrong, and took 30% more tokens and 2.5 seconds more at the median.
 
 ## Consequences

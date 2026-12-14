@@ -8,7 +8,7 @@ public sealed class AnswerOptions
 
     /// <summary>The file in <c>prompts</c>, without its extension.</summary>
     [Required]
-    public string PromptVersion { get; set; } = "answer.v1";
+    public string PromptVersion { get; set; } = "answer.v2";
 
     /// <summary>For one reply. An answer with five quotations takes 400 to 900, and a longer one is cut off.</summary>
     [Range(1, 100_000)]
