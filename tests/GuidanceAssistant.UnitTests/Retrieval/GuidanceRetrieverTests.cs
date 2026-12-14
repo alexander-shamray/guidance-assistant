@@ -1,0 +1,73 @@
+using CommunityToolkit.VectorData.InMemory;
+using GuidanceAssistant.Core.Ingestion;
+using GuidanceAssistant.Core.Retrieval;
+using Microsoft.Extensions.Options;
+using Microsoft.Extensions.VectorData;
+
+namespace GuidanceAssistant.UnitTests.Retrieval;
+
+public sealed class GuidanceRetrieverTests : IDisposable
+{
+    private readonly FixedEmbeddingGenerator _model = new(1, 0);
+    private readonly InMemoryCollection<string, ChunkRecord> _chunks =
+        new("chunks", new InMemoryCollectionOptions { Definition = ChunkRecord.Definition(2) });
+
+    private static CancellationToken Ct => TestContext.Current.CancellationToken;
+
+    public void Dispose()
+    {
+        _model.Dispose();
+        _chunks.Dispose();
+    }
+
+    /// <summary>Stores chunks at angles to the question, whose vector lies at zero degrees.</summary>
+    private async Task<GuidanceRetriever> RetrieverAsync(RetrievalOptions options, params int[] degrees)
+    {
+        await _chunks.EnsureCollectionExistsAsync(Ct);
+        await _chunks.UpsertAsync(
+            degrees.Select(angle => new ChunkRecord
+            {
+                Id = $"doc#{angle}",
+                DocumentId = "doc",
+                HeadingPath = "Title > Heading",
+                Text = $"{angle} degrees",
+                Embedding = new[] { (float)Math.Cos(angle * Math.PI / 180), (float)Math.Sin(angle * Math.PI / 180) },
+            }),
+            Ct);
+
+        return new GuidanceRetriever(_chunks, _model, Options.Create(options));
+    }
+
+    [Fact]
+    public async Task At_most_TopK_chunks_come_back_nearest_first()
+    {
+        GuidanceRetriever retriever = await RetrieverAsync(new() { TopK = 3, MaxDistance = 2 }, 80, 10, 40, 20, 60);
+
+        IReadOnlyList<RetrievedChunk> found = await retriever.SearchAsync("a question", Ct);
+
+        found.Select(chunk => chunk.Text).ShouldBe(["10 degrees", "20 degrees", "40 degrees"]);
+        found[0].DocumentId.ShouldBe("doc");
+        found[0].HeadingPath.ShouldBe("Title > Heading");
+        found[0].Distance.ShouldBe(1 - Math.Cos(10 * Math.PI / 180), tolerance: 0.0001);
+    }
+
+    [Fact]
+    public async Task A_chunk_beyond_MaxDistance_is_left_out()
+    {
+        GuidanceRetriever retriever = await RetrieverAsync(new() { TopK = 5, MaxDistance = 0.5 }, 10, 59, 61, 90);
+
+        IReadOnlyList<RetrievedChunk> found = await retriever.SearchAsync("a question", Ct);
+
+        found.Select(chunk => chunk.Text).ShouldBe(["10 degrees", "59 degrees"]);
+    }
+
+    [Fact]
+    public async Task The_query_prefix_is_sent_with_the_question()
+    {
+        GuidanceRetriever retriever = await RetrieverAsync(new() { QueryPrefix = "Query: " }, 10);
+
+        await retriever.SearchAsync("When is VAT due?", Ct);
+
+        _model.Texts.ShouldBe(["Query: When is VAT due?"]);
+    }
+}
