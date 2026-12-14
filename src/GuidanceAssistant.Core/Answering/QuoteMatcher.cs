@@ -1,8 +1,9 @@
 using System.Text;
+using System.Text.RegularExpressions;
 
 namespace GuidanceAssistant.Core.Answering;
 
-public static class QuoteMatcher
+public static partial class QuoteMatcher
 {
     private const int ShortestQuote = 10;
 
@@ -10,8 +11,8 @@ public static class QuoteMatcher
     private const string Joiners = ",.-‑'";
 
     /// <summary>
-    /// Whether a source holds a quote letter for letter. Only what a reader cannot see is forgiven: the kind and
-    /// number of spaces, the bars of a table, and whether quotation marks are curly. A quote that starts or ends
+    /// Whether a source holds a quote letter for letter. Only layout is forgiven: the kind and number of spaces, the
+    /// bars of a table, the bullets of a list, and whether quotation marks are curly. A quote that starts or ends
     /// inside a word or a number is not found, because "£90" is not what "£90,000" says.
     /// </summary>
     public static bool Contains(string source, string quote)
@@ -53,10 +54,14 @@ public static class QuoteMatcher
         && at > 0 && char.IsLetterOrDigit(text[at - 1])
         && at + 1 < text.Length && char.IsLetterOrDigit(text[at + 1]);
 
+    // Only before a space, so that a line may begin with a negative number.
+    [GeneratedRegex(@"^\s*[-*•]\s", RegexOptions.Multiline | RegexOptions.CultureInvariant)]
+    private static partial Regex Bullet();
+
     private static string Normalise(string text)
     {
         StringBuilder normal = new(text.Length);
-        foreach (char c in text)
+        foreach (char c in Bullet().Replace(text, " "))
         {
             char plain = c switch
             {

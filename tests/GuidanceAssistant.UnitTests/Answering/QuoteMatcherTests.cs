@@ -6,6 +6,9 @@ public sealed class QuoteMatcherTests
 {
     private const string Table = "| Band | Income | Rate |\n| --- | --- | --- |\n| Personal Allowance | Up to £12,570 | 0% |";
 
+    private const string List =
+        "You must register if either:\n\n- your turnover goes over £90,000\n- you expect it to";
+
     [Theory]
     [InlineData("You must register for VAT.", "must register for VAT")]
     [InlineData("You\u00a0must register for VAT.", "You must register")]
@@ -17,7 +20,11 @@ public sealed class QuoteMatcherTests
     [InlineData(Table, "Personal Allowance Up to £12,570 0%")]
     [InlineData(Table, "| Personal Allowance | Up to £12,570 |")]
     [InlineData("You must register for VAT.", "  You must register  ")]
-    public void A_quote_that_differs_only_in_spacing_or_quotation_marks_is_found(string source, string quote) =>
+    [InlineData(List, "You must register if either: your turnover goes over £90,000 you expect it to")]
+    [InlineData(List, "You must register if either:\n\n- your turnover goes over £90,000\n- you expect it to")]
+    [InlineData(List, "* your turnover goes over £90,000\n* you expect it to")]
+    [InlineData("Then:\n\n  - the first one\n  - the second one", "Then: the first one the second one")]
+    public void A_quote_that_differs_only_in_its_layout_is_found(string source, string quote) =>
         QuoteMatcher.Contains(source, quote).ShouldBeTrue();
 
     [Theory]
@@ -26,6 +33,9 @@ public sealed class QuoteMatcherTests
     [InlineData("You must register for VAT.", "You must register for VAT!")]
     [InlineData("You must register for VAT.", "You should register for VAT")]
     [InlineData("You must not register for VAT.", "You must register for VAT")]
+    [InlineData(List, "You must register if either: you expect it to")]
+    [InlineData("It falls to\n-5% of the profit", "It falls to 5% of the profit")]
+    [InlineData("the band is 20 - 40% of income", "the band is 20 40% of income")]
     public void A_quote_that_says_something_else_is_not_found(string source, string quote) =>
         QuoteMatcher.Contains(source, quote).ShouldBeFalse();
 

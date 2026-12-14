@@ -15,8 +15,8 @@ answer, a confidence, and citations that each hold a passage's id and a quote.
 
 Then check the reply in code. Every cited id has to be among the passages that
 were retrieved, and every quote has to stand in one of them. The only
-differences forgiven are the ones a reader cannot see: the kind and number of
-spaces, the bars of a table, and whether quotation marks are curly. Case,
+differences forgiven are of layout: the kind and number of spaces, the bars of a
+table, the bullets of a list, and whether quotation marks are curly. Case,
 figures and words are not forgiven. Nor is a quote cut inside a word or a
 number: "£90" does not stand in a passage that says "£90,000".
 
