@@ -18,30 +18,32 @@ on, or says that nothing in it changes behaviour.
 
 ## What each kind of test is for
 
-| Kind | Where | Holds |
-|---|---|---|
-| Unit | `tests/GuidanceAssistant.UnitTests` | Rules that need no process but this one. A model is replaced by a double that returns what the test says |
-| Integration | `tests/GuidanceAssistant.IntegrationTests` | The HTTP host, and whatever reaches a database or another server |
+A **unit test** holds a rule that needs no process but its own. An **integration
+test** holds the HTTP host, and whatever reaches a database or another server.
 
-A database is never replaced by one kept in memory. A test that needs SQL Server
-gets a real one in a container. A model is always replaced, because a test that
-calls one gives a different result from run to run.
+SQL, EF Core and the store that keeps the vectors are tested against a real SQL
+Server in a container and nothing else. A unit test of the code above that store
+may keep its passages in memory, since what it tests is not the store. A model
+is always replaced, because a test that calls one gives a different result from
+run to run.
 
-Whether an answer is good is not a question for either kind. It belongs to an
-evaluation over a fixed set of questions, which does not exist yet.
+Neither kind says whether an answer is good. That takes an evaluation over a
+fixed set of questions, and there is none yet. Until there is, a pull request
+that changes a prompt or how passages are found lists the questions it was tried
+with and what came back.
 
 ## What a test must hold
 
-`blueprint-backend`'s
-[*What an assertion must hold*](https://github.com/alexander-shamray/blueprint-backend/blob/main/docs/testing.md)
-applies here. In short:
+The four rules of `blueprint-backend`'s
+[*What an assertion must hold*](https://github.com/alexander-shamray/blueprint-backend/blob/main/docs/testing.md#what-an-assertion-must-hold)
+apply here: bound both sides, wait on the test's own signal, assert the exact
+count, and show that it fails. Three more hold here:
 
 - For each new test, name the change to the code that would turn it red. A test
   that nothing can turn red is removed.
-- Check both sides of a limit: the last value that passes and the first that
+- Where the code has a limit, test the last value that passes and the first that
   does not.
-- Wait for the event the test is about, never for a length of time.
-- A test listens on the loopback address only.
+- A server that a test starts listens on the loopback address only.
 
 ## What is not tested
 
