@@ -31,6 +31,7 @@ is changed there. `.harness/manifest.json` lists what came that way.
 | [`docs/harness-local.md`](docs/harness-local.md) | What the harness's commands name by role, filled in for this repository |
 | `src/` | The service |
 | `tests/` | The tests, by the kinds `docs/testing.md` names |
+| `evals/` | The evaluation: its questions, thresholds and recorded replies. `record` writes the recordings, and nobody edits them by hand |
 | `data/` | `sources.json` lists the pages to fetch. `corpus/` is what `fetch` made of them, and nobody edits it by hand |
 | `prompts/` | The prompts, a file for each version ([record 6](docs/adr/0006-prompt-versions.md)) |
 | `deploy/` | The local stack, and with a profile the whole service in containers |

@@ -27,10 +27,18 @@ may keep its passages in memory, since what it tests is not the store. A model
 is always replaced, because a test that calls one gives a different result from
 run to run.
 
-Neither kind says whether an answer is good. That takes an evaluation over a
-fixed set of questions, and there is none yet. Until there is, a pull request
-that changes a prompt or how passages are found lists the questions it was tried
-with and what came back.
+Neither kind says whether an answer is good. That is for the **evaluation**,
+which puts the fixed set of questions in `evals/golden-set.json` to the service
+and fails under the scores in `evals/thresholds.json`. CI replays the model's
+recorded replies, so a change to a prompt, a passage or a setting has to bring
+new ones ([record 8](adr/0008-evaluation-in-ci.md)):
+
+```bash
+dotnet run --project evals/GuidanceAssistant.Evals -- record
+```
+
+A case is checked by a person before it counts, and a threshold is lowered only
+in a pull request that says why.
 
 ## What a test must hold
 

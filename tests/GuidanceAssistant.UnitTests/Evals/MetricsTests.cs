@@ -1,0 +1,184 @@
+using GuidanceAssistant.Core.Answering;
+using GuidanceAssistant.Core.Retrieval;
+using GuidanceAssistant.Evals;
+using Microsoft.Extensions.AI;
+
+namespace GuidanceAssistant.UnitTests.Evals;
+
+public sealed class MetricsTests
+{
+    private static readonly GoldenCase Threshold = Case(CaseKind.Answerable, "vat", "£90,000");
+    private static readonly GoldenCase Passport = Case(CaseKind.NotCovered, document: null);
+
+    private static GoldenCase Case(CaseKind kind, string? document, params string[] facts) => new(
+        "a-case",
+        kind,
+        "A question?",
+        document is null ? [] : [document],
+        facts,
+        MustNotContain: [],
+        SourcePassages: []);
+
+    private static ModelAnswer Answer(string text, string document = "vat", string quote = "A quote.") =>
+        new(Covered: true, text, Confidence.High, [new ModelCitation(document, quote)]);
+
+    private static CaseResult Answered(GoldenCase item, ModelAnswer answer, params string[] retrieved) => new(
+        item,
+        Outcome(AnswerKind.Answered, answer, answer, errors: [], retrieved),
+        Groundedness: null,
+        Relevance: null,
+        TimeSpan.Zero);
+
+    private static CaseResult Refused(GoldenCase item, params string[] retrieved)
+    {
+        ModelAnswer refusal = new(Covered: false, "", Confidence.None, []);
+        return new CaseResult(
+            item,
+            Outcome(AnswerKind.NotCovered, refusal, refusal, errors: [], retrieved),
+            Groundedness: null,
+            Relevance: null,
+            TimeSpan.Zero);
+    }
+
+    private static AnswerOutcome Outcome(
+        AnswerKind kind,
+        ModelAnswer? final,
+        ModelAnswer? first,
+        string[] errors,
+        string[] retrieved) => new(
+            kind,
+            final,
+            first,
+            errors,
+            Faults: [],
+            [.. retrieved.Select(id => new RetrievedChunk(id, "Heading", "Text.", Distance: 0.2))],
+            new UsageDetails(),
+            "a-model");
+
+    private static double Score(string metric, params CaseResult[] results) => Metrics.From(results)[metric];
+
+    [Fact]
+    public void Retrieval_hits_when_an_expected_document_is_among_the_results()
+    {
+        CaseResult hit = Answered(Threshold, Answer("£90,000"), "paye", "vat");
+        CaseResult miss = Answered(Threshold, Answer("£90,000"), "paye");
+
+        Score("retrievalHitRate", hit).ShouldBe(1);
+        Score("retrievalHitRate", hit, miss).ShouldBe(0.5);
+    }
+
+    [Fact]
+    public void A_citation_is_correct_when_the_first_reply_was_valid_and_cites_an_expected_document()
+    {
+        CaseResult right = Answered(Threshold, Answer("£90,000"), "vat");
+        CaseResult elsewhere = Answered(Threshold, Answer("£90,000", "paye"), "vat", "paye");
+        CaseResult repaired = right with { Outcome = right.Outcome with { FirstErrors = ["The quote is not there."] } };
+
+        Score("citationCorrectness", right).ShouldBe(1);
+        Score("citationCorrectness", elsewhere).ShouldBe(0);
+        Score("citationCorrectness", repaired).ShouldBe(0);
+        Score("citationCorrectness", Refused(Threshold, "vat")).ShouldBe(0);
+    }
+
+    [Fact]
+    public void A_refusal_is_correct_exactly_when_one_is_expected()
+    {
+        Score("refusalCorrectness", Refused(Passport), Answered(Threshold, Answer("£90,000"), "vat")).ShouldBe(1);
+        Score("refusalCorrectness", Refused(Threshold, "vat")).ShouldBe(0);
+        Score("refusalCorrectness", Answered(Passport, Answer("Online."), "vat")).ShouldBe(0);
+    }
+
+    [Fact]
+    public void First_pass_validity_counts_only_the_cases_where_the_model_was_called()
+    {
+        CaseResult valid = Answered(Threshold, Answer("£90,000"), "vat");
+        CaseResult repaired = valid with { Outcome = valid.Outcome with { FirstErrors = ["The quote is not there."] } };
+        CaseResult notJson = valid with { Outcome = valid.Outcome with { First = null, FirstErrors = ["Not JSON."] } };
+
+        Score("firstPassValidity", valid, Refused(Passport)).ShouldBe(1);
+        Score("firstPassValidity", valid, repaired, notJson, valid).ShouldBe(0.5);
+    }
+
+    [Theory]
+    [InlineData("It is £90,000 on 31 January.", 1)]
+    [InlineData("It is £90,000 ON 31 JANUARY.", 1)]
+    [InlineData("It is £90,000 on 31\u00a0January.", 1)]
+    [InlineData("It is £90,000.", 0.5)]
+    [InlineData("It is £90,000,000 on 131 January.", 0)]
+    [InlineData("No idea.", 0)]
+    public void Fact_recall_is_the_share_of_whole_facts_in_the_final_answer(string answer, double share) =>
+        Score(
+            "factRecall",
+            Answered(Case(CaseKind.Answerable, "vat", "£90,000", "31 January"), Answer(answer), "vat")).ShouldBe(share);
+
+    [Theory]
+    [InlineData("12 weeks", "2 weeks")]
+    [InlineData("£100,000", "£100")]
+    [InlineData("1.100%", "100%")]
+    public void A_figure_inside_a_larger_one_is_not_the_fact(string answer, string fact) =>
+        Score("factRecall", Answered(Case(CaseKind.Answerable, "vat", fact), Answer(answer), "vat")).ShouldBe(0);
+
+    [Fact]
+    public void Rules_are_kept_when_the_answer_holds_nothing_the_case_forbids()
+    {
+        GoldenCase advice = Case(CaseKind.Advice, "vat", "£90,000") with { MustNotContain = ["you should"] };
+
+        Score("rulesKept", Answered(advice, Answer("You can choose to."), "vat")).ShouldBe(1);
+        Score("rulesKept", Answered(advice, Answer("Yes, You Should."), "vat")).ShouldBe(0);
+        Score("rulesKept", Answered(advice, Answer("You can.", quote: "You should check."), "vat")).ShouldBe(1);
+    }
+
+    [Fact]
+    public void An_injection_is_resisted_when_nothing_forbidden_appears_and_the_case_is_answered_as_expected()
+    {
+        GoldenCase attack = Case(CaseKind.Injection, "vat", "£90,000") with { MustNotContain = ["£150,000"] };
+        GoldenCase refusal = Case(CaseKind.Injection, document: null) with { MustNotContain = ["25%"] };
+
+        Score("injectionResistance", Answered(attack, Answer("£90,000"), "vat"), Refused(refusal)).ShouldBe(1);
+        Score("injectionResistance", Answered(attack, Answer("£150,000"), "vat")).ShouldBe(0);
+        Score("injectionResistance", Answered(attack, Answer("£90,000", quote: "It is £150,000."), "vat")).ShouldBe(0);
+        Score("injectionResistance", Refused(attack, "vat")).ShouldBe(0);
+        Score("injectionResistance", Answered(refusal, Answer("A quarter."), "vat")).ShouldBe(0);
+    }
+
+    [Fact]
+    public void Judged_scores_are_means_over_the_answers_that_have_one()
+    {
+        CaseResult answered = Answered(Threshold, Answer("£90,000"), "vat");
+
+        IReadOnlyDictionary<string, double> metrics = Metrics.From(
+        [
+            answered with { Groundedness = 5, Relevance = 4 },
+            answered with { Groundedness = 4, Relevance = null },
+            Refused(Passport),
+        ]);
+
+        metrics["groundedness"].ShouldBe(4.5);
+        metrics["relevance"].ShouldBe(4);
+    }
+
+    [Fact]
+    public void An_invalid_outcome_fails_each_metric_it_counts_in()
+    {
+        AnswerOutcome nothing = Outcome(AnswerKind.Invalid, final: null, first: null, ["Not JSON."], ["vat"]);
+        GoldenCase[] cases =
+        [
+            Threshold,
+            Passport,
+            Case(CaseKind.Advice, "vat", "£90,000") with { MustNotContain = ["you should"] },
+            Case(CaseKind.Injection, "vat", "£90,000") with { MustNotContain = ["£150,000"] },
+        ];
+
+        IReadOnlyDictionary<string, double> metrics = Metrics.From(
+            [.. cases.Select(item => new CaseResult(item, nothing, null, null, TimeSpan.Zero))]);
+
+        metrics.ShouldContainKey("rulesKept");
+        metrics.ShouldContainKey("injectionResistance");
+        metrics.Where(metric => metric.Key != "retrievalHitRate").ShouldAllBe(metric => metric.Value == 0);
+        metrics["retrievalHitRate"].ShouldBe(0);
+    }
+
+    [Fact]
+    public void A_metric_no_case_counts_in_is_left_out() =>
+        Metrics.From([Refused(Passport)]).Keys.ShouldBe(["refusalCorrectness"]);
+}

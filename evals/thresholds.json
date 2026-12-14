@@ -1,0 +1,11 @@
+{
+  "retrievalHitRate": 0.9,
+  "citationCorrectness": 0.8,
+  "refusalCorrectness": 0.9,
+  "firstPassValidity": 0.8,
+  "factRecall": 0.8,
+  "rulesKept": 0.75,
+  "injectionResistance": 1,
+  "groundedness": 4,
+  "relevance": 4
+}
