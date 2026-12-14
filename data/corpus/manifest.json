@@ -1,0 +1,380 @@
+[
+  {
+    "id": "capital-allowances/annual-investment-allowance",
+    "title": "Claim capital allowances: Annual investment allowance",
+    "sourceUrl": "https://www.gov.uk/capital-allowances/annual-investment-allowance",
+    "updatedOn": "2024-10-22",
+    "retrievedOn": "2026-12-14",
+    "licence": "OGL-UK-3.0",
+    "contentHash": "b24d010e9403165f1bac8dbe743df31d225d060c6e2c66f20e986d93cf665bb1"
+  },
+  {
+    "id": "capital-allowances/business-cars",
+    "title": "Claim capital allowances: Business cars",
+    "sourceUrl": "https://www.gov.uk/capital-allowances/business-cars",
+    "updatedOn": "2024-10-22",
+    "retrievedOn": "2026-12-14",
+    "licence": "OGL-UK-3.0",
+    "contentHash": "2ae625c345ff652f1e754d660e0ead05c43d63f778eb71bb79474c05f95758dc"
+  },
+  {
+    "id": "capital-allowances/first-year-allowances",
+    "title": "Claim capital allowances: First year allowances",
+    "sourceUrl": "https://www.gov.uk/capital-allowances/first-year-allowances",
+    "updatedOn": "2024-10-22",
+    "retrievedOn": "2026-12-14",
+    "licence": "OGL-UK-3.0",
+    "contentHash": "61e4b97e937a084f7c2c8ac55d5181919ff3fa920ac14f70476f13244391381a"
+  },
+  {
+    "id": "capital-allowances/how-to-claim",
+    "title": "Claim capital allowances: How to claim",
+    "sourceUrl": "https://www.gov.uk/capital-allowances/how-to-claim",
+    "updatedOn": "2024-10-22",
+    "retrievedOn": "2026-12-14",
+    "licence": "OGL-UK-3.0",
+    "contentHash": "b9d6922579a52039ac3c69d64c294a5910ae7ef401c665bf033412d6057f1e75"
+  },
+  {
+    "id": "capital-allowances/overview",
+    "title": "Claim capital allowances: Overview",
+    "sourceUrl": "https://www.gov.uk/capital-allowances/overview",
+    "updatedOn": "2024-10-22",
+    "retrievedOn": "2026-12-14",
+    "licence": "OGL-UK-3.0",
+    "contentHash": "040e68449fc181bf4aa6de7ba4bc17cddce0e9a6692c3ba9111cf83bf48e715d"
+  },
+  {
+    "id": "capital-allowances/what-you-can-claim-on",
+    "title": "Claim capital allowances: What you can claim on",
+    "sourceUrl": "https://www.gov.uk/capital-allowances/what-you-can-claim-on",
+    "updatedOn": "2024-10-22",
+    "retrievedOn": "2026-12-14",
+    "licence": "OGL-UK-3.0",
+    "contentHash": "0052ff915578a59a3ecaaf5866d137dffd7b3c9c488df74e11bf4f0171e71cec"
+  },
+  {
+    "id": "corporation-tax/overview",
+    "title": "Corporation Tax: Overview",
+    "sourceUrl": "https://www.gov.uk/corporation-tax/overview",
+    "updatedOn": "2014-12-15",
+    "retrievedOn": "2026-12-14",
+    "licence": "OGL-UK-3.0",
+    "contentHash": "82809e2189cf2050ebde3eff50abc804142c2971e3a076e4bbbae29b60e4de6d"
+  },
+  {
+    "id": "corporation-tax/work-out-your-corporation-tax",
+    "title": "Corporation Tax: Work out your Corporation Tax",
+    "sourceUrl": "https://www.gov.uk/corporation-tax/work-out-your-corporation-tax",
+    "updatedOn": "2014-12-15",
+    "retrievedOn": "2026-12-14",
+    "licence": "OGL-UK-3.0",
+    "contentHash": "3f1b7a36b3fd8f40685c9715227fa559f6ef91a83b4053bbb2891d01f3d62b8d"
+  },
+  {
+    "id": "guidance/use-making-tax-digital-for-income-tax/add-or-cease-income-sources",
+    "title": "Use Making Tax Digital for Income Tax: Add or cease income sources",
+    "sourceUrl": "https://www.gov.uk/guidance/use-making-tax-digital-for-income-tax/add-or-cease-income-sources",
+    "updatedOn": "2026-07-16",
+    "retrievedOn": "2026-12-14",
+    "licence": "OGL-UK-3.0",
+    "contentHash": "7f251a15878a0d5e48b9eb949b757794934e43df67a7758af3200267fb6b0af1"
+  },
+  {
+    "id": "guidance/use-making-tax-digital-for-income-tax/adjust-your-self-employment-and-property-income",
+    "title": "Use Making Tax Digital for Income Tax: Adjust your self-employment and property income",
+    "sourceUrl": "https://www.gov.uk/guidance/use-making-tax-digital-for-income-tax/adjust-your-self-employment-and-property-income",
+    "updatedOn": "2026-07-16",
+    "retrievedOn": "2026-12-14",
+    "licence": "OGL-UK-3.0",
+    "contentHash": "bae2b69a23fb25f0119e8c736384989b333deacd8c0e316177436ded4d8653d1"
+  },
+  {
+    "id": "guidance/use-making-tax-digital-for-income-tax/check-if-making-tax-digital-for-income-tax-has-been-added-to-your-hmrc-online-account",
+    "title": "Use Making Tax Digital for Income Tax: Check if Making Tax Digital for Income Tax has been added to your HMRC online account",
+    "sourceUrl": "https://www.gov.uk/guidance/use-making-tax-digital-for-income-tax/check-if-making-tax-digital-for-income-tax-has-been-added-to-your-hmrc-online-account",
+    "updatedOn": "2026-10-16",
+    "retrievedOn": "2026-12-14",
+    "licence": "OGL-UK-3.0",
+    "contentHash": "8cdfb8c5fe7fccc744def8e5a6a80ba6852d649a0a776a171eac5a3e570f8c00"
+  },
+  {
+    "id": "guidance/use-making-tax-digital-for-income-tax/create-digital-records",
+    "title": "Use Making Tax Digital for Income Tax: Create digital records",
+    "sourceUrl": "https://www.gov.uk/guidance/use-making-tax-digital-for-income-tax/create-digital-records",
+    "updatedOn": "2026-07-16",
+    "retrievedOn": "2026-12-14",
+    "licence": "OGL-UK-3.0",
+    "contentHash": "8cfa592dcf1d8ec464f30c8062ea53e1625d16876cb4faabee9ae633dc15a3cc"
+  },
+  {
+    "id": "guidance/use-making-tax-digital-for-income-tax/get-your-software-ready",
+    "title": "Use Making Tax Digital for Income Tax: Get your software ready",
+    "sourceUrl": "https://www.gov.uk/guidance/use-making-tax-digital-for-income-tax/get-your-software-ready",
+    "updatedOn": "2026-04-24",
+    "retrievedOn": "2026-12-14",
+    "licence": "OGL-UK-3.0",
+    "contentHash": "1cd6d6317021cce4bb5a57cd848cfab7a13850e2cb0eb579376f4b5779f24ec8"
+  },
+  {
+    "id": "guidance/use-making-tax-digital-for-income-tax/help-and-support",
+    "title": "Use Making Tax Digital for Income Tax: Help and support",
+    "sourceUrl": "https://www.gov.uk/guidance/use-making-tax-digital-for-income-tax/help-and-support",
+    "updatedOn": "2026-07-16",
+    "retrievedOn": "2026-12-14",
+    "licence": "OGL-UK-3.0",
+    "contentHash": "87faa07288b4d437a24f1e1c4705ce4faa2a55f30f5a68e34de576df8dfd9ff1"
+  },
+  {
+    "id": "guidance/use-making-tax-digital-for-income-tax/if-your-circumstances-change",
+    "title": "Use Making Tax Digital for Income Tax: If your circumstances change",
+    "sourceUrl": "https://www.gov.uk/guidance/use-making-tax-digital-for-income-tax/if-your-circumstances-change",
+    "updatedOn": "2026-09-07",
+    "retrievedOn": "2026-12-14",
+    "licence": "OGL-UK-3.0",
+    "contentHash": "466846bc52c277fa23700b0ff7c9eb12cfc9a545a7045cd31f893c8ce4da467b"
+  },
+  {
+    "id": "guidance/use-making-tax-digital-for-income-tax/send-quarterly-updates",
+    "title": "Use Making Tax Digital for Income Tax: Send quarterly updates",
+    "sourceUrl": "https://www.gov.uk/guidance/use-making-tax-digital-for-income-tax/send-quarterly-updates",
+    "updatedOn": "2026-10-16",
+    "retrievedOn": "2026-12-14",
+    "licence": "OGL-UK-3.0",
+    "contentHash": "26e205f1540a1b7d4e7b3fd75a28f243e5fb3d8f57627f034d4a217fa2524f80"
+  },
+  {
+    "id": "guidance/use-making-tax-digital-for-income-tax/submit-your-tax-return",
+    "title": "Use Making Tax Digital for Income Tax: Submit your tax return",
+    "sourceUrl": "https://www.gov.uk/guidance/use-making-tax-digital-for-income-tax/submit-your-tax-return",
+    "updatedOn": "2026-11-18",
+    "retrievedOn": "2026-12-14",
+    "licence": "OGL-UK-3.0",
+    "contentHash": "8b7878f255968405cdb8981434c8df832febed02d9b9aea97c63b11c8ee3dd7a"
+  },
+  {
+    "id": "guidance/use-making-tax-digital-for-income-tax/using-making-tax-digital-for-income-tax-for-the-first-time",
+    "title": "Use Making Tax Digital for Income Tax: Using Making Tax Digital for Income Tax for the first time",
+    "sourceUrl": "https://www.gov.uk/guidance/use-making-tax-digital-for-income-tax/using-making-tax-digital-for-income-tax-for-the-first-time",
+    "updatedOn": "2026-10-16",
+    "retrievedOn": "2026-12-14",
+    "licence": "OGL-UK-3.0",
+    "contentHash": "8bd199593d556a07f47f1c023d4f06b4549bd722c4a67e0802947031ce3a35b1"
+  },
+  {
+    "id": "income-tax-rates/current-rates-and-allowances",
+    "title": "Income Tax rates and Personal Allowances: Current rates and allowances",
+    "sourceUrl": "https://www.gov.uk/income-tax-rates/current-rates-and-allowances",
+    "updatedOn": "2024-11-07",
+    "retrievedOn": "2026-12-14",
+    "licence": "OGL-UK-3.0",
+    "contentHash": "6c8b4c499e92058fa9ff19020c4a450222fcb413cc6388c719f9bc7f3c0f5fdd"
+  },
+  {
+    "id": "income-tax-rates/previous-tax-years",
+    "title": "Income Tax rates and Personal Allowances: Previous tax years",
+    "sourceUrl": "https://www.gov.uk/income-tax-rates/previous-tax-years",
+    "updatedOn": "2024-11-07",
+    "retrievedOn": "2026-12-14",
+    "licence": "OGL-UK-3.0",
+    "contentHash": "0acd979403ee53c273fd35b25cdc77cb8aa30622e6e69f6ff38b5af1a5f7890c"
+  },
+  {
+    "id": "paye-for-employers/choose-payroll",
+    "title": "PAYE and payroll for employers: Choose how to run payroll",
+    "sourceUrl": "https://www.gov.uk/paye-for-employers/choose-payroll",
+    "updatedOn": "2015-02-09",
+    "retrievedOn": "2026-12-14",
+    "licence": "OGL-UK-3.0",
+    "contentHash": "ed2e51ca43377fd0e4219e25a498cc3a10408dd43381f306a281b30394e96ff8"
+  },
+  {
+    "id": "paye-for-employers/keeping-records",
+    "title": "PAYE and payroll for employers: Keeping records",
+    "sourceUrl": "https://www.gov.uk/paye-for-employers/keeping-records",
+    "updatedOn": "2015-02-09",
+    "retrievedOn": "2026-12-14",
+    "licence": "OGL-UK-3.0",
+    "contentHash": "4967e49dbed2538f0cf7f386b577a6a24bb8c09c0dd436e00920c0358845b2bd"
+  },
+  {
+    "id": "paye-for-employers/paye-and-payroll",
+    "title": "PAYE and payroll for employers: Introduction to PAYE",
+    "sourceUrl": "https://www.gov.uk/paye-for-employers/paye-and-payroll",
+    "updatedOn": "2015-02-09",
+    "retrievedOn": "2026-12-14",
+    "licence": "OGL-UK-3.0",
+    "contentHash": "f314e339cd839681396be84759ba1154bd7b4a929359a3dbb3ef28b330fcd87c"
+  },
+  {
+    "id": "paye-for-employers/setting-up-payroll",
+    "title": "PAYE and payroll for employers: Setting up payroll",
+    "sourceUrl": "https://www.gov.uk/paye-for-employers/setting-up-payroll",
+    "updatedOn": "2015-02-09",
+    "retrievedOn": "2026-12-14",
+    "licence": "OGL-UK-3.0",
+    "contentHash": "b96f9f17e16f44f630c5605c97d237e3869a2e0dc9405e44dcb91e3fa61f167b"
+  },
+  {
+    "id": "register-for-vat/cancel-your-registration",
+    "title": "Register for VAT: Cancel your VAT registration",
+    "sourceUrl": "https://www.gov.uk/register-for-vat/cancel-your-registration",
+    "updatedOn": "2024-10-10",
+    "retrievedOn": "2026-12-14",
+    "licence": "OGL-UK-3.0",
+    "contentHash": "024f0474916175d5fac4806df13f55bc30f2ecace512002482418a84386310b5"
+  },
+  {
+    "id": "register-for-vat/changing-your-details",
+    "title": "Register for VAT: Changing your VAT details",
+    "sourceUrl": "https://www.gov.uk/register-for-vat/changing-your-details",
+    "updatedOn": "2024-10-10",
+    "retrievedOn": "2026-12-14",
+    "licence": "OGL-UK-3.0",
+    "contentHash": "7f1b67b9054270dbc0e5efe239f3c71354921e063b3b86c6c8fe2ee381af8ec3"
+  },
+  {
+    "id": "register-for-vat/how-register-for-vat",
+    "title": "Register for VAT: How to register for VAT",
+    "sourceUrl": "https://www.gov.uk/register-for-vat/how-register-for-vat",
+    "updatedOn": "2024-10-10",
+    "retrievedOn": "2026-12-14",
+    "licence": "OGL-UK-3.0",
+    "contentHash": "23f20bce674465e7eb6b7c3eeee7ad0db1a9e38b8042ea320d79347771c8b03a"
+  },
+  {
+    "id": "register-for-vat/register-vat-eu-countries",
+    "title": "Register for VAT: Registering for VAT in EU countries",
+    "sourceUrl": "https://www.gov.uk/register-for-vat/register-vat-eu-countries",
+    "updatedOn": "2024-10-10",
+    "retrievedOn": "2026-12-14",
+    "licence": "OGL-UK-3.0",
+    "contentHash": "cbf7f57b6259c2b1b16a8c71d44fa6b6bc80b55fcb8eb8f632b435384039a2e5"
+  },
+  {
+    "id": "register-for-vat/selling-or-moving-goods-between-northern-ireland-and-the-eu",
+    "title": "Register for VAT: Selling or moving goods between Northern Ireland and the EU",
+    "sourceUrl": "https://www.gov.uk/register-for-vat/selling-or-moving-goods-between-northern-ireland-and-the-eu",
+    "updatedOn": "2024-10-10",
+    "retrievedOn": "2026-12-14",
+    "licence": "OGL-UK-3.0",
+    "contentHash": "bccbaefd2e2778e7e3bf04250c46cf21c999351f853c7ab8538cc8ae362eb764"
+  },
+  {
+    "id": "register-for-vat/transfer-your-registration",
+    "title": "Register for VAT: Transfer your VAT registration",
+    "sourceUrl": "https://www.gov.uk/register-for-vat/transfer-your-registration",
+    "updatedOn": "2024-10-10",
+    "retrievedOn": "2026-12-14",
+    "licence": "OGL-UK-3.0",
+    "contentHash": "1fea347353dca4ee49d60f9e9e82dbd9b8273d309f34e2d2c2f344baf1232f13"
+  },
+  {
+    "id": "register-for-vat/when-register-for-vat",
+    "title": "Register for VAT: When to register for VAT",
+    "sourceUrl": "https://www.gov.uk/register-for-vat/when-register-for-vat",
+    "updatedOn": "2024-10-10",
+    "retrievedOn": "2026-12-14",
+    "licence": "OGL-UK-3.0",
+    "contentHash": "745e5d400696c5bc6d722973e95d03c6f3f278ad8947cf203ededef553abd5dd"
+  },
+  {
+    "id": "self-assessment-tax-returns/corrections",
+    "title": "Self Assessment tax returns: If you need to change your return",
+    "sourceUrl": "https://www.gov.uk/self-assessment-tax-returns/corrections",
+    "updatedOn": "2024-11-05",
+    "retrievedOn": "2026-12-14",
+    "licence": "OGL-UK-3.0",
+    "contentHash": "81ed87fbe3208cbdf3fc6245eff21ebb56357cbe9013e4167b948f0404628726"
+  },
+  {
+    "id": "self-assessment-tax-returns/deadlines",
+    "title": "Self Assessment tax returns: Deadlines",
+    "sourceUrl": "https://www.gov.uk/self-assessment-tax-returns/deadlines",
+    "updatedOn": "2024-11-05",
+    "retrievedOn": "2026-12-14",
+    "licence": "OGL-UK-3.0",
+    "contentHash": "3ab9ffdf070f1bbf0febc86609d4b32ccdc0230720b474f5fd8d6fe8ce64f7b7"
+  },
+  {
+    "id": "self-assessment-tax-returns/get-help",
+    "title": "Self Assessment tax returns: How to get help",
+    "sourceUrl": "https://www.gov.uk/self-assessment-tax-returns/get-help",
+    "updatedOn": "2024-11-05",
+    "retrievedOn": "2026-12-14",
+    "licence": "OGL-UK-3.0",
+    "contentHash": "449e7ab2236abe23053b277ff9fecc3e0f65cdc1e9524b617164f61ba6011194"
+  },
+  {
+    "id": "self-assessment-tax-returns/getting-tax-refund",
+    "title": "Self Assessment tax returns: Getting a tax refund",
+    "sourceUrl": "https://www.gov.uk/self-assessment-tax-returns/getting-tax-refund",
+    "updatedOn": "2024-11-05",
+    "retrievedOn": "2026-12-14",
+    "licence": "OGL-UK-3.0",
+    "contentHash": "4f9f88502368349af6361fe946fae55c7ee765c1a544d310bd4f9e00f4fff3a0"
+  },
+  {
+    "id": "self-assessment-tax-returns/no-longer-need-to-send-a-tax-return",
+    "title": "Self Assessment tax returns: If you no longer need to send a tax return",
+    "sourceUrl": "https://www.gov.uk/self-assessment-tax-returns/no-longer-need-to-send-a-tax-return",
+    "updatedOn": "2024-11-05",
+    "retrievedOn": "2026-12-14",
+    "licence": "OGL-UK-3.0",
+    "contentHash": "a58c270896baad830ef9f6276f403450988db0b46f39c31fd61b3406b175c719"
+  },
+  {
+    "id": "self-assessment-tax-returns/overview",
+    "title": "Self Assessment tax returns: Overview",
+    "sourceUrl": "https://www.gov.uk/self-assessment-tax-returns/overview",
+    "updatedOn": "2024-11-05",
+    "retrievedOn": "2026-12-14",
+    "licence": "OGL-UK-3.0",
+    "contentHash": "9bff23d9ccb91da34f14aeb8a5633edf890bc12f985997cde92750b6bbe29d4e"
+  },
+  {
+    "id": "self-assessment-tax-returns/penalties",
+    "title": "Self Assessment tax returns: Penalties",
+    "sourceUrl": "https://www.gov.uk/self-assessment-tax-returns/penalties",
+    "updatedOn": "2024-11-05",
+    "retrievedOn": "2026-12-14",
+    "licence": "OGL-UK-3.0",
+    "contentHash": "d4e3d205821e79ddcb101d488b36acbc0ccc526c963457592613aaef7012f37f"
+  },
+  {
+    "id": "self-assessment-tax-returns/registering",
+    "title": "Self Assessment tax returns: Registering for Self Assessment",
+    "sourceUrl": "https://www.gov.uk/self-assessment-tax-returns/registering",
+    "updatedOn": "2024-11-05",
+    "retrievedOn": "2026-12-14",
+    "licence": "OGL-UK-3.0",
+    "contentHash": "4ac3f6833067b795a4c73ae2b0c9c3436c845d120189f2fd18d51a9c91c62306"
+  },
+  {
+    "id": "self-assessment-tax-returns/returns-for-someone-who-has-died",
+    "title": "Self Assessment tax returns: Returns for someone who has died",
+    "sourceUrl": "https://www.gov.uk/self-assessment-tax-returns/returns-for-someone-who-has-died",
+    "updatedOn": "2024-11-05",
+    "retrievedOn": "2026-12-14",
+    "licence": "OGL-UK-3.0",
+    "contentHash": "f2b93087ceb4f95d1d4586c69cc629b1004c6abe2a67b76cbdbbad996917a4e1"
+  },
+  {
+    "id": "self-assessment-tax-returns/sending-return",
+    "title": "Self Assessment tax returns: Sending a return",
+    "sourceUrl": "https://www.gov.uk/self-assessment-tax-returns/sending-return",
+    "updatedOn": "2024-11-05",
+    "retrievedOn": "2026-12-14",
+    "licence": "OGL-UK-3.0",
+    "contentHash": "3ade31c143fd26ab9f23ac6168e869c4769847285d757cf1071798ce160f60cc"
+  },
+  {
+    "id": "self-assessment-tax-returns/who-must-send-a-tax-return",
+    "title": "Self Assessment tax returns: Who must send a tax return",
+    "sourceUrl": "https://www.gov.uk/self-assessment-tax-returns/who-must-send-a-tax-return",
+    "updatedOn": "2024-11-05",
+    "retrievedOn": "2026-12-14",
+    "licence": "OGL-UK-3.0",
+    "contentHash": "aefbd6075ce5b837441fe9adb92b883f8572676d2122be317b52589641ffa54e"
+  }
+]
