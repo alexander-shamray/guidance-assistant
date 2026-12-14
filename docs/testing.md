@@ -43,7 +43,7 @@ count, and show that it fails. Three more hold here:
   that nothing can turn red is removed.
 - Where the code has a limit, test the last value that passes and the first that
   does not.
-- A server that a test starts listens on the loopback address only.
+- A stub server that a test starts listens on the loopback address only.
 
 ## What is not tested
 
