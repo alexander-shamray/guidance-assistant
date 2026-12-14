@@ -57,12 +57,12 @@ public static class DependencyInjection
         {
             ChatModelOptions model = provider.GetRequiredService<IOptions<ChatModelOptions>>().Value;
             return (IChatClient)new TranslatingChatClient(
-                Client(model.Endpoint!, model.ApiKey).GetChatClient(model.Model).AsIChatClient());
+                Client(model.Endpoint!, model.ApiKey, model.TimeoutSeconds).GetChatClient(model.Model).AsIChatClient());
         });
         services.AddSingleton<IEmbeddingGenerator<string, Embedding<float>>>(provider =>
         {
             EmbeddingModelOptions model = provider.GetRequiredService<IOptions<EmbeddingModelOptions>>().Value;
-            IEmbeddingGenerator<string, Embedding<float>> client = Client(model.Endpoint!, model.ApiKey)
+            IEmbeddingGenerator<string, Embedding<float>> client = Client(model.Endpoint!, model.ApiKey, model.TimeoutSeconds)
                 .GetEmbeddingClient(model.Model)
                 .AsIEmbeddingGenerator(model.Dimensions);
             return new SizedEmbeddingGenerator(new TranslatingEmbeddingGenerator(client), model.Dimensions);
@@ -102,7 +102,12 @@ public static class DependencyInjection
     }
 
     // One retry: the caller waits a minute by default, and a model can need a third of it for one answer.
-    private static OpenAIClient Client(Uri endpoint, string key) => new(
+    private static OpenAIClient Client(Uri endpoint, string key, int timeoutSeconds) => new(
         new ApiKeyCredential(key),
-        new OpenAIClientOptions { Endpoint = endpoint, RetryPolicy = new ClientRetryPolicy(maxRetries: 1) });
+        new OpenAIClientOptions
+        {
+            Endpoint = endpoint,
+            NetworkTimeout = TimeSpan.FromSeconds(timeoutSeconds),
+            RetryPolicy = new ClientRetryPolicy(maxRetries: 1),
+        });
 }
