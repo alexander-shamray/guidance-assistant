@@ -78,11 +78,11 @@ curl -s http://localhost:8088/api/ask -H "X-Api-Key: $KEY" -H 'Content-Type: app
 
 An answer carries quotations from the passages it rests on. The service has
 found each one in its passage, letter for letter, before it answers. If it
-cannot, it asks the model once more and then answers 502. There are five
-quotations at most, so a long answer can say more than they show. A request that takes
-more than a minute is a 504. A model that is not available, or a database that
-holds the passages of another corpus, is a 503, and `/health/ready` gives the
-same for the corpus.
+cannot, it asks the model once more and then answers 502. The model is asked
+for five quotations at most, so a long answer can say more than they show. A
+request that takes more than a minute is a 504. A model that is not available,
+or a database that holds the passages of another corpus, is a 503, and
+`/health/ready` gives the same for the corpus.
 
 ## Corpus
 
