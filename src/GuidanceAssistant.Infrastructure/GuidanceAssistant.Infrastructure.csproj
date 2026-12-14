@@ -1,6 +1,11 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <ItemGroup>
+    <PackageReference Include="AngleSharp" />
+    <PackageReference Include="ReverseMarkdown" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\GuidanceAssistant.Core\GuidanceAssistant.Core.csproj" />
   </ItemGroup>
 

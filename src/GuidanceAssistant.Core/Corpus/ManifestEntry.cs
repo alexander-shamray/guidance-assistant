@@ -2,7 +2,7 @@ namespace GuidanceAssistant.Core.Corpus;
 
 /// <summary>Where one document came from, and the hash its text must have.</summary>
 /// <param name="Id">The document's path on GOV.UK.</param>
-/// <param name="UpdatedOn">When GOV.UK last updated the page.</param>
+/// <param name="UpdatedOn">The date GOV.UK shows on the page. A small change to the page does not move it.</param>
 public sealed record ManifestEntry(
     string Id,
     string Title,

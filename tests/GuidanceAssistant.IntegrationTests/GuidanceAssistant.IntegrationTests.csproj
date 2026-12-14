@@ -2,10 +2,17 @@
 
   <ItemGroup>
     <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" />
+    <PackageReference Include="WireMock.Net" />
   </ItemGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\GuidanceAssistant.Api\GuidanceAssistant.Api.csproj" />
+    <ProjectReference Include="..\..\src\GuidanceAssistant.Ingestion\GuidanceAssistant.Ingestion.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="..\GuidanceAssistant.UnitTests\TemporaryDirectory.cs" Link="TemporaryDirectory.cs" />
+    <Using Include="GuidanceAssistant.UnitTests" />
   </ItemGroup>
 
 </Project>
