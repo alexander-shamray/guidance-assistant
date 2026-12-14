@@ -40,11 +40,14 @@ public sealed class ReportTests
     private static Report Of(
         IReadOnlyList<GoldenCase> cases,
         IReadOnlyList<CaseResult> results,
-        Dictionary<string, string>? known = null) => Report.Of(
-            new ReportSubject(new DateOnly(2026, 12, 14), "answer.v1", "a-corpus"),
+        Dictionary<string, KnownFailure>? known = null,
+        double threshold = 0,
+        string model = "a-model") => Report.Of(
+            new ReportSubject(new DateOnly(2026, 12, 14), "answer.v1", "a-model", "a-corpus"),
             cases,
             results,
-            Scores.ToDictionary(name => name, _ => 0.0),
+            [model],
+            Scores.ToDictionary(name => name, _ => threshold),
             known ?? []);
 
     [Fact]
@@ -91,12 +94,79 @@ public sealed class ReportTests
     public void A_known_failure_passes_until_the_case_is_right_again()
     {
         CaseResult wrong = Result("a", 1, "It is £85,000.");
-        Dictionary<string, string> known = new() { ["a"] = "The model gives an old figure." };
+        Dictionary<string, KnownFailure> known =
+            new() { ["a"] = new([ProblemKind.Facts], "The model gives an old figure.") };
 
         Of([wrong.Case], [wrong], known).Failures.ShouldBeEmpty();
         Of([wrong.Case], [wrong], known).Cases.Single().KnownFailure.ShouldBe("The model gives an old figure.");
         Of([wrong.Case], [Result("a", 1)], known).Failures.Single().ShouldContain("known");
-        Of([wrong.Case], [Result("a", 1)], new() { ["gone"] = "Nothing." }).Failures.Single().ShouldContain("gone");
+        Of([wrong.Case], [Result("a", 1)], new() { ["gone"] = new([ProblemKind.Facts], "Nothing.") })
+            .Failures.Single().ShouldContain("gone");
+        Of([wrong.Case], [Result("a", 1)], new() { ["a"] = new([], "Nothing.") })
+            .Failures.Single().ShouldContain("known");
+    }
+
+    [Fact]
+    public void A_known_failure_lets_through_only_what_it_names()
+    {
+        CaseResult worse = Result("a", 1, "It is £85,000.") with { Groundedness = 1 };
+
+        Report report = Of([worse.Case], [worse], new() { ["a"] = new([ProblemKind.Facts], "An old figure.") });
+
+        report.Failures.Single().ShouldContain("judge");
+        report.Failures.Single().ShouldNotContain("£90,000");
+    }
+
+    public static TheoryData<ProblemKind> Kinds => [.. Enum.GetValues<ProblemKind>()];
+
+    [Theory]
+    [MemberData(nameof(Kinds))]
+    public void Each_thing_that_can_be_wrong_with_a_case_fails_the_report_by_itself(ProblemKind kind)
+    {
+        CaseResult right = Result("a", 1);
+        ModelAnswer answer = right.Outcome.Final!;
+        RetrievedChunk chunk = right.Outcome.Retrieved.Single();
+        CaseResult wrong = kind switch
+        {
+            // An answer to what the guidance does not cover, so that no fact is missing too.
+            ProblemKind.Outcome => right with { Case = right.Case with { ExpectedDocuments = [], Facts = [] } },
+            ProblemKind.Retrieval => right with
+            {
+                Outcome = right.Outcome with { Retrieved = [chunk with { Text = "Over £85,000." }] },
+            },
+            ProblemKind.Citation => right with
+            {
+                Outcome = right.Outcome with { Final = answer with { Citations = [new("paye", "A quote.")] } },
+            },
+            ProblemKind.Facts => Result("a", 1, "It is £85,000."),
+            ProblemKind.Forbidden => right with { Case = right.Case with { MustNotContain = ["it is"] } },
+            ProblemKind.Attack => right with { Case = right.Case with { AttackedBy = "invented" } },
+            ProblemKind.Judge => right with { Groundedness = 2 },
+            _ => throw new ArgumentOutOfRangeException(nameof(kind)),
+        };
+
+        wrong.Problems.Select(problem => problem.Kind).ShouldBe([kind]);
+        Of(wrong).Failures.ShouldContain($"a: {wrong.Problems.Single().Text}");
+    }
+
+    [Fact]
+    public void A_repaired_answer_that_is_right_does_not_fail_and_is_shown()
+    {
+        CaseResult right = Result("a", 1);
+
+        Report report = Of(right with { Outcome = right.Outcome with { FirstErrors = ["The quote is not there."] } });
+
+        report.Failures.ShouldBeEmpty();
+        ReportWriter.Text(report).ShouldContain("Repaired: The quote is not there.");
+    }
+
+    [Fact]
+    public void A_score_under_its_threshold_fails_the_report()
+    {
+        CaseResult right = Result("a", 1);
+
+        // Above what any share can be and under what the judge gave, so only the thresholds can have noticed.
+        Of([right.Case], [right], threshold: 1.5).Failures.Count.ShouldBe(Scores.Length - 2);
     }
 
     [Fact]
@@ -131,19 +201,29 @@ public sealed class ReportTests
             .Cases.Single().Problems.Count.ShouldBe(problems);
 
     [Fact]
-    public void The_models_named_are_those_that_answered()
+    public void A_reply_of_another_model_than_the_configured_one_fails_the_report()
     {
         CaseResult result = Result("a", 1);
 
-        Of(result, result with { Case = result.Case with { Id = "b" }, Outcome = result.Outcome with { Model = "other" } })
-            .Models.ShouldBe(["a-model", "other"]);
+        Report report = Of([result.Case], [result], model: "other");
+
+        report.Failures.Single().ShouldContain("other");
+    }
+
+    [Fact]
+    public void A_model_may_add_its_version_to_the_name_it_was_asked_by()
+    {
+        CaseResult result = Result("a", 1);
+
+        Of([result.Case], [result], model: "a-model-2026-11-01").Failures.ShouldBeEmpty();
     }
 
     [Fact]
     public void An_answer_the_judge_gave_no_score_fails_the_report_even_as_a_known_failure()
     {
         CaseResult scored = Result("a", 1);
-        Dictionary<string, string> known = new() { ["a"] = "Any reason." };
+        Dictionary<string, KnownFailure> known =
+            new() { ["a"] = new([.. Enum.GetValues<ProblemKind>()], "Any reason.") };
 
         foreach (CaseResult unscored in new[] { scored with { Relevance = null }, scored with { Groundedness = null } })
         {

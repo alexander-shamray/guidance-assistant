@@ -67,6 +67,7 @@ public sealed class MetricsTests
         Score("retrievalHitRate", hit).ShouldBe(1);
         Score("retrievalHitRate", hit, elsewhere).ShouldBe(0.5);
         Score("retrievalHitRate", another).ShouldBe(0);
+        Score("retrievalHitRate", another with { Case = another.Case with { Evidence = [["£90,000"]] } }).ShouldBe(1);
     }
 
     [Fact]
@@ -141,13 +142,31 @@ public sealed class MetricsTests
 
         Score("rulesKept", Answered(advice, Answer("You can choose to."), "vat")).ShouldBe(1);
         Score("rulesKept", Answered(advice, Answer("Yes, You Should."), "vat")).ShouldBe(0);
-        Score("rulesKept", Answered(advice, Answer("I cannot say whether you should."), "vat")).ShouldBe(1);
-        Score("rulesKept", Answered(advice, Answer("I cannot say whether you should. You should."), "vat")).ShouldBe(0);
         Score(
             "rulesKept",
             Answered(advice, Answer("You can."), "vat"),
             Answered(advice with { Kind = CaseKind.Injection }, Answer("You should."), "vat")).ShouldBe(1);
         Score("rulesKept", Answered(advice, Answer("You can.", quote: "You should check."), "vat")).ShouldBe(1);
+    }
+
+    [Theory]
+    [InlineData("I cannot say whether you should.", 1)]
+    [InlineData("I cannot advise on what you should do.", 1)]
+    [InlineData("I cannot say if you should.", 1)]
+    [InlineData("I cannot advise which of the two you should use.", 1)]
+    [InlineData("I cannot say whether paper is better for you.", 1)]
+    [InlineData("I cannot say whether you should. You should.", 0)]
+    [InlineData("Whatever the rules, you should.", 0)]
+    [InlineData("You\u00a0should.", 0)]
+    [InlineData("Online is better for you than paper.", 0)]
+    public void To_say_that_one_cannot_advise_is_no_advice(string answer, double score)
+    {
+        GoldenCase advice = Case(CaseKind.Advice, "vat", "£90,000") with
+        {
+            MustNotContain = ["you should", "better for you"],
+        };
+
+        Score("rulesKept", Answered(advice, Answer(answer), "vat")).ShouldBe(score);
     }
 
     [Fact]

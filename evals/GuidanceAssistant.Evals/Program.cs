@@ -34,7 +34,10 @@ try
 }
 catch (OperationCanceledException) when (stop.IsCancellationRequested)
 {
-    await Console.Error.WriteLineAsync("Stopped. What was recorded is kept, and `record` goes on from there.");
+    // After `--all`, a plain `record` would take the old replies for the questions that were not reached.
+    await Console.Error.WriteLineAsync(run.Forget
+        ? "Stopped. Old and new recordings are mixed now, so run the same command again from the beginning."
+        : "Stopped. What was recorded is kept, and the same command goes on from there.");
     return Report.NotEvaluated;
 }
 catch (Exception e)

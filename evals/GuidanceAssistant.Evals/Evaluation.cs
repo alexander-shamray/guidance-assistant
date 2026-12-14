@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using CommunityToolkit.VectorData.InMemory;
 using GuidanceAssistant.Core.Answering;
 using GuidanceAssistant.Core.Corpus;
@@ -21,7 +22,12 @@ namespace GuidanceAssistant.Evals;
 /// </summary>
 public sealed class Evaluation(string root)
 {
-    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
+    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
+    {
+        Converters = { new JsonStringEnumConverter(JsonNamingPolicy.CamelCase) },
+        RespectNullableAnnotations = true,
+        RespectRequiredConstructorParameters = true,
+    };
 
     /// <param name="forget">Records everything again, and not only what has no recording.</param>
     public async Task<Report> RunAsync(RecordingMode mode, bool forget, CancellationToken ct)
@@ -73,11 +79,12 @@ public sealed class Evaluation(string root)
             store.Save();
 
         return Report.Of(
-            new ReportSubject(settings.AsOf, prompt.Version, corpus.Version),
+            new ReportSubject(settings.AsOf, prompt.Version, chatModel.Model, corpus.Version),
             cases,
             results,
+            [.. chat.Models.Union(judge.Models).Order(StringComparer.Ordinal)],
             ReadFile<Dictionary<string, double>>("thresholds.json"),
-            ReadFile<Dictionary<string, string>>("known-failures.json"));
+            KnownFailures(Path.Combine(root, "evals", "known-failures.json")));
 
         async Task<AnswerEngine> EngineOverAsync(GuidanceCorpus documents)
         {
@@ -90,15 +97,17 @@ public sealed class Evaluation(string root)
         }
     }
 
+    public static IReadOnlyDictionary<string, KnownFailure> KnownFailures(string path) =>
+        ReadPath<Dictionary<string, KnownFailure>>(path);
+
     private static T Read<T>(IConfiguration configuration, string section)
         where T : new() => configuration.GetSection(section).Get<T>() ?? new T();
 
-    private T ReadFile<T>(string name)
-    {
-        string path = Path.Combine(root, "evals", name);
-        return JsonSerializer.Deserialize<T>(File.ReadAllText(path), Json)
-            ?? throw new InvalidDataException($"{path} is empty.");
-    }
+    private T ReadFile<T>(string name) => ReadPath<T>(Path.Combine(root, "evals", name));
+
+    private static T ReadPath<T>(string path) =>
+        JsonSerializer.Deserialize<T>(File.ReadAllText(path), Json)
+        ?? throw new InvalidDataException($"{path} is empty.");
 
     private sealed record EvalSettings(DateOnly AsOf);
 

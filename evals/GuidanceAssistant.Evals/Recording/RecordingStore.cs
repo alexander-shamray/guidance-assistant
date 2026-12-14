@@ -106,7 +106,12 @@ public sealed class RecordingStore(string directory, bool forget = false)
         foreach (string path in Directory.EnumerateFiles(_directory, "*.json", SearchOption.AllDirectories))
         {
             ChatRecording reply = JsonSerializer.Deserialize<ChatRecording>(File.ReadAllText(path), Json)!;
-            replies[(Path.GetFileName(Path.GetDirectoryName(path)!), reply.Request)] = (path, reply);
+            string kind = Path.GetFileName(Path.GetDirectoryName(path)!);
+            if (!replies.TryAdd((kind, reply.Request), (path, reply)))
+            {
+                throw new InvalidDataException(
+                    $"{path} and {replies[(kind, reply.Request)].Path} answer the same request. Delete one of them.");
+            }
         }
 
         return replies;
@@ -118,8 +123,14 @@ public sealed class RecordingStore(string directory, bool forget = false)
         if (!File.Exists(_vectorFile))
             return vectors;
 
+        // A run that was killed can leave the last line half written, and the next one would be joined to it.
+        string text = File.ReadAllText(_vectorFile);
+        string whole = text[..(text.LastIndexOf('\n') + 1)];
+        if (whole.Length < text.Length)
+            File.WriteAllText(_vectorFile, whole);
+
         // A run that stopped has added lines at the end, and the last one for a text is the newest.
-        foreach (string json in File.ReadLines(_vectorFile))
+        foreach (string json in whole.Split('\n', StringSplitOptions.RemoveEmptyEntries))
         {
             VectorLine line = JsonSerializer.Deserialize<VectorLine>(json, JsonLine)!;
             vectors[line.Request] = MemoryMarshal.Cast<byte, float>(line.Vector).ToArray();

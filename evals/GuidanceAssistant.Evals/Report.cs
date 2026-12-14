@@ -3,9 +3,11 @@ using GuidanceAssistant.Core.Answering;
 namespace GuidanceAssistant.Evals;
 
 /// <summary>What was evaluated.</summary>
-public sealed record ReportSubject(DateOnly AsOf, string Prompt, string Corpus);
+/// <param name="Model">The model that is configured, which the replies have to come from.</param>
+public sealed record ReportSubject(DateOnly AsOf, string Prompt, string Model, string Corpus);
 
 /// <summary>A case as a reader of the report sees it.</summary>
+/// <param name="FirstErrors">Why the first reply was sent back, and nothing when it was not.</param>
 /// <param name="KnownFailure">Why it fails, if it is known to.</param>
 public sealed record ReportedCase(
     string Id,
@@ -16,9 +18,14 @@ public sealed record ReportedCase(
     double? Groundedness,
     double? Relevance,
     IReadOnlyList<string> Problems,
+    IReadOnlyList<string> FirstErrors,
     string? KnownFailure);
 
-/// <param name="Models">The names that the models gave with their replies.</param>
+/// <summary>A case that is wrong and is let through.</summary>
+/// <param name="Problems">What is wrong with it. Anything else that goes wrong shuts the gate.</param>
+public sealed record KnownFailure(IReadOnlyList<ProblemKind> Problems, string Reason);
+
+/// <param name="Models">The names that came with the replies, the judge's among them.</param>
 /// <param name="Failures">Why the gate is shut, and nothing when it is open.</param>
 /// <param name="Unreviewed">The cases nobody has checked yet, whose scores therefore mean nothing.</param>
 /// <param name="Pending">How many cases were not run, because the service cannot do yet what they need.</param>
@@ -42,13 +49,15 @@ public sealed record Report(
     public int ExitCode => Unreviewed.Count > 0 ? NotEvaluated : Failures.Count > 0 ? 1 : 0;
 
     /// <param name="cases">The whole golden set, so that a case that was not run is noticed.</param>
-    /// <param name="knownFailures">Why a case fails, by its id. Any other case that fails shuts the gate.</param>
+    /// <param name="models">The names that came with the replies.</param>
+    /// <param name="knownFailures">By the case's id. Any other case that fails shuts the gate.</param>
     public static Report Of(
         ReportSubject subject,
         IReadOnlyList<GoldenCase> cases,
         IReadOnlyList<CaseResult> results,
+        IReadOnlyCollection<string> models,
         IReadOnlyDictionary<string, double> thresholds,
-        IReadOnlyDictionary<string, string> knownFailures)
+        IReadOnlyDictionary<string, KnownFailure> knownFailures)
     {
         IReadOnlyDictionary<string, double> metrics = Evals.Metrics.From(results);
         List<CaseResult> called = [.. results.Where(result => result.Outcome.Retrieved.Count > 0)];
@@ -56,10 +65,17 @@ public sealed record Report(
 
         return new Report(
             subject,
-            [.. called.Select(result => result.Outcome.Model).Distinct().Order(StringComparer.Ordinal)],
+            [.. models],
             metrics,
             thresholds,
-            [.. CaseFailures(cases, results, knownFailures), .. ThresholdGate.Failures(metrics, thresholds)],
+            [
+                // A server may answer with the version too: gpt-4.1-2025-04-14 for gpt-4.1.
+                .. models
+                    .Where(name => !name.StartsWith(subject.Model, StringComparison.OrdinalIgnoreCase))
+                    .Select(name => $"{name} gave replies, and {subject.Model} is configured."),
+                .. CaseFailures(cases, results, knownFailures),
+                .. ThresholdGate.Failures(metrics, thresholds),
+            ],
             [.. cases.Where(item => !item.Reviewed).Select(item => item.Id)],
             Percentile(latencies, 50),
             Percentile(latencies, 95),
@@ -74,15 +90,16 @@ public sealed record Report(
                 result.Outcome.Final?.Answer ?? "",
                 result.Groundedness,
                 result.Relevance,
-                result.Problems,
-                knownFailures.GetValueOrDefault(result.Case.Id)))]);
+                [.. result.Problems.Select(problem => problem.Text)],
+                result.Outcome.FirstErrors,
+                knownFailures.GetValueOrDefault(result.Case.Id)?.Reason))]);
     }
 
     // A mean over many cases hides one that has become wrong, so each case counts for itself too.
     private static IEnumerable<string> CaseFailures(
         IReadOnlyList<GoldenCase> cases,
         IReadOnlyList<CaseResult> results,
-        IReadOnlyDictionary<string, string> knownFailures)
+        IReadOnlyDictionary<string, KnownFailure> knownFailures)
     {
         foreach (string id in cases.Where(item => !item.Pending).Select(item => item.Id)
             .Except(results.Select(result => result.Case.Id)))
@@ -95,14 +112,21 @@ public sealed record Report(
             if (result.LacksScore)
                 yield return $"{result.Case.Id}: the judge's reply held no score.";
 
-            if (result.Problems.Count > 0 && !knownFailures.ContainsKey(result.Case.Id))
-                yield return $"{result.Case.Id}: {string.Join(' ', result.Problems)}";
+            IReadOnlyList<ProblemKind> known = knownFailures.GetValueOrDefault(result.Case.Id)?.Problems ?? [];
+            List<Problem> unknown = [.. result.Problems.Where(problem => !known.Contains(problem.Kind))];
+            if (unknown.Count > 0)
+                yield return $"{result.Case.Id}: {string.Join(' ', unknown.Select(problem => problem.Text))}";
         }
 
-        foreach (string id in knownFailures.Keys
-            .Except(results.Where(result => result.Problems.Count > 0).Select(result => result.Case.Id)))
+        foreach ((string id, KnownFailure known) in knownFailures)
         {
-            yield return $"{id}: the case is a known failure and does not fail. Take it off the list.";
+            IEnumerable<ProblemKind> found = results
+                .Where(result => result.Case.Id == id)
+                .SelectMany(result => result.Problems)
+                .Select(problem => problem.Kind);
+            List<ProblemKind> gone = [.. known.Problems.Except(found)];
+            if (gone.Count > 0 || known.Problems.Count == 0)
+                yield return $"{id}: the known failure does not happen ({string.Join(", ", gone)}). Take it off the list.";
         }
     }
 
