@@ -12,6 +12,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <Compile Include="..\GuidanceAssistant.UnitTests\RepositoryRoot.cs" Link="RepositoryRoot.cs" />
     <Compile Include="..\GuidanceAssistant.UnitTests\TemporaryDirectory.cs" Link="TemporaryDirectory.cs" />
     <Using Include="GuidanceAssistant.UnitTests" />
   </ItemGroup>

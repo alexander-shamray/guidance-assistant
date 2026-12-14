@@ -124,6 +124,87 @@ public sealed partial class MarkdownChunkerTests
     }
 
     [Fact]
+    public void A_list_that_fits_alone_and_not_with_its_introduction_keeps_the_introduction()
+    {
+        string[] items = [$"- {new string('a', 44)}", $"- {new string('b', 44)}"];
+
+        Split($"You cannot claim for:\n\n{string.Join('\n', items)}\n", Small)
+            .Select(chunk => chunk.Text)
+            .ShouldBe([$"You cannot claim for:\n\n{items[0]}", $"You cannot claim for:\n\n{items[1]}"]);
+    }
+
+    [Theory]
+    [InlineData("\n")]
+    [InlineData("\n\n")]
+    public void An_item_of_a_nested_list_keeps_the_item_it_stands_under(string between)
+    {
+        string[] lines =
+        [
+            "- cars, except:",
+            $"  - {new string('a', 30)}",
+            $"  - {new string('b', 30)}",
+            $"- {new string('c', 40)}",
+        ];
+
+        Split($"You cannot claim for:\n\n{string.Join(between, lines)}\n", Small)
+            .Select(chunk => chunk.Text)
+            .ShouldBe(
+            [
+                $"You cannot claim for:\n\n{lines[0]}{between}{lines[1]}",
+                $"You cannot claim for:\n\n{lines[0]}\n{lines[2]}",
+                $"You cannot claim for:\n\n{lines[3]}",
+            ]);
+    }
+
+    [Fact]
+    public void Only_the_sentence_before_a_list_introduces_it_and_an_abbreviation_does_not_end_one()
+    {
+        string[] items = [.. Enumerable.Range(1, 4).Select(n => $"- item {n} {new string('x', 30)}")];
+        string introduction = "You cannot claim costs, e.g. these:";
+
+        IReadOnlyList<GuidanceChunk> chunks =
+            Split($"Read this first. {introduction}\n\n{string.Join('\n', items)}\n", Small);
+
+        chunks.Count.ShouldBeGreaterThan(2);
+        chunks.Skip(1).ShouldAllBe(chunk => chunk.Text.StartsWith($"{introduction}\n\n- item"));
+    }
+
+    [Fact]
+    public void An_item_that_fits_a_chunk_only_without_its_introduction_is_cut_between_words()
+    {
+        string[] words = [.. Enumerable.Range(10, 13).Select(n => $"word{n}")];
+
+        IReadOnlyList<GuidanceChunk> chunks =
+            Split($"You cannot claim for:\n\n- {string.Join(' ', words)}\n", Small);
+
+        chunks.Count.ShouldBe(2);
+        chunks.ShouldAllBe(chunk => chunk.Text.StartsWith("You cannot claim for:\n\n"));
+        chunks.ShouldAllBe(chunk => chunk.Text.Length <= Small.MaxCharacters);
+        chunks.SelectMany(chunk => chunk.Text.Split("\n\n")[1].TrimStart('-', ' ').Split(' ')).ShouldBe(words);
+    }
+
+    [Fact]
+    public void An_introduction_longer_than_half_a_chunk_is_not_repeated()
+    {
+        string[] items = [.. Enumerable.Range(1, 4).Select(n => $"- item {n} {new string('x', 30)}")];
+
+        IReadOnlyList<GuidanceChunk> chunks =
+            Split($"You cannot claim {new string('y', 60)}:\n\n{string.Join('\n', items)}\n", Small);
+
+        chunks.Skip(1).ShouldAllBe(chunk => chunk.Text.StartsWith("- item"));
+        chunks.ShouldAllBe(chunk => chunk.Text.Length <= Small.MaxCharacters);
+    }
+
+    [Fact]
+    public void An_id_is_made_from_what_is_embedded()
+    {
+        GuidanceChunk chunk = Split("## One\n\nFirst.\n").Single();
+
+        chunk.TextToEmbed.ShouldBe("Self Assessment tax returns: Deadlines > One\n\nFirst.");
+        chunk.Id.ShouldBe($"self-assessment-tax-returns/deadlines#{GuidanceCorpus.HashOf(chunk.TextToEmbed)[..12]}");
+    }
+
+    [Fact]
     public void Items_of_a_list_are_not_repeated_above_what_follows_it()
     {
         string list = $"You cannot claim for:\n\n- {new string('a', 40)}\n- wages";

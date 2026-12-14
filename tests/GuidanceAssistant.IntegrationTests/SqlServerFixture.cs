@@ -10,8 +10,6 @@ namespace GuidanceAssistant.IntegrationTests;
 /// <summary>One SQL Server for the assembly, in which each test has a database of its own.</summary>
 public sealed class SqlServerFixture : IAsyncLifetime
 {
-    private const string Image = "mcr.microsoft.com/mssql/server:2025-CU11-GDR1-ubuntu-22.04";
-
     private const int MostContainers = 3;
 
     private MsSqlContainer _sql = Build();
@@ -49,5 +47,13 @@ public sealed class SqlServerFixture : IAsyncLifetime
 
     public ValueTask DisposeAsync() => _sql.DisposeAsync();
 
-    private static MsSqlContainer Build() => new MsSqlBuilder(Image).Build();
+    // The image of the local stack, so that Dependabot moves both with one line.
+    private static MsSqlContainer Build()
+    {
+        string line = File
+            .ReadLines(RepositoryRoot.Combine("deploy", "docker-compose.yml"))
+            .Single(text => text.Contains("image: mcr.microsoft.com/mssql/server:", StringComparison.Ordinal));
+
+        return new MsSqlBuilder(line.Split("image:")[1].Trim()).Build();
+    }
 }

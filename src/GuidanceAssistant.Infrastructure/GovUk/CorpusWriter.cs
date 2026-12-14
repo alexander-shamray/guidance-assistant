@@ -7,11 +7,13 @@ public static class CorpusWriter
 {
     /// <summary>
     /// Makes a directory hold exactly this corpus. It is written beside the directory and takes its place when it
-    /// is whole, so what stops the writing leaves the old one.
+    /// is whole. The old one is moved away first and deleted last, so what stops this leaves one of the two whole.
     /// </summary>
     public static async Task WriteAsync(string directory, GuidanceCorpus corpus, CancellationToken ct)
     {
-        string written = $"{Path.TrimEndingDirectorySeparator(Path.GetFullPath(directory))}.new";
+        string target = Path.TrimEndingDirectorySeparator(Path.GetFullPath(directory));
+        string written = $"{target}.new";
+        string replaced = $"{target}.old";
         Remove(written);
         Directory.CreateDirectory(written);
         try
@@ -27,13 +29,34 @@ public static class CorpusWriter
                 GuidanceCorpus.ManifestJson);
             await File.WriteAllTextAsync(Path.Combine(written, GuidanceCorpus.ManifestFile), $"{manifest}\n", ct);
 
-            Remove(directory);
-            Directory.Move(written, directory);
+            Swap(target, written, replaced);
         }
         finally
         {
             Remove(written);
         }
+    }
+
+    private static void Swap(string target, string written, string replaced)
+    {
+        bool replaces = Directory.Exists(target);
+        if (replaces)
+        {
+            Remove(replaced);
+            Directory.Move(target, replaced);
+        }
+
+        try
+        {
+            Directory.Move(written, target);
+        }
+        catch when (replaces)
+        {
+            Directory.Move(replaced, target);
+            throw;
+        }
+
+        Remove(replaced);
     }
 
     private static void Remove(string directory)

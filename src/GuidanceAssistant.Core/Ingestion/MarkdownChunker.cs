@@ -1,5 +1,3 @@
-using System.Security.Cryptography;
-using System.Text;
 using System.Text.RegularExpressions;
 using GuidanceAssistant.Core.Corpus;
 
@@ -16,7 +14,7 @@ public static partial class MarkdownChunker
         {
             foreach (string text in Pack(blocks, options))
             {
-                string id = $"{document.Entry.Id}#{Hash($"{path}\n{text}")}";
+                string id = GuidanceChunk.IdOf(document.Entry.Id, path, text);
                 int count = seen[id] = seen.GetValueOrDefault(id) + 1;
                 chunks.Add(new GuidanceChunk(count == 1 ? id : $"{id}-{count}", document.Entry.Id, path, text));
             }
@@ -55,9 +53,7 @@ public static partial class MarkdownChunker
     private static IEnumerable<string> Pack(List<string> blocks, ChunkingOptions options)
     {
         string chunk = "";
-        IEnumerable<MarkdownBlock> parsed =
-            blocks.Select((text, index) => MarkdownBlock.Parse(text, before: index == 0 ? "" : blocks[index - 1]));
-        foreach (MarkdownPiece piece in parsed.SelectMany(block => block.Pieces(options.MaxCharacters)))
+        foreach (MarkdownPiece piece in MarkdownCutter.Cut(blocks, options.MaxCharacters))
         {
             string longer = $"{chunk}{piece.Glue}{piece.Text}";
             if (chunk.Length > 0 && longer.Length <= options.MaxCharacters)
@@ -70,7 +66,10 @@ public static partial class MarkdownChunker
             if (chunk.Length > 0)
             {
                 yield return chunk;
-                overlap = MarkdownBlock.Parse(Blocks(chunk)[^1], before: "").Tail(options.OverlapCharacters);
+
+                // A header says what the piece needs above it, and the end of the last chunk would say it twice.
+                if (piece.Header.Length == 0)
+                    overlap = MarkdownCutter.Tail(Blocks(chunk)[^1], options.OverlapCharacters);
             }
 
             string start = $"{piece.Header}{piece.Text}";
@@ -90,9 +89,6 @@ public static partial class MarkdownChunker
             .Select(block => block.Trim('\n'))
             .Where(block => block.Length > 0),
     ];
-
-    private static string Hash(string text) =>
-        Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(text)))[..12];
 
     [GeneratedRegex("^(?<level>#{1,6}) (?<text>.+)$")]
     private static partial Regex Heading();
