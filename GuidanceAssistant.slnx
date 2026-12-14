@@ -3,6 +3,7 @@
     <Project Path="src/GuidanceAssistant.Api/GuidanceAssistant.Api.csproj" />
     <Project Path="src/GuidanceAssistant.Core/GuidanceAssistant.Core.csproj" />
     <Project Path="src/GuidanceAssistant.Infrastructure/GuidanceAssistant.Infrastructure.csproj" />
+    <Project Path="src/GuidanceAssistant.Ingestion/GuidanceAssistant.Ingestion.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/GuidanceAssistant.IntegrationTests/GuidanceAssistant.IntegrationTests.csproj" />
