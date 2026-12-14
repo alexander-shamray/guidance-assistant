@@ -1,0 +1,32 @@
+version: 2
+
+# Dependabot takes only a personal token for GitHub Packages: PACKAGES_READ_TOKEN, a Dependabot secret holding a
+# classic token with read:packages alone.
+registries:
+  blueprint:
+    type: nuget-feed
+    url: https://nuget.pkg.github.com/alexander-shamray/index.json
+    token: ${{secrets.PACKAGES_READ_TOKEN}}
+
+updates:
+  - package-ecosystem: nuget
+    directory: /
+    registries:
+      - blueprint
+    schedule:
+      interval: weekly
+    groups:
+      minor-and-patch:
+        update-types:
+          - minor
+          - patch
+
+  - package-ecosystem: docker-compose
+    directory: /deploy
+    schedule:
+      interval: weekly
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly

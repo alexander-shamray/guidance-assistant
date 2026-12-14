@@ -19,6 +19,15 @@ dotnet build
 dotnet test
 ```
 
+SQL Server 2025 and the Aspire Dashboard, which shows traces, metrics and logs
+at <http://localhost:18888>, run beside the service:
+
+```bash
+docker compose -f deploy/docker-compose.yml up -d --wait
+dotnet run --project src/GuidanceAssistant.Api
+curl -i http://localhost:8088/health/live
+```
+
 Decisions are recorded in [`docs/adr`](docs/adr).
 
 ## Licence
