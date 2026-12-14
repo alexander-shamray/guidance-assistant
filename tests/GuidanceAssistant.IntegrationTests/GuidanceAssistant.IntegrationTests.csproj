@@ -14,6 +14,7 @@
   <ItemGroup>
     <Compile Include="..\GuidanceAssistant.UnitTests\RepositoryRoot.cs" Link="RepositoryRoot.cs" />
     <Compile Include="..\GuidanceAssistant.UnitTests\TemporaryDirectory.cs" Link="TemporaryDirectory.cs" />
+    <Compile Include="..\GuidanceAssistant.UnitTests\Answering\ScriptedChatClient.cs" Link="Asking\ScriptedChatClient.cs" />
     <Using Include="GuidanceAssistant.UnitTests" />
   </ItemGroup>
 

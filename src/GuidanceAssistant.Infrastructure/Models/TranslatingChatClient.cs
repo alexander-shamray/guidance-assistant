@@ -1,0 +1,23 @@
+using GuidanceAssistant.Core.Models;
+using Microsoft.Extensions.AI;
+
+namespace GuidanceAssistant.Infrastructure.Models;
+
+/// <summary>Says "unavailable" in the terms of this service, whichever way the client says it.</summary>
+internal sealed class TranslatingChatClient(IChatClient inner) : DelegatingChatClient(inner)
+{
+    public override async Task<ChatResponse> GetResponseAsync(
+        IEnumerable<ChatMessage> messages,
+        ChatOptions? options = null,
+        CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            return await base.GetResponseAsync(messages, options, cancellationToken);
+        }
+        catch (Exception failure) when (ModelFailures.IsUnavailable(failure))
+        {
+            throw new ModelUnavailableException("The language model is not available.", failure);
+        }
+    }
+}

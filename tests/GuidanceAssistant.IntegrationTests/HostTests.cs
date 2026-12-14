@@ -15,8 +15,11 @@ public sealed class HostTests : IDisposable
 
     private const string OtherKey = "another-key-for-tests";
 
+    private const string NoDatabase = "Server=127.0.0.1,1;Connect Timeout=1;ConnectRetryCount=0";
+
     private readonly WebApplicationFactory<Program> _host = new WebApplicationFactory<Program>()
         .WithWebHostBuilder(web => web
+            .UseSetting("ConnectionStrings:Guidance", NoDatabase)
             .UseSetting("Auth:ApiKeys:0:Name", "tests")
             .UseSetting("Auth:ApiKeys:0:Key", Key)
             .UseSetting("Auth:ApiKeys:1:Name", "others")
@@ -34,11 +37,13 @@ public sealed class HostTests : IDisposable
     }
 
     [Theory]
-    [InlineData("/health/live")]
-    [InlineData("/health/ready")]
-    [InlineData("/health/startup")]
-    public async Task A_probe_answers_without_a_key(string path) =>
-        (await GetAsync(path)).StatusCode.ShouldBe(HttpStatusCode.OK);
+    [InlineData("/health/live", HttpStatusCode.OK)]
+    [InlineData("/health/ready", HttpStatusCode.ServiceUnavailable)]
+    [InlineData("/health/startup", HttpStatusCode.ServiceUnavailable)]
+    public async Task A_probe_answers_without_a_key_and_only_liveness_without_a_database(
+        string path,
+        HttpStatusCode status) =>
+        (await GetAsync(path)).StatusCode.ShouldBe(status);
 
     [Theory]
     [InlineData(null)]
@@ -110,6 +115,22 @@ public sealed class HostTests : IDisposable
         Should.Throw<Exception>(() => host.CreateClient()).ToString().ShouldContain("Auth:ApiKeys");
     }
 
+    [Theory]
+    [InlineData("Models:Chat:Model", "")]
+    [InlineData("Models:Embedding:Dimensions", "0")]
+    [InlineData("Retrieval:MaxDistance", "3")]
+    [InlineData("Answer:MaxOutputTokens", "0")]
+    [InlineData("Answer:PromptVersion", "answer.v0")]
+    public void A_host_with_a_setting_out_of_range_does_not_start(string setting, string value)
+    {
+        using WebApplicationFactory<Program> host =
+            _host.WithWebHostBuilder(web => web.UseSetting(setting, value));
+
+        Should
+            .Throw<Exception>(() => host.CreateClient())
+            .ToString().ShouldContain(value.Length > 1 ? value : setting.Split(':')[^1]);
+    }
+
     [Fact]
     public void A_host_whose_settings_file_holds_a_null_key_does_not_start()
     {
@@ -117,6 +138,7 @@ public sealed class HostTests : IDisposable
         using WebApplicationFactory<Program> host = new WebApplicationFactory<Program>()
             .WithWebHostBuilder(web => web
                 .UseEnvironment("Production")
+                .UseSetting("ConnectionStrings:Guidance", NoDatabase)
                 .ConfigureAppConfiguration(configuration => configuration.AddJsonStream(settings)));
 
         Should.Throw<Exception>(() => host.CreateClient()).ToString().ShouldContain("Auth:ApiKeys");
@@ -126,7 +148,9 @@ public sealed class HostTests : IDisposable
     public void A_host_with_no_key_does_not_start()
     {
         using WebApplicationFactory<Program> host = new WebApplicationFactory<Program>()
-            .WithWebHostBuilder(web => web.UseEnvironment("Production"));
+            .WithWebHostBuilder(web => web
+                .UseEnvironment("Production")
+                .UseSetting("ConnectionStrings:Guidance", NoDatabase));
 
         Should.Throw<Exception>(() => host.CreateClient()).ToString().ShouldContain("Auth:ApiKeys");
     }

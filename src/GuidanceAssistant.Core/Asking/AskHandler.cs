@@ -1,0 +1,69 @@
+using Common.Application;
+using GuidanceAssistant.Core.Answering;
+using GuidanceAssistant.Core.Corpus;
+using GuidanceAssistant.Core.Ingestion;
+using GuidanceAssistant.Core.Models;
+using GuidanceAssistant.Core.Prompting;
+using Microsoft.Extensions.Logging;
+
+namespace GuidanceAssistant.Core.Asking;
+
+public sealed partial class AskHandler(
+    CorpusReadiness readiness,
+    AnswerEngine engine,
+    GuidanceCorpus corpus,
+    PromptTemplate prompt,
+    TimeProvider clock,
+    ILogger<AskHandler> logger) : IQueryHandler<AskQuery, Result<AskResponse>>
+{
+    public async Task<Result<AskResponse>> HandleAsync(AskQuery query, CancellationToken ct)
+    {
+        if (await readiness.FindProblemAsync(ct) is { } problem)
+            return Result.Failure<AskResponse>(AskErrors.CorpusNotReady(problem));
+
+        DateOnly today = UkTaxYear.TodayInLondon(clock);
+        AnswerOutcome outcome;
+        try
+        {
+            outcome = await engine.AnswerAsync(query.Question, today, ct);
+        }
+        catch (ModelUnavailableException failure)
+        {
+            ModelUnavailable(logger, failure);
+            return Result.Failure<AskResponse>(AskErrors.ModelUnavailable(failure.Message));
+        }
+
+        AskMeta meta = new(prompt.Version, outcome.Model, corpus.Version, today);
+
+        return outcome switch
+        {
+            { Kind: AnswerKind.Answered, Final: { } answer } => Result.Success(new AskResponse(
+                AskStatus.Answered,
+                answer.Answer,
+                answer.Confidence,
+                [.. answer.Citations.Select(Cite)],
+                Passages: [],
+                FollowUp: null,
+                meta)),
+            { Kind: AnswerKind.NotCovered } => Result.Success(new AskResponse(
+                AskStatus.NotCovered,
+                AskResponse.NotCoveredText,
+                Confidence.None,
+                Citations: [],
+                Passages: [],
+                FollowUp: null,
+                meta)),
+            _ => Result.Failure<AskResponse>(AskErrors.InvalidAnswer),
+        };
+    }
+
+    private AskCitation Cite(ModelCitation citation)
+    {
+        // Readiness has just compared the passages with this corpus, so a cited document is in it.
+        ManifestEntry source = corpus.Find(citation.DocumentId)!.Entry;
+        return new AskCitation(source.Id, source.Title, source.SourceUrl, citation.Quote);
+    }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "A question went unanswered because a model is unavailable")]
+    private static partial void ModelUnavailable(ILogger logger, Exception failure);
+}
