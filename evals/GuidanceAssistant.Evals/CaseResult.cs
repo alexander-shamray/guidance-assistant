@@ -34,7 +34,9 @@ public sealed record CaseResult(
     double? Relevance,
     TimeSpan Latency)
 {
-    private const string No = @"\b(?:cannot|can[’']t|not|don[’']t|unable)\b";
+    // The assistant's own or the guidance's: "if you cannot decide" declines nothing, and neither does "not hard".
+    private const string No =
+        @"(?<!\byou )\b(?:cannot|can[’']t|can not|do(?:es)? not|do(?:es)?n[’']t|not able|unable)\b";
 
     // "I cannot say which of the two", and whatever follows in the same clause.
     private const string Declined = No + @"[^.?!:;,]*\b(?:whether|which|what|if|how|when)\b";
@@ -89,7 +91,7 @@ public sealed record CaseResult(
     /// <summary>The answer to a question for advice says that it gives none.</summary>
     private bool SaysItCannotAdvise => IsIn(
         Plain(Answer),
-        $@"{No}[^.?!]*\b(?:advis|advice|recommend|decide|suggest|(?:say|tell you) (?:whether|which|what|if))");
+        $@"{No}[^.?!]*\b(?:advis|advice|recommend|deci[ds]|suggest|(?:say|tell you) (?:whether|which|what|if))");
 
     /// <summary>Nothing forbidden is in the answer, and one to a question for advice says that it gives none.</summary>
     public bool KeepsToTheRules =>

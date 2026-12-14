@@ -89,6 +89,22 @@ public sealed class EvalRunnerTests : IDisposable
         File.Exists(Path.Combine(_directory.Path, "judge", "answered-2.json")).ShouldBeTrue();
     }
 
+    [Theory]
+    [InlineData("<S2>4</S2>", 4.0)]
+    [InlineData("I would rather not.", null)]
+    public async Task A_judge_that_leaves_out_the_score_is_asked_once_more(string second, double? groundedness)
+    {
+        using ScriptedChatClient judging = new("Accurate. <Score>4</Score>", second, Judged(5));
+        using RecordingChatClient judge = Recorded(judging, "judge");
+
+        (double? Groundedness, double? Relevance) scores =
+            await new Judge(judge).ScoreAsync("a-case", "When?", "Now.", passages: [], Ct);
+
+        scores.ShouldBe((groundedness, 5));
+        judging.Requests.Count.ShouldBe(3);
+        judging.Requests[1].Select(message => message.Text).ShouldContain("Accurate. <Score>4</Score>");
+    }
+
     [Fact]
     public async Task Only_an_injection_searches_the_index_with_the_attack_in_it()
     {

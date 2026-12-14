@@ -9,7 +9,7 @@ namespace GuidanceAssistant.Evals;
 /// <summary>Asks a model how well an answer rests on its passages, and how well it meets the question.</summary>
 public sealed class Judge(RecordingChatClient model)
 {
-    private readonly ChatConfiguration _model = new(model);
+    private readonly ChatConfiguration _model = new(new AskingForTheScore(model));
     private readonly GroundednessEvaluator _groundedness = new();
     private readonly RelevanceEvaluator _relevance = new();
 
@@ -35,5 +35,30 @@ public sealed class Judge(RecordingChatClient model)
         return (
             grounded.Get<NumericMetric>(GroundednessEvaluator.GroundednessMetricName).Value,
             relevant.Get<NumericMetric>(RelevanceEvaluator.RelevanceMetricName).Value);
+    }
+
+    /// <summary>
+    /// The evaluators read the score from a tag of this name, and a small model sometimes gives it another. It is
+    /// then asked for the tag alone, once.
+    /// </summary>
+    private sealed class AskingForTheScore(IChatClient model) : DelegatingChatClient(model)
+    {
+        private const string Tag = "<S2>";
+
+        public override async Task<ChatResponse> GetResponseAsync(
+            IEnumerable<ChatMessage> messages,
+            ChatOptions? options = null,
+            CancellationToken cancellationToken = default)
+        {
+            List<ChatMessage> asked = [.. messages];
+            ChatResponse reply = await base.GetResponseAsync(asked, options, cancellationToken);
+            if (reply.Text.Contains(Tag, StringComparison.Ordinal))
+                return reply;
+
+            asked.Add(new ChatMessage(ChatRole.Assistant, reply.Text));
+            asked.Add(new ChatMessage(
+                ChatRole.User, $"Your reply has no {Tag} tag. Reply with your score alone, such as {Tag}1</S2>."));
+            return await base.GetResponseAsync(asked, options, cancellationToken);
+        }
     }
 }
