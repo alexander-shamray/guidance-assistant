@@ -1,7 +1,12 @@
 using System.ClientModel;
+using System.ClientModel.Primitives;
 using CommunityToolkit.VectorData.SqlServer;
+using GuidanceAssistant.Core.Answering;
+using GuidanceAssistant.Core.Corpus;
 using GuidanceAssistant.Core.Ingestion;
 using GuidanceAssistant.Core.Models;
+using GuidanceAssistant.Core.Prompting;
+using GuidanceAssistant.Core.Retrieval;
 using GuidanceAssistant.Infrastructure.Models;
 using GuidanceAssistant.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
@@ -31,11 +36,13 @@ public static class DependencyInjection
         services
             .AddOptions<ChatModelOptions>()
             .Bind(configuration.GetSection(ChatModelOptions.Section))
-            .ValidateDataAnnotations();
+            .ValidateDataAnnotations()
+            .ValidateOnStart();
         services
             .AddOptions<EmbeddingModelOptions>()
             .Bind(configuration.GetSection(EmbeddingModelOptions.Section))
-            .ValidateDataAnnotations();
+            .ValidateDataAnnotations()
+            .ValidateOnStart();
 
         services.AddSingleton<VectorStoreCollection<string, ChunkRecord>>(provider =>
         {
@@ -49,21 +56,53 @@ public static class DependencyInjection
         services.AddSingleton(provider =>
         {
             ChatModelOptions model = provider.GetRequiredService<IOptions<ChatModelOptions>>().Value;
-            return Client(model.Endpoint!, model.ApiKey).GetChatClient(model.Model).AsIChatClient();
+            return (IChatClient)new TranslatingChatClient(
+                Client(model.Endpoint!, model.ApiKey).GetChatClient(model.Model).AsIChatClient());
         });
         services.AddSingleton<IEmbeddingGenerator<string, Embedding<float>>>(provider =>
         {
             EmbeddingModelOptions model = provider.GetRequiredService<IOptions<EmbeddingModelOptions>>().Value;
-            return new SizedEmbeddingGenerator(
-                Client(model.Endpoint!, model.ApiKey)
-                    .GetEmbeddingClient(model.Model)
-                    .AsIEmbeddingGenerator(model.Dimensions),
-                model.Dimensions);
+            IEmbeddingGenerator<string, Embedding<float>> client = Client(model.Endpoint!, model.ApiKey)
+                .GetEmbeddingClient(model.Model)
+                .AsIEmbeddingGenerator(model.Dimensions);
+            return new SizedEmbeddingGenerator(new TranslatingEmbeddingGenerator(client), model.Dimensions);
         });
 
         return services;
     }
 
-    private static OpenAIClient Client(Uri endpoint, string key) =>
-        new(new ApiKeyCredential(key), new OpenAIClientOptions { Endpoint = endpoint });
+    /// <summary>Registers what answers a question, over the corpus and the prompts in a directory.</summary>
+    /// <param name="contentDirectory">Holds <c>data/corpus</c> and <c>prompts</c>.</param>
+    public static IServiceCollection AddAnswering(
+        this IServiceCollection services,
+        IConfiguration configuration,
+        string contentDirectory)
+    {
+        services
+            .AddOptions<RetrievalOptions>()
+            .Bind(configuration.GetSection(RetrievalOptions.Section))
+            .ValidateDataAnnotations()
+            .ValidateOnStart();
+        services
+            .AddOptions<AnswerOptions>()
+            .Bind(configuration.GetSection(AnswerOptions.Section))
+            .ValidateDataAnnotations()
+            .ValidateOnStart();
+
+        services.AddSingleton(GuidanceCorpus.Load(Path.Combine(contentDirectory, "data", "corpus")));
+        services.AddSingleton(provider => CorpusChunks.Of(provider.GetRequiredService<GuidanceCorpus>()));
+        services.AddSingleton(provider => PromptTemplate.Load(
+            Path.Combine(contentDirectory, "prompts"),
+            provider.GetRequiredService<IOptions<AnswerOptions>>().Value.PromptVersion));
+        services.AddSingleton<GuidanceRetriever>();
+        services.AddSingleton<AnswerEngine>();
+        services.AddScoped<CorpusReadiness>();
+
+        return services;
+    }
+
+    // One retry: the caller waits a minute at most, and a model can need a third of it for one answer.
+    private static OpenAIClient Client(Uri endpoint, string key) => new(
+        new ApiKeyCredential(key),
+        new OpenAIClientOptions { Endpoint = endpoint, RetryPolicy = new ClientRetryPolicy(maxRetries: 1) });
 }

@@ -19,6 +19,9 @@ public sealed class SqlServerFixture : IAsyncLifetime
         new SqlConnectionStringBuilder(_sql.GetConnectionString())
         {
             InitialCatalog = $"Guidance_{Guid.NewGuid():N}",
+
+            // The client tries a database that does not exist again after ten seconds.
+            ConnectRetryCount = 0,
         }.ConnectionString;
 
     /// <remarks>
