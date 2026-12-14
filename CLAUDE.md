@@ -25,6 +25,7 @@ is changed there. `.harness/manifest.json` lists what came that way.
 | | |
 |---|---|
 | [`README.md`](README.md) | What the service does, and the commands to build and run it |
+| [`docs/architecture.md`](docs/architecture.md) | How the parts fit, and what a question goes through |
 | [`docs/adr/`](docs/adr/) | Why it is built this way, one decision a file |
 | [`docs/testing.md`](docs/testing.md) | The order of a change, and what each kind of test is for |
 | [`docs/harness-local.md`](docs/harness-local.md) | What the harness's commands name by role, filled in for this repository |
@@ -32,7 +33,7 @@ is changed there. `.harness/manifest.json` lists what came that way.
 | `tests/` | The tests, by the kinds `docs/testing.md` names |
 | `data/` | `sources.json` lists the pages to fetch. `corpus/` is what `fetch` made of them, and nobody edits it by hand |
 | `prompts/` | The prompts, a file for each version ([record 6](docs/adr/0006-prompt-versions.md)) |
-| `deploy/` | The local stack |
+| `deploy/` | The local stack, and with a profile the whole service in containers |
 
 ## Rules that hold here only
 
