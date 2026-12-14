@@ -80,9 +80,45 @@ An answer carries quotations from the passages it rests on. The service has
 found each one in its passage, letter for letter, before it answers. If it
 cannot, it asks the model once more and then answers 502. The model is asked
 for five quotations at most, so a long answer can say more than they show. A
-request that takes more than a minute is a 504. A model that is not available,
-or a database that holds the passages of another corpus, is a 503, and
-`/health/ready` gives the same for the corpus.
+request that takes more than a minute is a 504; `RequestTimeoutSeconds` sets
+another limit, and the containers have three minutes. A model that is not
+available, or a database that holds the passages of another corpus, is a 503,
+and `/health/ready` gives the same for the corpus.
+
+### In containers, with small models
+
+Version 0.1.0 is not published yet, so build the image first. The token for the
+packages is handed to the build as a secret and is not in the image:
+
+```bash
+docker build -f src/GuidanceAssistant.Api/Dockerfile \
+  --secret id=github_packages_token,env=GITHUB_PACKAGES_TOKEN \
+  -t ghcr.io/alexander-shamray/guidance-assistant:0.1.0 .
+
+docker compose -f deploy/docker-compose.yml --profile ollama up
+```
+
+This takes `SQL_PASSWORD` from `deploy/.env`, as above. It downloads
+`qwen3-embedding:0.6b` and `qwen3:4b-instruct`, 3.1 GB, fills the database and
+starts the service on <http://127.0.0.1:8088>, with the same request and key as
+above. With an NVIDIA card that Docker can use, add
+`-f deploy/docker-compose.gpu.yml` after the first file.
+
+On the processor alone, 12 threads of an i9-12900HX with its turbo off, filling
+the database took 3 minutes and four questions took 20 to 37 seconds each. All
+four were answered correctly, and a fifth, on passports, was refused as not
+covered. The small model is much weaker than the one above on harder questions:
+it leaves out parts of an answer, and refuses some that the guidance covers.
+
+`--profile app` starts the same service with models of your own, named in
+`deploy/.env`. `host.docker.internal` is your own machine:
+
+```bash
+EMBEDDING_ENDPOINT=http://host.docker.internal:11436/v1
+EMBEDDING_MODEL=qwen3-embedding-0.6b
+CHAT_ENDPOINT=http://host.docker.internal:11435/v1
+CHAT_MODEL=qwen4-35b
+```
 
 ## Corpus
 
@@ -95,7 +131,8 @@ answers from the same text. To fetch it again from the pages listed in
 dotnet run --project src/GuidanceAssistant.Ingestion -- fetch
 ```
 
-Decisions are recorded in [`docs/adr`](docs/adr).
+[`docs/architecture.md`](docs/architecture.md) shows how the parts fit, and
+[`docs/adr`](docs/adr) records why.
 
 ## Licence
 
