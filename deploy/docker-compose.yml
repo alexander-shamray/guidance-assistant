@@ -1,5 +1,7 @@
-# What the service needs beside it on a developer's machine. Every port is on 127.0.0.1 alone, because the
-# dashboard asks nobody who they are.
+# Without a profile: what the service needs beside it on a developer's machine.
+#   --profile ollama   the service too, with small models that it downloads
+#   --profile app      the service too, with the models that deploy/.env names
+# Every port is on 127.0.0.1 alone, because the dashboard asks nobody who they are.
 name: guidance-assistant
 
 services:
@@ -30,5 +32,60 @@ services:
       - "127.0.0.1:18888:18888"
       - "127.0.0.1:4317:18889"
 
+  # Fills the database and ends. A second run embeds only what has changed.
+  ingest:
+    image: &image ghcr.io/alexander-shamray/guidance-assistant:0.1.0
+    profiles: [ app, ollama ]
+    entrypoint: [ dotnet, /app/ingestion/GuidanceAssistant.Ingestion.dll, ingest ]
+    environment: &environment
+      ConnectionStrings__Guidance: "Server=sql;Database=Guidance;User Id=sa;Password=${SQL_PASSWORD};TrustServerCertificate=True"
+      Models__Embedding__Endpoint: "${EMBEDDING_ENDPOINT:-http://ollama:11434/v1}"
+      Models__Embedding__ApiKey: "${EMBEDDING_API_KEY:-local}"
+      Models__Embedding__Model: "${EMBEDDING_MODEL:-qwen3-embedding:0.6b}"
+      Models__Embedding__Dimensions: "${EMBEDDING_DIMENSIONS:-1024}"
+    depends_on:
+      sql: { condition: service_healthy }
+      models: { condition: service_completed_successfully, required: false }
+
+  api:
+    image: *image
+    profiles: [ app, ollama ]
+    environment:
+      <<: *environment
+      Models__Chat__Endpoint: "${CHAT_ENDPOINT:-http://ollama:11434/v1}"
+      Models__Chat__ApiKey: "${CHAT_API_KEY:-local}"
+      Models__Chat__Model: "${CHAT_MODEL:-qwen3:4b-instruct}"
+      Auth__ApiKeys__0__Name: local
+      Auth__ApiKeys__0__Key: "${API_KEY:-local-development}"
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://dashboard:18889
+    ports: [ "127.0.0.1:8088:8080" ]
+    depends_on:
+      ingest: { condition: service_completed_successfully }
+
+  ollama:
+    image: ollama/ollama:0.40.22
+    profiles: [ ollama ]
+    environment:
+      # Its default for a small graphics card is 4096, and a longer prompt would lose its beginning in silence.
+      OLLAMA_CONTEXT_LENGTH: "8192"
+      OLLAMA_KEEP_ALIVE: "-1"
+    volumes: [ models:/root/.ollama ]
+    healthcheck:
+      test: [ CMD, ollama, list ]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+
+  # Downloads the two models and ends.
+  models:
+    image: ollama/ollama:0.40.22
+    profiles: [ ollama ]
+    entrypoint: [ sh, -c, "ollama pull ${EMBEDDING_MODEL:-qwen3-embedding:0.6b} && ollama pull ${CHAT_MODEL:-qwen3:4b-instruct}" ]
+    environment:
+      OLLAMA_HOST: http://ollama:11434
+    depends_on:
+      ollama: { condition: service_healthy }
+
 volumes:
   sql-data:
+  models:

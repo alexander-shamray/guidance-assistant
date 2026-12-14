@@ -1,0 +1,10 @@
+# Only what the two programs are built from.
+*
+!Directory.Build.props
+!Directory.Packages.props
+!global.json
+!nuget.config
+!.editorconfig
+!data/corpus
+!prompts
+!src
