@@ -22,8 +22,15 @@ public static class AnswerValidator
         if (answer.Citations.Count == 0)
             yield return "`covered` is true and `citations` is empty.";
 
-        foreach (ModelCitation citation in answer.Citations)
+        // The serializer refuses a null field and lets a null in a list through.
+        foreach (ModelCitation? citation in answer.Citations)
         {
+            if (citation is null)
+            {
+                yield return "`citations` holds a null.";
+                continue;
+            }
+
             List<RetrievedChunk> cited = [.. chunks.Where(chunk => chunk.DocumentId == citation.DocumentId)];
             if (cited.Count == 0)
                 yield return $"No passage has the id '{citation.DocumentId}'.";

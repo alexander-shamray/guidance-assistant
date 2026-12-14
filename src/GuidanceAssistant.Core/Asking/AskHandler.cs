@@ -33,6 +33,9 @@ public sealed partial class AskHandler(
             return Result.Failure<AskResponse>(AskErrors.ModelUnavailable(failure.Message));
         }
 
+        if (outcome.Kind == AnswerKind.Invalid)
+            AnswerRejected(logger, outcome.Faults[0], outcome.Faults[^1], outcome.Usage.OutputTokenCount);
+
         AskMeta meta = new(prompt.Version, outcome.Model, corpus.Version, today);
 
         return outcome switch
@@ -63,6 +66,11 @@ public sealed partial class AskHandler(
         ManifestEntry source = corpus.Find(citation.DocumentId)!.Entry;
         return new AskCitation(source.Id, source.Title, source.SourceUrl, citation.Quote);
     }
+
+    [LoggerMessage(
+        Level = LogLevel.Warning,
+        Message = "A question went unanswered because two replies were not accepted: {First}, then {Second}, {Tokens} tokens in all")]
+    private static partial void AnswerRejected(ILogger logger, ReplyFault first, ReplyFault second, long? tokens);
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "A question went unanswered because a model is unavailable")]
     private static partial void ModelUnavailable(ILogger logger, Exception failure);

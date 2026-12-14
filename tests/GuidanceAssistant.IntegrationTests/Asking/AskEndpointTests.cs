@@ -9,6 +9,7 @@ using GuidanceAssistant.Infrastructure.Persistence;
 using GuidanceAssistant.IntegrationTests.Ingestion;
 using GuidanceAssistant.UnitTests.Answering;
 using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Http.Timeouts;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
@@ -25,6 +26,10 @@ namespace GuidanceAssistant.IntegrationTests.Asking;
 public sealed class AskEndpointTests(SqlServerFixture sql) : IDisposable
 {
     private const string Key = "a-key-for-tests";
+
+    private const string Chat = "Chat";
+
+    private const string Embedding = "Embedding";
 
     private const string Passage = "You must register if turnover goes over £90,000.";
 
@@ -162,8 +167,21 @@ public sealed class AskEndpointTests(SqlServerFixture sql) : IDisposable
         meta.GetProperty("promptVersion").GetString().ShouldBe("answer.v1");
         meta.GetProperty("model").GetString().ShouldBe("scripted-model");
         meta.GetProperty("corpusVersion").GetString().ShouldBe(_corpus.Version);
-        DateOnly.ParseExact(meta.GetProperty("asOf").GetString()!, "yyyy-MM-dd")
-            .ShouldBeGreaterThanOrEqualTo(new DateOnly(2026, 12, 14));
+    }
+
+    [Fact]
+    public async Task An_answer_is_for_the_date_in_London()
+    {
+        await IngestAsync(Host(), _corpus);
+        WebApplicationFactory<Program> host = Host(services => services
+            .Replace(ServiceDescriptor.Singleton<IChatClient>(new ScriptedChatClient(Valid)))
+            .Replace(FakeEmbeddings())
+            .Replace(ServiceDescriptor.Singleton<TimeProvider>(
+                new StoppedClock(new DateTimeOffset(2027, 4, 5, 23, 30, 0, TimeSpan.Zero)))));
+
+        (HttpStatusCode _, JsonElement body) = await AskAsync(host, CoveredQuestion);
+
+        body.GetProperty("meta").GetProperty("asOf").GetString().ShouldBe("2027-04-06");
     }
 
     [Fact]
@@ -194,32 +212,100 @@ public sealed class AskEndpointTests(SqlServerFixture sql) : IDisposable
         body.GetRawText().ShouldNotContain("85,000");
     }
 
-    [Theory]
-    [InlineData("Models:Chat:Endpoint", null)]
-    [InlineData("Models:Chat:Endpoint", 503)]
-    [InlineData("Models:Embedding:Endpoint", null)]
-    [InlineData("Models:Embedding:Endpoint", 503)]
-    public async Task A_model_that_does_not_answer_is_service_unavailable(string setting, int? status)
-    {
-        await IngestAsync(Host(), _corpus);
-        using WireMockServer model = LoopbackServer.Start();
-        model.Given(Request.Create()).RespondWith(Response.Create().WithStatusCode(status ?? 200));
-        string endpoint = $"{model.Url}/v1";
-        if (status is null)
-            model.Stop();
-
-        WebApplicationFactory<Program> host = Host(
+    /// <summary>A host whose chat or embedding model is the real client, over a server of the test's own.</summary>
+    private WebApplicationFactory<Program> HostOver(
+        string model,
+        string endpoint,
+        Action<IServiceCollection>? more = null) => Host(
             services =>
             {
-                if (setting.Contains("Chat"))
+                if (model == Chat)
                     services.Replace(FakeEmbeddings());
+
+                more?.Invoke(services);
             },
-            web => web.UseSetting(setting, endpoint));
+            web => web.UseSetting($"Models:{model}:Endpoint", $"{endpoint}/v1"));
 
-        (HttpStatusCode answered, JsonElement body) = await AskAsync(host, CoveredQuestion);
+    [Theory]
+    [InlineData(Chat)]
+    [InlineData(Embedding)]
+    public async Task A_model_that_refuses_the_connection_is_service_unavailable(string model)
+    {
+        await IngestAsync(Host(), _corpus);
+        using WireMockServer server = LoopbackServer.Start();
+        string endpoint = server.Url!;
+        server.Stop();
 
-        answered.ShouldBe(HttpStatusCode.ServiceUnavailable);
+        (HttpStatusCode status, JsonElement body) = await AskAsync(HostOver(model, endpoint), CoveredQuestion);
+
+        status.ShouldBe(HttpStatusCode.ServiceUnavailable);
         body.GetProperty("code").GetString().ShouldBe("model.unavailable");
+    }
+
+    [Theory]
+    [InlineData(Chat, 503, "", 2)]
+    [InlineData(Chat, 401, "", 1)]
+    [InlineData(Chat, 200, "", 1)]
+    [InlineData(Chat, 200, "<html>a proxy's page</html>", 1)]
+    [InlineData(Chat, 200, """{"id":"1","object":"chat.completion","choices":[""", 1)]
+    [InlineData(Chat, 200, """{"error":{"message":"loading"}}""", 1)]
+    [InlineData(Chat, 200, """{"id":"1","object":"chat.completion","created":1,"model":"m","choices":[]}""", 1)]
+    [InlineData(Embedding, 503, "", 2)]
+    [InlineData(Embedding, 200, "", 1)]
+    [InlineData(Embedding, 200, "<html>a proxy's page</html>", 1)]
+    [InlineData(Embedding, 200, """{"object":"list","data":[""", 1)]
+    [InlineData(Embedding, 200, """{"error":{"message":"loading"}}""", 1)]
+    public async Task A_model_whose_reply_cannot_be_used_is_service_unavailable(
+        string model,
+        int reply,
+        string text,
+        int requests)
+    {
+        await IngestAsync(Host(), _corpus);
+        using WireMockServer server = LoopbackServer.Start();
+        server.Given(Request.Create()).RespondWith(Response.Create()
+            .WithStatusCode(reply)
+            .WithHeader("Content-Type", "application/json")
+            .WithBody(text));
+
+        (HttpStatusCode status, JsonElement body) = await AskAsync(HostOver(model, server.Url!), CoveredQuestion);
+
+        status.ShouldBe(HttpStatusCode.ServiceUnavailable);
+        body.GetProperty("code").GetString().ShouldBe("model.unavailable");
+        server.LogEntries.Count.ShouldBe(requests);
+    }
+
+    [Fact]
+    public async Task A_request_the_model_calls_bad_is_a_fault_of_this_service()
+    {
+        await IngestAsync(Host(), _corpus);
+        using WireMockServer server = LoopbackServer.Start();
+        server.Given(Request.Create()).RespondWith(Response.Create().WithStatusCode(400).WithBody("secret detail"));
+
+        (HttpStatusCode status, JsonElement body) = await AskAsync(HostOver(Chat, server.Url!), CoveredQuestion);
+
+        status.ShouldBe(HttpStatusCode.InternalServerError);
+        body.GetRawText().ShouldNotContain("secret detail");
+    }
+
+    [Fact]
+    public async Task A_model_that_hangs_is_a_gateway_timeout()
+    {
+        await IngestAsync(Host(), _corpus);
+        using WireMockServer server = LoopbackServer.Start();
+        server.Given(Request.Create()).RespondWith(Response.Create().WithDelay(TimeSpan.FromSeconds(20)));
+        WebApplicationFactory<Program> host = HostOver(Chat, server.Url!, services => services
+            .PostConfigure<RequestTimeoutOptions>(options => options.DefaultPolicy = new RequestTimeoutPolicy
+            {
+                Timeout = TimeSpan.FromSeconds(2),
+                TimeoutStatusCode = options.DefaultPolicy!.TimeoutStatusCode,
+                WriteTimeoutResponse = options.DefaultPolicy.WriteTimeoutResponse,
+            }));
+
+        (HttpStatusCode status, JsonElement body) = await AskAsync(host, CoveredQuestion);
+
+        status.ShouldBe(HttpStatusCode.GatewayTimeout);
+        body.GetProperty("code").GetString().ShouldBe("request.timed_out");
     }
 
     [Fact]

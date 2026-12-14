@@ -30,6 +30,29 @@ public sealed class QuoteMatcherTests
         QuoteMatcher.Contains(source, quote).ShouldBeFalse();
 
     [Theory]
+    [InlineData("turnover goes over £90,000.", "turnover goes over £90")]
+    [InlineData("turnover goes over £90,000.", "turnover goes over £9")]
+    [InlineData("turnover goes over £90,000.", "turnover goes over £90,")]
+    [InlineData("income of £125,140 or above", "25,140 or above")]
+    [InlineData("income of £125,140 or above", "140 or above")]
+    [InlineData("a fine of £10.50 a day", "a fine of £10")]
+    [InlineData("the rate of tax is 20% of profit", "the rate of tax is 20")]
+    [InlineData("you are ineligible for relief", "eligible for relief")]
+    [InlineData("a person who is self-employed pays", "employed pays")]
+    [InlineData("a person who is self-employed pays", "who is self")]
+    public void A_quote_cut_inside_a_word_or_a_number_is_not_found(string source, string quote) =>
+        QuoteMatcher.Contains(source, quote).ShouldBeFalse();
+
+    [Theory]
+    [InlineData("turnover goes over £90,000.", "goes over £90,000")]
+    [InlineData("turnover goes over £90,000, or will", "goes over £90,000")]
+    [InlineData("income of £125,140 or above", "125,140 or above")]
+    [InlineData("the rate (20% of profit) applies", "20% of profit")]
+    [InlineData("ineligible for relief, or eligible for relief", "eligible for relief")]
+    public void A_quote_between_whole_words_is_found(string source, string quote) =>
+        QuoteMatcher.Contains(source, quote).ShouldBeTrue();
+
+    [Theory]
     [InlineData("register")]
     [InlineData("VAT for   ")]
     [InlineData("| | | | | | |")]

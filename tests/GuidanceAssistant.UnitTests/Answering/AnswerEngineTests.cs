@@ -78,6 +78,7 @@ public sealed class AnswerEngineTests : IAsyncLifetime
         outcome.Final.ShouldNotBeNull().Answer.ShouldBe("Once it goes over £90,000.");
         outcome.First.ShouldBe(outcome.Final);
         outcome.FirstErrors.ShouldBeEmpty();
+        outcome.Faults.ShouldBeEmpty();
         outcome.Retrieved.Single().DocumentId.ShouldBe("vat/when");
         outcome.Model.ShouldBe("scripted-model");
         chat.Requests.Count.ShouldBe(1);
@@ -99,6 +100,7 @@ public sealed class AnswerEngineTests : IAsyncLifetime
         outcome.Final.ShouldNotBeNull().Answer.ShouldBe("Once it goes over £90,000.");
         outcome.First.ShouldNotBeNull().Answer.ShouldBe("Once it goes over £85,000.");
         outcome.FirstErrors.ShouldHaveSingleItem().ShouldContain("£85,000");
+        outcome.Faults.ShouldBe([ReplyFault.FailedCheck]);
         outcome.Usage.InputTokenCount.ShouldBe(200);
         outcome.Usage.OutputTokenCount.ShouldBe(20);
         chat.Requests.Count.ShouldBe(2);
@@ -133,6 +135,19 @@ public sealed class AnswerEngineTests : IAsyncLifetime
         outcome.Kind.ShouldBe(AnswerKind.Answered);
         outcome.First.ShouldBeNull();
         outcome.FirstErrors.ShouldBe(["The reply was not valid JSON for the schema."]);
+        outcome.Faults.ShouldBe([ReplyFault.NotJson]);
+    }
+
+    [Fact]
+    public async Task A_reply_cut_by_the_limit_is_asked_for_again_shorter()
+    {
+        using ScriptedChatClient chat = new($"{Valid[..40]}{ScriptedChatClient.Cut}", Invented);
+
+        AnswerOutcome outcome = await Engine(chat).AnswerAsync("When do I register?", Date, Ct);
+
+        outcome.FirstErrors.ShouldHaveSingleItem().ShouldContain("shorter");
+        chat.Requests[1][3].Text.ShouldContain(outcome.FirstErrors[0]);
+        outcome.Faults.ShouldBe([ReplyFault.CutOff, ReplyFault.FailedCheck]);
     }
 
     [Fact]

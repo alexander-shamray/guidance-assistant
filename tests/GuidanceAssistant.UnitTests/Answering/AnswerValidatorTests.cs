@@ -75,6 +75,17 @@ public sealed class AnswerValidatorTests
     }
 
     [Fact]
+    public void A_citation_that_is_null_is_a_fault()
+    {
+        const string json =
+            """{"covered":true,"answer":"A.","confidence":"medium","citations":[null]}""";
+
+        Validate(JsonSerializer.Deserialize<ModelAnswer>(json, AnswerJson.Options).ShouldNotBeNull())
+            .ShouldHaveSingleItem()
+            .ShouldContain("null");
+    }
+
+    [Fact]
     public void A_refusal_cannot_cite() =>
         Validate(NotCovered with { Citations = [Good] }).ShouldHaveSingleItem().ShouldContain("`citations`");
 
