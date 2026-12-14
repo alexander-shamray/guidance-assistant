@@ -5,6 +5,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <ProjectReference Include="..\..\evals\GuidanceAssistant.Evals\GuidanceAssistant.Evals.csproj" />
     <ProjectReference Include="..\..\src\GuidanceAssistant.Infrastructure\GuidanceAssistant.Infrastructure.csproj" />
   </ItemGroup>
 
