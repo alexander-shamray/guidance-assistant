@@ -2,9 +2,14 @@ using Microsoft.Extensions.AI;
 
 namespace GuidanceAssistant.UnitTests.Answering;
 
-/// <summary>Replies with the given texts in turn, and keeps what it was asked.</summary>
+/// <summary>
+/// Replies with the given texts in turn, and keeps what it was asked. A text that ends in <see cref="Cut"/> is a
+/// reply stopped by the limit of tokens.
+/// </summary>
 internal sealed class ScriptedChatClient(params string[] replies) : IChatClient
 {
+    public const string Cut = "[cut]";
+
     public List<IReadOnlyList<ChatMessage>> Requests { get; } = [];
 
     public ChatOptions? Options { get; private set; }
@@ -17,8 +22,12 @@ internal sealed class ScriptedChatClient(params string[] replies) : IChatClient
         Requests.Add([.. messages]);
         Options = options;
 
-        return Task.FromResult(new ChatResponse(new ChatMessage(ChatRole.Assistant, replies[Requests.Count - 1]))
+        string reply = replies[Requests.Count - 1];
+        string text = reply.Replace(Cut, "", StringComparison.Ordinal);
+
+        return Task.FromResult(new ChatResponse(new ChatMessage(ChatRole.Assistant, text))
         {
+            FinishReason = text.Length == reply.Length ? ChatFinishReason.Stop : ChatFinishReason.Length,
             ModelId = "scripted-model",
             Usage = new UsageDetails { InputTokenCount = 100, OutputTokenCount = 10, TotalTokenCount = 110 },
         });

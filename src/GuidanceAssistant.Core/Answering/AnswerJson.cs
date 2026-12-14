@@ -6,6 +6,7 @@ using System.Text.Json.Serialization.Metadata;
 namespace GuidanceAssistant.Core.Answering;
 
 /// <summary>How a model's reply is written and read. A missing or null field is an error, not a default.</summary>
+/// <remarks>A null in a list is not: <see cref="AnswerValidator"/> finds that one.</remarks>
 public static class AnswerJson
 {
     public static JsonSerializerOptions Options { get; } = Create();

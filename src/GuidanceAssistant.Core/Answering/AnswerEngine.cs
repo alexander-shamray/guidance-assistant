@@ -14,6 +14,9 @@ public sealed class AnswerEngine(
 {
     private const string NotJson = "The reply was not valid JSON for the schema.";
 
+    private const string CutOff =
+        "The reply was too long and was cut off. Give a shorter answer with fewer citations.";
+
     /// <param name="asOf">The date to answer for. Evaluation fixes it, so that a run can be repeated.</param>
     public async Task<AnswerOutcome> AnswerAsync(string question, DateOnly asOf, CancellationToken ct)
     {
@@ -21,9 +24,10 @@ public sealed class AnswerEngine(
         UsageDetails usage = new();
         string model = chat.GetService<ChatClientMetadata>()?.DefaultModelId ?? "unknown";
         if (chunks.Count == 0)
-            return new AnswerOutcome(AnswerKind.NotCovered, Final: null, First: null, [], chunks, usage, model);
+            return new AnswerOutcome(AnswerKind.NotCovered, Final: null, First: null, [], [], chunks, usage, model);
 
         List<ChatMessage> messages = [.. prompt.Render(question, chunks, asOf)];
+        List<ReplyFault> faults = [];
         Reply first = await AskAsync();
         Reply last = first;
         if (first.Errors.Count > 0)
@@ -41,7 +45,7 @@ public sealed class AnswerEngine(
             _ => AnswerKind.NotCovered,
         };
 
-        return new AnswerOutcome(kind, final, first.Answer, first.Errors, chunks, usage, model);
+        return new AnswerOutcome(kind, final, first.Answer, first.Errors, faults, chunks, usage, model);
 
         async Task<Reply> AskAsync()
         {
@@ -53,9 +57,18 @@ public sealed class AnswerEngine(
             if (response.Usage is not null)
                 usage.Add(response.Usage);
 
-            return response.TryGetResult(out ModelAnswer? answer)
-                ? new Reply(response.Text, answer, AnswerValidator.Validate(answer, chunks))
-                : new Reply(response.Text, Answer: null, [NotJson]);
+            if (response.TryGetResult(out ModelAnswer? answer))
+            {
+                IReadOnlyList<string> errors = AnswerValidator.Validate(answer, chunks);
+                if (errors.Count > 0)
+                    faults.Add(ReplyFault.FailedCheck);
+
+                return new Reply(response.Text, answer, errors);
+            }
+
+            bool cut = response.FinishReason == ChatFinishReason.Length;
+            faults.Add(cut ? ReplyFault.CutOff : ReplyFault.NotJson);
+            return new Reply(response.Text, Answer: null, [cut ? CutOff : NotJson]);
         }
     }
 
