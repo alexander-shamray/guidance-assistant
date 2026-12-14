@@ -1,0 +1,772 @@
+name: Gates
+
+# The pull-request gates as steps of one job: GitHub bills each job rounded up
+# to a whole minute, and a job each was a runner slot and a queue wait apiece.
+# A ruleset requires gates by check name, so the job posts each gate's verdict
+# on the head as a commit status of that name.
+
+# The head's gate suites and the duplication gate have a job each, holding no
+# write grant, for the reason above the duplication gate's: a billed minute
+# more for each, against a token any step of a job can read.
+# Each gate's README owns its rules and trust model; this file only runs them.
+
+# An edited description or a label runs the gates again, judged as a push is;
+# a status is the head's, and the newest one posted under a name is the one a
+# ruleset reads.
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, edited, labeled, unlabeled]
+
+# None here: each job names its own, and a job added later inherits nothing.
+permissions: {}
+
+# A newer event on a pull request cancels the run it supersedes. A rerun has a
+# group of its own, so rerunning a stale head cannot cancel the newest head's
+# run; a status is posted on its run's own head, so a stale one never reaches
+# the newest head's checks.
+concurrency:
+  group: >-
+    gates-${{ github.ref }}${{
+    github.run_attempt != '1' && format('-{0}', github.run_id) || '' }}
+  cancel-in-progress: true
+
+# Every judge is the base commit's copy and the head suites run after the
+# verdicts are posted, in a job of their own, so on a fresh runner head test
+# code cannot steer a judge or a verdict by accident. A persistent `CI_RUNS_ON`
+# runner keeps a suite's leftovers for later runs: blueprint-harness's
+# `tools/ci-runner/README.md`.
+
+# Nor against intent: a pull request can edit this file, a risk
+# docs/harness-boundaries.md, *Managed files*, accepts. A bootstrap judge (a
+# base with no copy) is head code ahead of the verdicts, as the commit, drift
+# and comment gates' READMEs say; the closure gate has none and fails instead.
+
+# The one write grant is `statuses: write`, held by the `gates` job alone, and
+# the env hands the token only to the steps that post a status and the base's
+# judges that read the pull request. A red suite fails the unrequired
+# `gate-suites` job.
+
+# No step in the `gates` job runs head code but a bootstrap judge, so a pull
+# request that leaves this file alone, to a base carrying every gate, posts no
+# status of its own.
+
+# Each job runs where the repository variable `CI_RUNS_ON`, a label or list in
+# JSON, says, and on `ubuntu-latest` where it is unset. Blueprint-harness's
+# `tools/ci-runner/` sets it on a private target to its own runner.
+jobs:
+  gates:
+    # A hung judge ends the job at this limit with its gates' statuses still
+    # pending, which holds the merge, rather than every check waiting six
+    # hours.
+    timeout-minutes: 15
+    runs-on: ${{ fromJSON(vars.CI_RUNS_ON || '"ubuntu-latest"') }}
+    # The suites' job stands the commit and locality suites down on it.
+    outputs:
+      dependabot: ${{ steps.dependabot.outputs.own }}
+    permissions:
+      contents: read
+      # Each gate's verdict is a commit status on the head.
+      statuses: write
+      # The closure gate reads the pull request's body, its commits and
+      # GitHub's own `closingIssuesReferences`; the locality gate its files.
+      pull-requests: read
+      # A private target needs it for `closingIssuesReferences`: a token that
+      # may not read issues is handed an empty list there, and no error.
+      issues: read
+    env:
+      # The one place the harness repository is named. The manifest and config
+      # live in the tree a pull request controls, so the drift gate compares
+      # them with the payload fetched from here at the commit the manifest
+      # records.
+      HARNESS_REPO: https://github.com/alexander-shamray/blueprint-harness
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The enforcing copies come out of the base commit, the commit gate's
+          # range is base..head and the comment gate's diff needs the merge
+          # base; a shallow checkout has none of them.
+          fetch-depth: 0
+          # No token left in the checkout's git config for head code to read:
+          # every git command below is local or reads the public harness.
+          persist-credentials: false
+
+      # Before anything is judged, so a verdict an earlier run posted on this
+      # head, before its description changed, cannot stand while this run
+      # judges it again: a run that never posts leaves the gate pending, which
+      # holds the merge. A fork's head can be a commit a branch here also
+      # holds, so nothing is posted for one, and its gates stay missing.
+      - name: Mark every gate pending on the head
+        id: pending
+        if: ${{ !cancelled() }}
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          GATES: closure-gate commit-gate harness-drift comment-gate locality-gate
+        run: |
+          set -euo pipefail
+          if [ "$HEAD_REPO" != "$REPO" ]; then
+            echo "::notice::the head is $HEAD_REPO, a fork, so no gate is posted on it"
+            exit 0
+          fi
+          for gate in $GATES; do
+            gh api --method POST "repos/$REPO/statuses/$HEAD_SHA" \
+              -f state=pending -f context="$gate" -f target_url="$RUN_URL" \
+              -f description="judging the head with the base commit's gate" > /dev/null
+          done
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        id: setup
+        with:
+          python-version: '3.12'
+
+      # The job's one decision, read from the base commit, never the event.
+      # The locality gate is a target's own, beside its change contract: a
+      # base with no gate script, though it may keep the class map a local
+      # check reads, has none to run. A base commit missing from the checkout
+      # runs the gate, which then fails.
+      - name: Decide whether the base commit carries the locality gate
+        id: decide
+        if: ${{ !cancelled() }}
+        shell: bash
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          GATE: .github/locality-gate/locality_gate.py
+        run: |
+          set -euo pipefail
+          if ! git cat-file -e "$BASE_SHA^{commit}" 2>/dev/null; then
+            echo "::warning::the base commit $BASE_SHA is not in the checkout, so the locality gate runs"
+            locality=true
+          elif [ "$(git cat-file -t "$BASE_SHA:$GATE" 2>/dev/null || true)" = blob ]; then
+            locality=true
+          else
+            echo "the base commit carries no $GATE, so the locality gate has nothing to judge"
+            locality=false
+          fi
+          echo "locality=$locality" >> "$GITHUB_OUTPUT"
+
+      # The closure gate: .github/closure-gate/README.md. A base that carries
+      # no gate fails rather than falling back to the head copy, the silent
+      # pass this gate exists to refuse; `main` carries it, so only a base
+      # older than it, a rebase somebody performs knowingly, reaches that.
+      - name: Take the enforcing closure gate from the base commit
+        id: closure_take
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        shell: bash
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          GATE: .github/closure-gate/closure_gate.py
+        run: |
+          set -euo pipefail
+          if ! git cat-file -e "$BASE_SHA:$GATE" 2>/dev/null; then
+            echo "The base commit carries no $GATE, so there is no copy of the"
+            echo "gate that this pull request did not write. Rebase onto a base"
+            echo "that has it. Falling back to the head copy is the silent pass"
+            echo "this gate exists to refuse, so it is not offered."
+            echo "::error::base commit $BASE_SHA carries no $GATE"
+            exit 1
+          fi
+          mkdir -p "$RUNNER_TEMP/closure-gate"
+          git show "$BASE_SHA:$GATE" > "$RUNNER_TEMP/closure-gate/closure_gate.py"
+          # An empty judge would read nothing and pass.
+          if [ ! -s "$RUNNER_TEMP/closure-gate/closure_gate.py" ]; then
+            echo "::error::$GATE at $BASE_SHA is empty"
+            exit 1
+          fi
+          if ! git diff --quiet "$BASE_SHA" -- .github/closure-gate/ .github/workflows/gates.yml; then
+            echo "::notice::this pull request modifies the closure gate or its workflow; the gate below is the copy at $BASE_SHA"
+          fi
+          echo "enforcing with the gate as of $BASE_SHA"
+
+      # The network the gate needs, read here; the deciding is pure. `gh pr
+      # view` gives `closingIssuesReferences`, GitHub's own parse, no title,
+      # so a GraphQL read hands each local entry its own, which a red main's
+      # cause hangs on (the gate's README). A second page fails the step, and
+      # pipefail keeps a failing `gh` from hiding behind the gate's exit.
+      - name: What the PR says it closes matches what merging it closes
+        id: closure
+        if: ${{ !cancelled() && steps.closure_take.outcome == 'success' }}
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          pr=$(gh pr view "$PR" --repo "$REPO" \
+            --json number,url,body,commits,closingIssuesReferences,headRefOid,author)
+          # `$url` is a GraphQL variable, not the shell's, so the query stays in single quotes.
+          # shellcheck disable=SC2016
+          read=$(gh api graphql -f url="https://github.com/$REPO/pull/$PR" -f query='
+            query($url: URI!) { resource(url: $url) { ... on PullRequest {
+              closingIssuesReferences(first: 100) { pageInfo { hasNextPage } nodes { url title } } } } }')
+          jq -e '.data.resource.closingIssuesReferences.pageInfo.hasNextPage == false' <<<"$read" > /dev/null
+          jq --argjson read "$read" --arg repo "$REPO" '
+            ([$read.data.resource.closingIssuesReferences.nodes[]
+              | select(.url | ascii_downcase | startswith("https://github.com/\($repo | ascii_downcase)/issues/"))
+              | {(.url): .title}] | add // {}) as $titles
+            | .closingIssuesReferences |= map(if $titles[.url // ""] then . + {title: $titles[.url]} else . end)' \
+            <<<"$pr" | python "$RUNNER_TEMP/closure-gate/closure_gate.py"
+
+      # The commit gate: .github/commit-gate/README.md. The opener alone is
+      # not enough to stand down: every commit's author and committer must be
+      # Dependabot's too. No job condition names the author: the publish step
+      # posts the stand-down as a pass, so a human push is never left
+      # unjudged. The locality gate stands down on the same decision.
+      - name: Decide whether this is Dependabot's own pull request
+        id: dependabot
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        shell: bash
+        env:
+          PR_AUTHOR: ${{ github.event.pull_request.user.login }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          DEPENDABOT: 49699333+dependabot[bot]@users.noreply.github.com noreply@github.com
+        run: |
+          set -euo pipefail
+          own=false
+          if [ "$PR_AUTHOR" = 'dependabot[bot]' ]; then
+            makers=$(git log --format='%ae %ce' "$BASE_SHA..$HEAD_SHA")
+            if [ -n "$makers" ] && ! grep -qvxF "$DEPENDABOT" <<<"$makers"; then
+              own=true
+            fi
+          fi
+          echo "own=$own" >> "$GITHUB_OUTPUT"
+          if [ "$own" = true ]; then
+            echo "::notice::every commit in this pull request is Dependabot's; the commit and locality gates stand down"
+          fi
+
+      # The pull request that introduces the gate has a base carrying none, so
+      # it is judged by its own copy, with a notice. A base commit that is
+      # missing, or a head that also lacks the gate, fails.
+      - name: Take the enforcing commit gate from the base commit
+        id: commit_take
+        if: ${{ !cancelled() && steps.dependabot.outcome == 'success' && steps.dependabot.outputs.own != 'true' }}
+        shell: bash
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          GATE: .github/commit-gate/commit_gate.py
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/commit-gate"
+          if ! git cat-file -e "$BASE_SHA^{commit}" 2>/dev/null; then
+            echo "::error::the base commit $BASE_SHA is not in the checkout"
+            exit 1
+          fi
+          if git cat-file -e "$BASE_SHA:$GATE" 2>/dev/null; then
+            git show "$BASE_SHA:$GATE" > "$RUNNER_TEMP/commit-gate/commit_gate.py"
+            echo "enforcing with the gate as of $BASE_SHA"
+          elif [ -f "$GATE" ]; then
+            cp "$GATE" "$RUNNER_TEMP/commit-gate/commit_gate.py"
+            echo "::notice::the base carries no gate; this pull request introduces it and is judged by its own copy"
+          else
+            echo "::error::neither $BASE_SHA nor the head carries $GATE"
+            exit 1
+          fi
+          if [ ! -s "$RUNNER_TEMP/commit-gate/commit_gate.py" ]; then
+            echo "::error::the enforcing gate is empty"
+            exit 1
+          fi
+
+      - name: Every commit names this pull request and keeps the form
+        id: commit
+        if: ${{ !cancelled() && steps.commit_take.outcome == 'success' && steps.dependabot.outputs.own != 'true' }}
+        shell: bash
+        run: |
+          python "$RUNNER_TEMP/commit-gate/commit_gate.py" \
+            --pr "${{ github.event.pull_request.number }}" \
+            "${{ github.event.pull_request.base.sha }}" \
+            "${{ github.event.pull_request.head.sha }}"
+
+      # The drift gate: .github/harness-drift/README.md, the managed files
+      # equal the payload at the commit the manifest names (spec 5.4). While
+      # the base commit exists but carries no gate (the first sync into a
+      # target) the head's copy judges, with a notice. A base commit that is
+      # missing, or a head with no gate either, fails.
+      - name: Take the enforcing drift gate from the base commit
+        id: drift_take
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        shell: bash
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          GATE: .github/harness-drift/drift_gate.py
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/harness-drift"
+          mkdir -p "$out"
+          if ! git cat-file -e "$BASE_SHA^{commit}" 2>/dev/null; then
+            echo "::error::the base commit $BASE_SHA is not in the checkout"
+            exit 1
+          fi
+          if git cat-file -e "$BASE_SHA:$GATE" 2>/dev/null; then
+            git show "$BASE_SHA:$GATE" > "$out/drift_gate.py"
+            echo "enforcing with the gate as of $BASE_SHA"
+          elif [ -f "$GATE" ]; then
+            cp "$GATE" "$out/drift_gate.py"
+            echo "::notice::the base carries no gate; this pull request introduces it and is judged by its own copy"
+          else
+            echo "::error::neither $BASE_SHA nor the head carries $GATE"
+            exit 1
+          fi
+          if [ ! -s "$out/drift_gate.py" ]; then
+            echo "::error::the enforcing gate is empty"
+            exit 1
+          fi
+
+      # The commit the head manifest records, only if it is on harness main
+      # (GitHub serves fork-network commits by SHA, so a SHA alone could name a
+      # doctored payload) and not older than the base manifest's, so a pull
+      # request cannot roll a target back. Any failure fails the step, with no
+      # fallback to a payload the pull request could have supplied.
+      - name: Fetch the payload the manifest names
+        id: drift_fetch
+        if: ${{ !cancelled() && steps.drift_take.outcome == 'success' }}
+        shell: bash
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -euo pipefail
+          # `python -I` ignores the working directory, where a pull request's
+          # `json.py` would replace the standard library before the gate runs;
+          # the manifest is piped in, so no relative path is opened either.
+          commit_of() { python -I -c 'import json, sys; print(json.load(sys.stdin)["harness_commit"])'; }
+          sha="$(commit_of < .harness/manifest.json)"
+          if [[ ! $sha =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::harness_commit in .harness/manifest.json is not 40 lowercase hex characters"
+            exit 1
+          fi
+          dest="$RUNNER_TEMP/harness-payload"
+          rm -rf "$dest" "$RUNNER_TEMP/harness-history"
+          mkdir -p "$dest" "$RUNNER_TEMP/harness-history"
+          # Two repositories, so the blobless history clone never has to fetch
+          # content. The ancestry test stays sound even so: it asks only
+          # whether main reaches the SHA, and main can never reach an impostor
+          # (fork-network) commit, whatever else GitHub will serve by SHA.
+          hist="$RUNNER_TEMP/harness-history"
+          git -C "$hist" init -q
+          git -C "$hist" remote add origin "$HARNESS_REPO"
+          git -C "$dest" init -q
+          git -C "$dest" remote add origin "$HARNESS_REPO"
+          # Blobless: all of main's commits for the ancestry tests, no file content.
+          git -C "$hist" fetch -q --no-tags --filter=blob:none -- origin '+refs/heads/main:refs/remotes/origin/main'
+          if ! git -C "$hist" merge-base --is-ancestor -- "$sha" refs/remotes/origin/main; then
+            echo "::error::harness commit $sha is not on the harness repository's main"
+            exit 1
+          fi
+          if git cat-file -e "$BASE_SHA:.harness/manifest.json" 2>/dev/null; then
+            base_commit="$(git show "$BASE_SHA:.harness/manifest.json" | commit_of)"
+            if [[ ! $base_commit =~ ^[0-9a-f]{40}$ ]]; then
+              echo "::error::harness_commit in the base manifest is not 40 lowercase hex characters"
+              exit 1
+            fi
+            if ! git -C "$hist" merge-base --is-ancestor -- "$base_commit" "$sha"; then
+              echo "::error::harness commit $sha is older than the base's $base_commit; a sync only moves forward"
+              exit 1
+            fi
+          fi
+          # Only now, with the commit proven to be on main, fetch its content.
+          git -C "$dest" fetch -q --no-tags --depth 1 -- origin "$sha"
+          git -C "$dest" checkout -q FETCH_HEAD -- payload
+          echo "payload at harness commit $sha"
+
+      - name: Managed files match the payload and the manifest
+        id: drift
+        if: ${{ !cancelled() && steps.drift_fetch.outcome == 'success' }}
+        shell: bash
+        run: |
+          python -I "$RUNNER_TEMP/harness-drift/drift_gate.py" \
+            --root . --payload "$RUNNER_TEMP/harness-payload/payload"
+
+      # The comment gate: .github/comment-gate/README.md, the style guide's
+      # comment and width rules over the lines a pull request adds. A base
+      # with no gate directory has no copy to read, so the head copy judges
+      # under a warning (the bootstrap).
+      - name: The comments this pull request adds keep the style guide's rule
+        id: comment
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        shell: bash
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PR_TITLE: ${{ github.event.pull_request.title }}
+          PR_LABELS: ${{ toJSON(github.event.pull_request.labels.*.name) }}
+          GATE: .github/comment-gate/comment_gate.py
+        run: |
+          set -euo pipefail
+          judge="$RUNNER_TEMP/comment_gate.py"
+          if ! git cat-file -e "$BASE_SHA^{commit}" 2>/dev/null; then
+            echo "::error::the base commit $BASE_SHA is not in the checkout"
+            exit 1
+          fi
+          if git cat-file -e "$BASE_SHA:$GATE" 2>/dev/null; then
+            git show "$BASE_SHA:$GATE" > "$judge"
+            # An empty judge would read nothing and pass.
+            if [ ! -s "$judge" ]; then
+              echo "::error::$GATE at $BASE_SHA is empty"
+              exit 1
+            fi
+            echo "enforcing with the gate as of $BASE_SHA"
+          elif git cat-file -e "$BASE_SHA:.github/comment-gate" 2>/dev/null; then
+            echo "::error::base commit $BASE_SHA carries .github/comment-gate but no $GATE"
+            exit 1
+          else
+            echo "::warning::base commit $BASE_SHA carries no comment gate;" \
+              "this pull request is judged by the gate it proposes (bootstrap)"
+            cp "$GATE" "$judge"
+            if [ ! -s "$judge" ]; then
+              echo "::error::$GATE in this pull request is empty"
+              exit 1
+            fi
+          fi
+          python "$judge" --base "$BASE_SHA" --head "$HEAD_SHA"
+
+      # The locality gate, a target's own beside its change contract, which
+      # owns its rules: every changed path inside the class and touch set the
+      # description declares. Gate and map come from the base together, so a
+      # pull request widening a class is judged by the map it widens.
+      - name: Take the enforcing locality gate and map from the base commit
+        id: locality_take
+        if: >-
+          ${{ !cancelled() && steps.decide.outputs.locality == 'true'
+          && steps.dependabot.outcome == 'success' && steps.dependabot.outputs.own != 'true' }}
+        shell: bash
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          GATE_DIR: .github/locality-gate
+        run: |
+          set -euo pipefail
+          dest="$RUNNER_TEMP/locality-gate"
+          mkdir -p "$dest"
+          for file in locality_gate.py classes.yml; do
+            if ! git cat-file -e "$BASE_SHA:$GATE_DIR/$file" 2>/dev/null; then
+              echo "::error::base commit $BASE_SHA carries $GATE_DIR but no $file; rebase onto a base that has both"
+              exit 1
+            fi
+            git show "$BASE_SHA:$GATE_DIR/$file" > "$dest/$file"
+            # An empty judge or map would read nothing and pass.
+            if [ ! -s "$dest/$file" ]; then
+              echo "::error::$GATE_DIR/$file at $BASE_SHA is empty"
+              exit 1
+            fi
+          done
+          # The gate's policy beside its map, taken from the base too, so a pull
+          # request is judged by the policy it would change. A base without one
+          # passes, so each target adds it in its own pull request, unless the
+          # base's gate names the file and would read nothing beside it.
+          if git cat-file -e "$BASE_SHA:$GATE_DIR/policy.yml" 2>/dev/null; then
+            git show "$BASE_SHA:$GATE_DIR/policy.yml" > "$dest/policy.yml"
+          elif grep -q 'policy\.yml' "$dest/locality_gate.py"; then
+            echo "::error::the locality gate at $BASE_SHA reads policy.yml, which its base does not carry"
+            exit 1
+          fi
+          if ! git diff --quiet "$BASE_SHA" -- "$GATE_DIR/" .github/workflows/gates.yml; then
+            echo "::notice::this pull request modifies the locality gate, its map or its workflow; the gate below is the copy at $BASE_SHA"
+          fi
+          echo "enforcing with the gate and map as of $BASE_SHA"
+
+      # The files endpoint, paginated: `gh pr view --json files` is one page,
+      # and `changedFiles` lets the gate refuse a short list. One object a
+      # line, so a newline in a path is never a second path; `status` lets a
+      # gate that reads it leave a removal unjudged. It runs at the root, so a
+      # gate that reads ignore rules reads the checkout's, as data.
+      - name: Every changed path is inside the declared class and touch set
+        id: locality
+        if: ${{ !cancelled() && steps.locality_take.outcome == 'success' }}
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          pr_json=$(gh pr view "$PR" --repo "$REPO" --json number,body,changedFiles)
+          gh api "repos/$REPO/pulls/$PR/files" --paginate --jq '.[] | {filename, previous_filename, status}' |
+            jq -s --argjson pr "$pr_json" '$pr + {files: .}' |
+            python "$RUNNER_TEMP/locality-gate/locality_gate.py" --map "$RUNNER_TEMP/locality-gate/classes.yml"
+
+      # Each gate's line, fixed as this step's outputs before anything the head
+      # wrote runs: whether it judges, then the outcome of each of its steps, as
+      # words. Every gate but the locality gate judges on every run; the commit
+      # and locality gates' stand-down reads as successes.
+      - name: Fix each gate's step outcomes
+        id: verdicts
+        if: ${{ !cancelled() }}
+        shell: bash
+        env:
+          CLOSURE_GATE: true ${{ steps.closure_take.outcome }} ${{ steps.closure.outcome }}
+          COMMIT_GATE: >-
+            true ${{ steps.dependabot.outcome }}
+            ${{ steps.dependabot.outputs.own == 'true' && 'success' || steps.commit_take.outcome }}
+            ${{ steps.dependabot.outputs.own == 'true' && 'success' || steps.commit.outcome }}
+          HARNESS_DRIFT: true ${{ steps.drift_take.outcome }} ${{ steps.drift_fetch.outcome }} ${{ steps.drift.outcome }}
+          COMMENT_GATE: true ${{ steps.comment.outcome }}
+          LOCALITY_GATE: >-
+            ${{ steps.decide.outputs.locality }} ${{ steps.dependabot.outcome }}
+            ${{ steps.dependabot.outputs.own == 'true' && 'success' || steps.locality_take.outcome }}
+            ${{ steps.dependabot.outputs.own == 'true' && 'success' || steps.locality.outcome }}
+        run: |
+          set -euo pipefail
+          {
+            echo "closure=$CLOSURE_GATE"
+            echo "commit=$COMMIT_GATE"
+            echo "drift=$HARNESS_DRIFT"
+            echo "comment=$COMMENT_GATE"
+            echo "locality=$LOCALITY_GATE"
+          } >> "$GITHUB_OUTPUT"
+
+      # Each gate's verdict, posted on the head as the commit status its check
+      # is named for, before any head suite runs. A pass only when every step
+      # of the gate succeeded; a line with no decision or no outcome is no
+      # verdict, and fails its gate.
+      - name: Post each gate's verdict on the head
+        id: publish
+        if: ${{ !cancelled() }}
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          CLOSURE_GATE: ${{ steps.verdicts.outputs.closure }}
+          COMMIT_GATE: ${{ steps.verdicts.outputs.commit }}
+          HARNESS_DRIFT: ${{ steps.verdicts.outputs.drift }}
+          COMMENT_GATE: ${{ steps.verdicts.outputs.comment }}
+          LOCALITY_GATE: ${{ steps.verdicts.outputs.locality }}
+        run: |
+          set -uo pipefail
+          # A fork's pull request lands only once its commits are pushed to a
+          # branch here, as when its read-only token posted nothing.
+          if [ "$HEAD_REPO" != "$REPO" ]; then
+            echo "::error::the head is $HEAD_REPO, a fork; push its commits to a branch of $REPO to be judged"
+            exit 1
+          fi
+          # A gate's state and its description, from its line: the decision,
+          # then the outcome of each of its steps. No `case` and no indirect
+          # name: the commit gate's suite reads every step of a job holding a
+          # write grant for head code, and refuses what it cannot parse.
+          verdict() {
+            decision=
+            outcomes=no
+            state=success
+            description="every step of the gate passed"
+            # The line unquoted on purpose: a word each.
+            # shellcheck disable=SC2086
+            for word in $1; do
+              if [ -z "$decision" ]; then
+                decision=$word
+              else
+                outcomes=yes
+                if [ "$word" != success ] && [ "$state" = success ]; then
+                  state=failure
+                  description="a step of the gate concluded $word"
+                fi
+              fi
+            done
+            if [ "$decision" = false ]; then
+              state=success
+              description="the base commit carries no gate, so there is nothing to judge"
+            elif [ "$decision" != true ]; then
+              state=error
+              description="the gates job published no verdict"
+            elif [ "$outcomes" = no ]; then
+              state=error
+              description="the gates job published no outcome"
+            fi
+          }
+          # Posts `gate`'s verdict, from `line`.
+          post() {
+            verdict "$line"
+            echo "$gate: $state, $description"
+            if [ "$state" != success ]; then
+              echo "::error::$gate: $description; this job holds its output"
+            fi
+            if ! gh api --method POST "repos/$REPO/statuses/$HEAD_SHA" \
+              -f state="$state" -f context="$gate" -f target_url="$RUN_URL" \
+              -f description="$description" > /dev/null; then
+              echo "::error::$gate: its verdict was not posted, so its check stays pending"
+              posted=1
+            fi
+          }
+          posted=0
+          gate=closure-gate line=${CLOSURE_GATE-} post
+          gate=commit-gate line=${COMMIT_GATE-} post
+          gate=harness-drift line=${HARNESS_DRIFT-} post
+          gate=comment-gate line=${COMMENT_GATE-} post
+          gate=locality-gate line=${LOCALITY_GATE-} post
+          exit "$posted"
+
+  # The head copies, deliberately: a proposal that fails its own suite belongs
+  # red. After the gates job, so they run once its verdicts are posted, and
+  # whatever it concluded.
+  gate-suites:
+    needs: gates
+    if: ${{ !cancelled() }}
+    runs-on: ${{ fromJSON(vars.CI_RUNS_ON || '"ubuntu-latest"') }}
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The checkout the suites ran on in the gates job, history included.
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        id: setup
+        with:
+          python-version: '3.12'
+
+      - name: Test the proposed closure gate
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        working-directory: .github/closure-gate
+        run: python -m unittest
+
+      - name: Test the proposed commit gate
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' && needs.gates.outputs.dependabot != 'true' }}
+        working-directory: .github/commit-gate
+        run: python -m unittest
+
+      - name: Test the proposed drift gate
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        working-directory: .github/harness-drift
+        run: python -m unittest
+
+      - name: Test the proposed comment gate
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        working-directory: .github/comment-gate
+        run: python -m unittest
+
+      # Wherever the head carries the gate: one that introduces it, to a base
+      # whose locality decision stood down, is tested too. One removing it
+      # leaves nothing; one deleting the suite is red.
+      - name: Test the proposed locality gate
+        if: >-
+          ${{ !cancelled() && steps.setup.outcome == 'success'
+          && needs.gates.outputs.dependabot != 'true' && hashFiles('.github/locality-gate/locality_gate.py') != '' }}
+        working-directory: .github/locality-gate
+        run: python -m unittest
+
+      - name: Test the proposed setup gate
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        working-directory: .github/setup-gate
+        run: python -m unittest
+
+      # The setup gate: .github/setup-gate/README.md. A target with a setup
+      # manifest keeps the documents generated from it, so a pin or manifest
+      # change without them is red. The head's generator, as the suites above.
+      # Not in the harness, whose documents its own suite holds to the
+      # payload's copy, a sync ahead of this one.
+      - name: The setup documents are what their generator writes
+        if: >-
+          ${{ !cancelled() && steps.setup.outcome == 'success' && hashFiles('setup/manifest.json') != ''
+          && hashFiles('payload/.github/setup-gate/setup_docs.py') == '' }}
+        run: python .github/setup-gate/setup_docs.py check
+
+      # Every program the target's scripts, hooks, workflow steps and package
+      # scripts start is one its manifest names, so a new tool cannot arrive
+      # undocumented. Where the documents are checked, for the same reason.
+      - name: Every program the scripts start is in the setup manifest
+        if: >-
+          ${{ !cancelled() && steps.setup.outcome == 'success' && hashFiles('setup/manifest.json') != ''
+          && hashFiles('payload/.github/setup-gate/setup_docs.py') == '' }}
+        run: python .github/setup-gate/setup_coverage.py
+
+      # The site over the documents, built with --strict, so a dead link, a
+      # missing anchor or a page left out of its navigation is red: the setup
+      # gate's README, *The site*. Its packages are hash-locked.
+      - name: Build the setup site, every warning an error
+        if: >-
+          ${{ !cancelled() && steps.setup.outcome == 'success' && hashFiles('mkdocs.yml') != ''
+          && hashFiles('.github/setup-gate/site-requirements.txt') != '' }}
+        env:
+          NO_MKDOCS_2_WARNING: '1'
+        run: |
+          python -m pip install --require-hashes --no-deps -r .github/setup-gate/site-requirements.txt
+          python -m mkdocs build --strict
+
+  # The duplication gate: .github/duplication-gate/README.md. The job's name is
+  # its check, which no ruleset requires. A job of its own, holding no write
+  # grant: jscpd is an npm package, and any step of a job can read that job's
+  # token out of the runner, whatever its env.
+
+  # The gate and the jscpd pin are the base commit's; the baseline is the
+  # head's, and the gate warns of what its baseline gives up against the base's.
+  duplication-gate:
+    runs-on: ${{ fromJSON(vars.CI_RUNS_ON || '"ubuntu-latest"') }}
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The gate comes out of the base commit, and it lists first the clones
+          # in the files the pull request changes.
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+
+      # The three together, or a base's gate would run under the head's pin. The
+      # pull request that introduces the gate has a base carrying none, so it is
+      # judged by its own copy, with a notice.
+      - name: Take the enforcing duplication gate and its pin from the base commit
+        id: duplication_take
+        shell: bash
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          GATE_DIR: .github/duplication-gate
+        run: |
+          set -euo pipefail
+          dest="$RUNNER_TEMP/duplication-gate"
+          mkdir -p "$dest"
+          if ! git cat-file -e "$BASE_SHA^{commit}" 2>/dev/null; then
+            echo "::error::the base commit $BASE_SHA is not in the checkout"
+            exit 1
+          fi
+          introduced=false
+          if ! git cat-file -e "$BASE_SHA:$GATE_DIR/duplication_gate.py" 2>/dev/null; then
+            introduced=true
+            echo "::notice::the base carries no gate; this pull request introduces it and is judged by its own copy"
+          fi
+          for file in duplication_gate.py package.json package-lock.json; do
+            if [ "$introduced" = true ]; then
+              cp "$GATE_DIR/$file" "$dest/$file"
+            else
+              git show "$BASE_SHA:$GATE_DIR/$file" > "$dest/$file"
+            fi
+            if [ ! -s "$dest/$file" ]; then
+              echo "::error::the enforcing $file is empty"
+              exit 1
+            fi
+          done
+
+      # No install script runs, and `npm ci` takes only what the lock file
+      # names, at the hashes it names. A target with no baseline installs nothing.
+      - name: Install the pinned jscpd and measure each slice
+        if: ${{ hashFiles('.github/duplication-gate/baseline.json') != '' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          gate="$RUNNER_TEMP/duplication-gate"
+          (cd "$gate" && npm ci --ignore-scripts --no-audit --no-fund)
+          python -I "$gate/duplication_gate.py" measure --jscpd "$gate" --reports "$RUNNER_TEMP/duplication-reports"
+
+      - name: No slice holds more duplicated lines than its baseline
+        shell: bash
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          python -I "$RUNNER_TEMP/duplication-gate/duplication_gate.py" check \
+            --reports "$RUNNER_TEMP/duplication-reports" --base "$BASE_SHA"
+
+      - name: Test the proposed duplication gate
+        if: ${{ !cancelled() }}
+        working-directory: .github/duplication-gate
+        run: python -m unittest
