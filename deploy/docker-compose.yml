@@ -1,5 +1,5 @@
 # What the service needs beside it on a developer's machine. Every port is on 127.0.0.1 alone, because the
-# credentials here are development defaults.
+# dashboard asks nobody who they are.
 name: guidance-assistant
 
 services:
@@ -10,7 +10,7 @@ services:
     environment:
       ACCEPT_EULA: "Y"
       MSSQL_PID: Developer
-      MSSQL_SA_PASSWORD: "${SQL_PASSWORD:-Local_Dev_Pa55w0rd!}"
+      MSSQL_SA_PASSWORD: "${SQL_PASSWORD:?set it in deploy/.env, which is not committed}"
     # Not 1433, so it runs beside another SQL Server.
     ports: [ "127.0.0.1:14330:1433" ]
     volumes: [ sql-data:/var/opt/mssql ]

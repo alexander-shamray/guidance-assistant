@@ -2,8 +2,9 @@
 
 A service that answers questions from public UK tax guidance on GOV.UK, cites
 the passage each answer rests on, and says so when the guidance does not cover
-the question. It is under construction: the host, its API-key check and its
-build exist today, and nothing answers a question yet.
+the question. It is under construction: today it fetches the guidance, cuts it
+into passages and stores them with their vectors, and nothing answers a
+question yet.
 
 It is not an HMRC service and does not give tax advice.
 
@@ -19,13 +20,42 @@ dotnet build
 dotnet test
 ```
 
+The integration tests start SQL Server in a container of their own.
+
+## Run
+
 SQL Server 2025 and the Aspire Dashboard, which shows traces, metrics and logs
-at <http://localhost:18888>, run beside the service:
+at <http://localhost:18888>, run beside the service. Choose a password for the
+database. It goes into two files that are not committed:
 
 ```bash
+SQL_PASSWORD='<a strong password>'
+echo "SQL_PASSWORD=$SQL_PASSWORD" > deploy/.env
+dotnet user-secrets --project src/GuidanceAssistant.Ingestion set ConnectionStrings:Guidance \
+  "Server=127.0.0.1,14330;Database=Guidance;User Id=sa;Password=$SQL_PASSWORD;TrustServerCertificate=True"
+
 docker compose -f deploy/docker-compose.yml up -d --wait
+```
+
+The passages need an embedding model behind an OpenAI-compatible endpoint.
+`src/GuidanceAssistant.Ingestion/appsettings.Development.json` expects
+[Qwen3-Embedding-0.6B](https://huggingface.co/Qwen/Qwen3-Embedding-0.6B-GGUF)
+on llama.cpp:
+
+```bash
+llama-server -m Qwen3-Embedding-0.6B-Q8_0.gguf --alias qwen3-embedding-0.6b \
+  --embedding --pooling last -c 8192 -b 8192 -ub 8192 --host 127.0.0.1 --port 11436
+```
+
+Then fill the database and start the service:
+
+```bash
+dotnet run --project src/GuidanceAssistant.Ingestion -- ingest
 dotnet run --project src/GuidanceAssistant.Api
 ```
+
+`ingest` embeds only the passages the database does not hold yet, so a second
+run embeds nothing, and a run that was interrupted continues.
 
 The service writes its logs to the dashboard and none to the console. Every
 route but the health probes asks for a key in the `X-Api-Key` header. In
