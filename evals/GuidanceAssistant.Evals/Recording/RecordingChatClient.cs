@@ -13,6 +13,9 @@ public sealed class RecordingChatClient(
     RecordingStore store,
     RecordingMode mode) : IChatClient
 {
+    /// <summary>Names the files that the replies are written to, such as the case they answer.</summary>
+    public string Subject { get; set; } = "unnamed";
+
     /// <summary>How long the model took for all the replies so far, whether they were recorded now or before.</summary>
     public TimeSpan ModelTime { get; private set; }
 
@@ -23,7 +26,7 @@ public sealed class RecordingChatClient(
     {
         List<ChatMessage> request = [.. messages];
         string key = RequestKey.ForChat(kind, model, request, options);
-        if (mode != RecordingMode.RecordAll && store.FindReply(kind, key) is { } recorded)
+        if (store.FindReply(kind, key) is { } recorded)
             return Response(recorded);
 
         if (mode == RecordingMode.Replay || inner is null)
@@ -31,7 +34,11 @@ public sealed class RecordingChatClient(
 
         long started = Stopwatch.GetTimestamp();
         ChatResponse response = await inner.GetResponseAsync(request, options, cancellationToken);
+        if (response.Messages.SelectMany(message => message.Contents).Any(content => content is FunctionCallContent))
+            throw new NotSupportedException("A recording keeps the text of a reply, and this one calls a tool.");
+
         ChatRecording reply = new(
+            key,
             response.Text,
             response.ModelId,
             response.FinishReason?.Value,
@@ -39,7 +46,7 @@ public sealed class RecordingChatClient(
             response.Usage?.OutputTokenCount,
             response.Usage?.TotalTokenCount,
             (long)Stopwatch.GetElapsedTime(started).TotalMilliseconds);
-        store.Add(kind, key, reply);
+        store.Add(kind, Subject, reply);
 
         // What was recorded, and not what came, so that the run that records scores what replay will score.
         return Response(reply);

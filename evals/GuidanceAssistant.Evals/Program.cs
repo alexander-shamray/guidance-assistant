@@ -1,21 +1,17 @@
 using GuidanceAssistant.Evals;
 using GuidanceAssistant.Evals.Recording;
 
-const int Passed = 0;
-const int Failed = 1;
-const int NotEvaluated = 2;
-
-RecordingMode? mode = args switch
+(RecordingMode Mode, bool Forget)? command = args switch
 {
-    ["replay"] => RecordingMode.Replay,
-    ["record"] => RecordingMode.Record,
-    ["record", "--all"] => RecordingMode.RecordAll,
+    ["replay"] => (RecordingMode.Replay, false),
+    ["record"] => (RecordingMode.Record, false),
+    ["record", "--all"] => (RecordingMode.Record, true),
     _ => null,
 };
-if (mode is null)
+if (command is not { } run)
 {
     await Console.Error.WriteLineAsync("Usage, from the root of the repository: replay | record [--all]");
-    return NotEvaluated;
+    return Report.NotEvaluated;
 }
 
 Console.OutputEncoding = System.Text.Encoding.UTF8;
@@ -28,27 +24,22 @@ Console.CancelKeyPress += (_, pressed) =>
 
 try
 {
-    Evaluation evaluation = new(".");
-    Report report = await evaluation.RunAsync(mode.Value, stop.Token);
+    Report report = await new Evaluation(".").RunAsync(run.Mode, run.Forget, stop.Token);
     ReportWriter.Write(report, Path.Combine("evals", "reports"));
     Console.WriteLine(ReportWriter.Text(report));
+    if (report.Unreviewed.Count > 0)
+        await Console.Error.WriteLineAsync($"Nobody has checked {string.Join(", ", report.Unreviewed)}.");
 
-    if (evaluation.Unreviewed() is { Count: > 0 } unreviewed)
-    {
-        await Console.Error.WriteLineAsync($"Nobody has checked {string.Join(", ", unreviewed)}.");
-        return NotEvaluated;
-    }
-
-    return report.Failures.Count == 0 ? Passed : Failed;
+    return report.ExitCode;
 }
 catch (OperationCanceledException) when (stop.IsCancellationRequested)
 {
-    await Console.Error.WriteLineAsync("Stopped. What was recorded is kept, and the same command goes on from there.");
-    return NotEvaluated;
+    await Console.Error.WriteLineAsync("Stopped. What was recorded is kept, and `record` goes on from there.");
+    return Report.NotEvaluated;
 }
 catch (Exception e)
 {
     // Every failure here is for the person who ran the command, and the message is written for them.
     await Console.Error.WriteLineAsync($"Not evaluated: {e.Message}");
-    return NotEvaluated;
+    return Report.NotEvaluated;
 }

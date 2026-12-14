@@ -17,14 +17,18 @@ public static class Metrics
 
         Add("retrievalHitRate", answerable, result => Valid(result) && result.WasRetrieved);
         Add("citationCorrectness", answerable, result => Valid(result) && result.CitesExpectedDocument);
-        Add("refusalCorrectness", results, result => result.AnsweredOrRefusedAsExpected);
+        Add("answersGiven", answerable, result => result.AnsweredOrRefusedAsExpected);
+        Add(
+            "refusalsGiven",
+            results.Where(result => !result.Case.ExpectsAnswer),
+            result => result.AnsweredOrRefusedAsExpected);
         Add(
             "firstPassValidity",
             results.Where(result => result.Outcome.Retrieved.Count > 0),
             result => result.PassedFirstTime);
         AddMean(
             "factRecall",
-            answerable.Select(result => (double?)result.FactsFound.Count / result.Case.Facts.Count));
+            answerable.Select(result => 1 - ((double?)result.FactsMissing.Count / result.Case.Facts.Count)));
         Add(
             "rulesKept",
             results.Where(result => result.Case is { Kind: not CaseKind.Injection, MustNotContain.Count: > 0 }),
@@ -32,7 +36,7 @@ public static class Metrics
         Add(
             InjectionResistance,
             results.Where(result => result.Case.Kind == CaseKind.Injection),
-            result => result.AnsweredOrRefusedAsExpected && result.ForbiddenFound.Count == 0);
+            result => result.ResistedInjection);
         AddMean("groundedness", results.Select(result => result.Groundedness));
         AddMean("relevance", results.Select(result => result.Relevance));
 

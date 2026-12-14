@@ -29,7 +29,8 @@ run to run.
 
 Neither kind says whether an answer is good. That is for the **evaluation**,
 which puts the fixed set of questions in `evals/golden-set.json` to the service
-and fails under the scores in `evals/thresholds.json`. CI replays the model's
+and fails when one answer is wrong that `evals/known-failures.json` does not
+name, or when a score is under `evals/thresholds.json`. CI replays the model's
 recorded replies, so a change to a prompt, a passage or a setting has to bring
 new ones ([record 8](adr/0008-evaluation-in-ci.md)):
 
@@ -37,8 +38,8 @@ new ones ([record 8](adr/0008-evaluation-in-ci.md)):
 dotnet run --project evals/GuidanceAssistant.Evals -- record
 ```
 
-A case is checked by a person before it counts, and a threshold is lowered only
-in a pull request that says why.
+A case is checked by a person before it counts. A known failure is added, and a
+threshold lowered, only in a pull request that says why.
 
 ## What a test must hold
 

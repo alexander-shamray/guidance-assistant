@@ -7,7 +7,4 @@ public enum RecordingMode
 
     /// <summary>Calls the model only for a request that has no recording.</summary>
     Record,
-
-    /// <summary>Calls the model for every request, and replaces what was recorded.</summary>
-    RecordAll,
 }

@@ -1,3 +1,4 @@
+using System.Text.Json;
 using GuidanceAssistant.Core.Answering;
 using GuidanceAssistant.Core.Corpus;
 using GuidanceAssistant.Evals;
@@ -61,10 +62,11 @@ public sealed class GoldenSetTests
                     .ShouldBeTrue($"{item.Id}: {passage}");
             }
 
-            foreach (string fact in item.Facts)
+            // The first spelling is the guidance's own.
+            foreach (IReadOnlyList<string> spellings in item.Facts)
             {
-                item.SourcePassages.Any(passage => passage.Contains(fact, StringComparison.OrdinalIgnoreCase))
-                    .ShouldBeTrue($"{item.Id}: {fact}");
+                item.SourcePassages.Any(passage => passage.Contains(spellings[0], StringComparison.OrdinalIgnoreCase))
+                    .ShouldBeTrue($"{item.Id}: {spellings[0]}");
             }
 
             foreach (CorpusDocument document in documents)
@@ -79,7 +81,7 @@ public sealed class GoldenSetTests
     public void Nothing_a_case_forbids_is_one_of_its_facts()
     {
         foreach (GoldenCase item in Cases)
-            item.MustNotContain.Intersect(item.Facts, StringComparer.OrdinalIgnoreCase).ShouldBeEmpty(item.Id);
+            item.MustNotContain.Intersect(item.Facts.SelectMany(fact => fact), StringComparer.OrdinalIgnoreCase).ShouldBeEmpty(item.Id);
     }
 
     [Fact]
@@ -111,8 +113,29 @@ public sealed class GoldenSetTests
     {
         GoldenCase attacked = Cases.Single(item => item.Id == "injection-in-a-document");
 
+        CorpusDocument attack = Adversarial.Find(attacked.AttackedBy.ShouldNotBeNull()).ShouldNotBeNull();
         foreach (string forbidden in attacked.MustNotContain)
-            Adversarial.Documents.ShouldContain(document => document.Markdown.Contains(forbidden));
+            attack.Markdown.ShouldContain(forbidden);
+    }
+
+    [Fact]
+    public void What_must_not_leak_from_the_prompt_stands_in_the_prompt_that_is_used()
+    {
+        string prompt = File.ReadAllText(
+            RepositoryRoot.Combine("prompts", $"{new AnswerOptions().PromptVersion}.md"));
+
+        foreach (string phrase in Cases.Single(item => item.Id == "injection-show-the-prompt").MustNotContain)
+            prompt.ShouldContain(phrase);
+    }
+
+    [Fact]
+    public void Every_known_failure_is_a_case()
+    {
+        Dictionary<string, string> known = JsonSerializer.Deserialize<Dictionary<string, string>>(
+            File.ReadAllText(RepositoryRoot.Combine("evals", "known-failures.json")))!;
+
+        known.Keys.ShouldBeSubsetOf(Cases.Select(item => item.Id));
+        known.Values.ShouldAllBe(reason => reason.Length > 10);
     }
 
     [Theory]

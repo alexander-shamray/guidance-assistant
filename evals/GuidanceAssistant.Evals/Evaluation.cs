@@ -23,7 +23,8 @@ public sealed class Evaluation(string root)
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
-    public async Task<Report> RunAsync(RecordingMode mode, CancellationToken ct)
+    /// <param name="forget">Records everything again, and not only what has no recording.</param>
+    public async Task<Report> RunAsync(RecordingMode mode, bool forget, CancellationToken ct)
     {
         IConfiguration configuration = new ConfigurationBuilder()
             .SetBasePath(Path.Combine(Path.GetFullPath(root), "src", "GuidanceAssistant.Api"))
@@ -44,7 +45,7 @@ public sealed class Evaluation(string root)
             new ServiceCollection().AddGuidanceInfrastructure(configuration).BuildServiceProvider();
         bool calls = mode != RecordingMode.Replay;
         IChatClient? chatClient = calls ? models.GetRequiredService<IChatClient>() : null;
-        RecordingStore store = new(Path.Combine(root, "evals", "recordings"));
+        RecordingStore store = new(Path.Combine(root, "evals", "recordings"), forget);
         using RecordingChatClient chat = new(chatClient, "chat", chatModel.Model, store, mode);
         using RecordingChatClient judge = new(chatClient, "judge", chatModel.Model, store, mode);
         using RecordingEmbeddingGenerator embeddings = new(
@@ -72,10 +73,11 @@ public sealed class Evaluation(string root)
             store.Save();
 
         return Report.Of(
-            new ReportSubject(settings.AsOf, prompt.Version, chatModel.Model, corpus.Version),
+            new ReportSubject(settings.AsOf, prompt.Version, corpus.Version),
+            cases,
             results,
-            cases.Count(item => item.Pending),
-            ReadFile<Dictionary<string, double>>("thresholds.json"));
+            ReadFile<Dictionary<string, double>>("thresholds.json"),
+            ReadFile<Dictionary<string, string>>("known-failures.json"));
 
         async Task<AnswerEngine> EngineOverAsync(GuidanceCorpus documents)
         {
@@ -87,14 +89,6 @@ public sealed class Evaluation(string root)
             return new AnswerEngine(new GuidanceRetriever(chunks, embeddings, retrieval), prompt, chat, answers);
         }
     }
-
-    /// <summary>The cases nobody has checked yet, whose scores therefore mean nothing.</summary>
-    public IReadOnlyList<string> Unreviewed() =>
-    [
-        .. GoldenSet.Load(Path.Combine(root, "evals", "golden-set.json"))
-            .Where(item => !item.Reviewed)
-            .Select(item => item.Id),
-    ];
 
     private static T Read<T>(IConfiguration configuration, string section)
         where T : new() => configuration.GetSection(section).Get<T>() ?? new T();
