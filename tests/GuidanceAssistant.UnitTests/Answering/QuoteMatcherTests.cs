@@ -1,0 +1,39 @@
+using GuidanceAssistant.Core.Answering;
+
+namespace GuidanceAssistant.UnitTests.Answering;
+
+public sealed class QuoteMatcherTests
+{
+    private const string Table = "| Band | Income | Rate |\n| --- | --- | --- |\n| Personal Allowance | Up to £12,570 | 0% |";
+
+    [Theory]
+    [InlineData("You must register for VAT.", "must register for VAT")]
+    [InlineData("You\u00a0must register for VAT.", "You must register")]
+    [InlineData("You must register for VAT.", "You\u202fmust register")]
+    [InlineData("You must register\nfor VAT.", "must register for VAT")]
+    [InlineData("You must register for VAT.", "must  register\n for VAT")]
+    [InlineData("If you’re a ‘sole trader’", "you're a 'sole trader'")]
+    [InlineData("the “effective date” of registration", "\"effective date\" of registration")]
+    [InlineData(Table, "Personal Allowance Up to £12,570 0%")]
+    [InlineData(Table, "| Personal Allowance | Up to £12,570 |")]
+    [InlineData("You must register for VAT.", "  You must register  ")]
+    public void A_quote_that_differs_only_in_spacing_or_quotation_marks_is_found(string source, string quote) =>
+        QuoteMatcher.Contains(source, quote).ShouldBeTrue();
+
+    [Theory]
+    [InlineData(Table, "Personal Allowance Up to £12,750 0%")]
+    [InlineData("You must register for VAT.", "you must register for VAT")]
+    [InlineData("You must register for VAT.", "You must register for VAT!")]
+    [InlineData("You must register for VAT.", "You should register for VAT")]
+    [InlineData("You must not register for VAT.", "You must register for VAT")]
+    public void A_quote_that_says_something_else_is_not_found(string source, string quote) =>
+        QuoteMatcher.Contains(source, quote).ShouldBeFalse();
+
+    [Theory]
+    [InlineData("register")]
+    [InlineData("VAT for   ")]
+    [InlineData("| | | | | | |")]
+    [InlineData("")]
+    public void A_quote_too_short_to_prove_anything_is_not_found(string quote) =>
+        QuoteMatcher.Contains("You must register VAT for | | | | | | | now.", quote).ShouldBeFalse();
+}
