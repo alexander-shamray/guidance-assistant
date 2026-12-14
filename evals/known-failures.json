@@ -1,2 +1,10 @@
 {
+  "return-deadline-online-or-paper": {
+    "problems": ["retrieval", "facts"],
+    "reason": "The passage with the deadline for a paper return is not among the five nearest, so the answer gives the online deadline alone."
+  },
+  "year-of-the-deadline": {
+    "problems": ["outcome", "retrieval", "facts"],
+    "reason": "The passage that names the year together with 31 January 2027 is not among the five nearest, so the question is taken for one the guidance does not cover."
+  }
 }
