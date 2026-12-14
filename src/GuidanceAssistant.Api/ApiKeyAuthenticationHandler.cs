@@ -40,5 +40,11 @@ public sealed class ApiKeyAuthenticationHandler(
             new AuthenticationTicket(new ClaimsPrincipal(identity), SchemeName)));
     }
 
+    protected override Task HandleChallengeAsync(AuthenticationProperties properties)
+    {
+        Response.Headers.WWWAuthenticate = SchemeName;
+        return base.HandleChallengeAsync(properties);
+    }
+
     private static byte[] Hash(string value) => SHA256.HashData(Encoding.UTF8.GetBytes(value));
 }

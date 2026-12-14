@@ -17,8 +17,9 @@ version, and write nothing here that they already do.
 Two parts are left out on purpose:
 
 - `AddCommonWebDefaults` is not called, because it requires an identity
-  provider. The host composes the same parts itself and adds an API-key scheme
-  under a policy that denies by default.
+  provider. The host composes the parts it needs itself and adds an API-key
+  scheme under a policy that denies by default. It leaves out `ICurrentUser`,
+  which Blueprint's idempotency behaviour would need.
 - `Blueprint.Common.Infrastructure` is not referenced, because it brings a
   message broker's client and this service has no broker.
 

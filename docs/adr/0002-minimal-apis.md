@@ -4,8 +4,9 @@ Date: 2026-12-14. Status: accepted.
 
 ## Context
 
-The service has a handful of endpoints. Each one checks the caller, validates
-a request, calls one use case and maps its result to HTTP.
+The service will have a handful of endpoints. Each one will validate a request,
+call one use case and map its result to HTTP. The caller is checked before any
+of them, by the host's fallback policy.
 
 ## Decision
 

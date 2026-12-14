@@ -13,7 +13,10 @@ public static class ApiKeyExtensions
             .BindConfiguration(ApiKeyOptions.Section)
             .Validate(
                 options => options.ApiKeys.Count > 0 && options.ApiKeys.All(IsComplete),
-                "Auth:ApiKeys needs at least one entry, each with a Name and a Key.")
+                "Auth:ApiKeys needs at least one entry, each with a Name and a Key of visible ASCII characters.")
+            .Validate(
+                options => options.ApiKeys.DistinctBy(key => key.Key).Count() == options.ApiKeys.Count,
+                "Auth:ApiKeys holds the same Key twice.")
             .ValidateOnStart();
 
         services
@@ -29,6 +32,7 @@ public static class ApiKeyExtensions
         return services;
     }
 
+    // A server trims a header's value, so a key that ends in a line break would never match.
     private static bool IsComplete(ApiKey key) =>
-        !string.IsNullOrWhiteSpace(key.Name) && !string.IsNullOrWhiteSpace(key.Key);
+        !string.IsNullOrWhiteSpace(key.Name) && key.Key.Length > 0 && key.Key.All(c => c is > ' ' and <= '~');
 }

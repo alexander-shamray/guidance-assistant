@@ -25,8 +25,20 @@ at <http://localhost:18888>, run beside the service:
 ```bash
 docker compose -f deploy/docker-compose.yml up -d --wait
 dotnet run --project src/GuidanceAssistant.Api
-curl -i http://localhost:8088/health/live
 ```
+
+The service writes its logs to the dashboard and none to the console. Every
+route but the health probes asks for a key in the `X-Api-Key` header. In
+development that is `local-development`; anywhere else the service does not
+start until `Auth:ApiKeys` names a caller.
+
+```bash
+KEY=local-development
+curl -i http://localhost:8088/health/live
+curl -i -H "X-Api-Key: $KEY" http://localhost:8088/
+```
+
+The second answers 404 today, and its trace is on the dashboard.
 
 Decisions are recorded in [`docs/adr`](docs/adr).
 
