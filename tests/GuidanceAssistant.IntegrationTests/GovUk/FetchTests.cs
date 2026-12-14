@@ -10,7 +10,7 @@ namespace GuidanceAssistant.IntegrationTests.GovUk;
 
 public sealed class FetchTests : IDisposable
 {
-    private readonly WireMockServer _govUk = WireMockServer.Start();
+    private readonly WireMockServer _govUk = LoopbackServer.Start();
     private readonly HttpClient _http;
     private readonly GovUkClient _client;
     private readonly TemporaryDirectory _directory = new();
