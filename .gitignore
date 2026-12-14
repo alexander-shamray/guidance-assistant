@@ -1,0 +1,8 @@
+artifacts/
+evals/reports/
+.claude/worktrees/
+.superpowers/
+.env
+*.user
+.vs/
+.idea/
