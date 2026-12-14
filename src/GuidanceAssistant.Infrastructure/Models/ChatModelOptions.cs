@@ -15,7 +15,4 @@ public sealed class ChatModelOptions
 
     [Required]
     public string Model { get; set; } = "";
-
-    [Range(1, 100_000)]
-    public int MaxOutputTokens { get; set; } = 600;
 }
