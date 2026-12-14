@@ -21,6 +21,11 @@ updates:
           - minor
           - patch
 
+  - package-ecosystem: docker
+    directory: /src/GuidanceAssistant.Api
+    schedule:
+      interval: weekly
+
   - package-ecosystem: docker-compose
     directory: /deploy
     schedule:

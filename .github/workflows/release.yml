@@ -1,0 +1,37 @@
+name: Release
+
+# A tag such as v0.1.0 publishes the image that deploy/docker-compose.yml names.
+on:
+  push:
+    tags: [ 'v*' ]
+
+permissions:
+  contents: read
+
+jobs:
+  image:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: write
+    env:
+      IMAGE: ghcr.io/${{ github.repository }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: The compose file runs this version
+        run: grep -E "image:.* $IMAGE:${GITHUB_REF_NAME#v}\s*$" deploy/docker-compose.yml
+      - run: >
+          docker build -f src/GuidanceAssistant.Api/Dockerfile
+          --secret id=github_packages_token,env=GITHUB_PACKAGES_TOKEN
+          --label "org.opencontainers.image.version=${GITHUB_REF_NAME#v}"
+          --label "org.opencontainers.image.revision=$GITHUB_SHA"
+          -t "$IMAGE:${GITHUB_REF_NAME#v}" .
+        env:
+          GITHUB_PACKAGES_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - run: docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin <<< "$GITHUB_PACKAGES_TOKEN"
+        env:
+          GITHUB_PACKAGES_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - run: docker push "$IMAGE:${GITHUB_REF_NAME#v}"
