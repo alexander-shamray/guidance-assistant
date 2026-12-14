@@ -13,6 +13,9 @@ public sealed class RecordingChatClient(
     RecordingStore store,
     RecordingMode mode) : IChatClient
 {
+    /// <summary>How long the model took for all the replies so far, whether they were recorded now or before.</summary>
+    public TimeSpan ModelTime { get; private set; }
+
     public async Task<ChatResponse> GetResponseAsync(
         IEnumerable<ChatMessage> messages,
         ChatOptions? options = null,
@@ -56,15 +59,20 @@ public sealed class RecordingChatClient(
     {
     }
 
-    private static ChatResponse Response(ChatRecording reply) => new(new ChatMessage(ChatRole.Assistant, reply.Text))
+    private ChatResponse Response(ChatRecording reply)
     {
-        ModelId = reply.Model,
-        FinishReason = reply.FinishReason is null ? null : new ChatFinishReason(reply.FinishReason),
-        Usage = new UsageDetails
+        ModelTime += TimeSpan.FromMilliseconds(reply.ElapsedMilliseconds);
+
+        return new ChatResponse(new ChatMessage(ChatRole.Assistant, reply.Text))
         {
-            InputTokenCount = reply.InputTokens,
-            OutputTokenCount = reply.OutputTokens,
-            TotalTokenCount = reply.TotalTokens,
-        },
-    };
+            ModelId = reply.Model,
+            FinishReason = reply.FinishReason is null ? null : new ChatFinishReason(reply.FinishReason),
+            Usage = new UsageDetails
+            {
+                InputTokenCount = reply.InputTokens,
+                OutputTokenCount = reply.OutputTokens,
+                TotalTokenCount = reply.TotalTokens,
+            },
+        };
+    }
 }

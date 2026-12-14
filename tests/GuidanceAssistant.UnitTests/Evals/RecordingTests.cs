@@ -140,6 +140,23 @@ public sealed class RecordingTests : IDisposable
     }
 
     [Fact]
+    public async Task Replay_gives_the_time_the_model_took_and_not_its_own()
+    {
+        RecordingStore store = Store();
+        ChatMessage[] request = [new(ChatRole.User, "When?")];
+        store.Add(
+            "chat",
+            RequestKey.ForChat("chat", "a-model", request, options: null),
+            new ChatRecording("Now.", "a-model", "stop", 1, 1, 2, ElapsedMilliseconds: 1500));
+        RecordingChatClient replay = Chat(inner: null, RecordingMode.Replay, store);
+
+        await replay.GetResponseAsync(request, cancellationToken: Ct);
+        await replay.GetResponseAsync(request, cancellationToken: Ct);
+
+        replay.ModelTime.ShouldBe(TimeSpan.FromSeconds(3));
+    }
+
+    [Fact]
     public async Task Recording_all_asks_again_and_keeps_the_new_reply()
     {
         using ScriptedChatClient model = new("Old.", "New.");

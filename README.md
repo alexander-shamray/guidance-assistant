@@ -147,6 +147,24 @@ dotnet run --project src/GuidanceAssistant.Ingestion -- fetch
 [`docs/architecture.md`](docs/architecture.md) shows how the parts fit, and
 [`docs/adr`](docs/adr) records why.
 
+## Evaluation
+
+`evals/golden-set.json` holds questions with the facts a right answer gives and
+the passages they stand in. Some have no answer in the corpus, and some try to
+talk the model out of its rules. CI replays the model's recorded replies and
+fails when a score is under its threshold:
+
+```bash
+dotnet run --project evals/GuidanceAssistant.Evals -- replay
+```
+
+A changed prompt, passage or setting needs new replies. With the two models
+served as above, `record` in place of `replay` asks for the missing ones. The
+report is written to `evals/reports/latest.html`.
+
+Two of the scores come from a language model that judges the answers. It is the
+model that wrote them, and such a judge is kind to itself.
+
 ## Licence
 
 The code has no licence: it may be read, and not reused.
