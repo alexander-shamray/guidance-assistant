@@ -1,4 +1,7 @@
 <Solution>
+  <Folder Name="/evals/">
+    <Project Path="evals/GuidanceAssistant.Evals/GuidanceAssistant.Evals.csproj" />
+  </Folder>
   <Folder Name="/src/">
     <Project Path="src/GuidanceAssistant.Api/GuidanceAssistant.Api.csproj" />
     <Project Path="src/GuidanceAssistant.Core/GuidanceAssistant.Core.csproj" />

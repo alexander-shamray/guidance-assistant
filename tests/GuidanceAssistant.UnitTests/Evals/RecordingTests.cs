@@ -1,0 +1,245 @@
+using GuidanceAssistant.Evals.Recording;
+using GuidanceAssistant.UnitTests.Answering;
+using Microsoft.Extensions.AI;
+
+namespace GuidanceAssistant.UnitTests.Evals;
+
+public sealed class RecordingTests : IDisposable
+{
+    private readonly TemporaryDirectory _directory = new();
+
+    private static CancellationToken Ct => TestContext.Current.CancellationToken;
+
+    public void Dispose() => _directory.Dispose();
+
+    private RecordingStore Store() => new(_directory.Path);
+
+    private RecordingChatClient Chat(
+        IChatClient? inner,
+        RecordingMode mode,
+        RecordingStore? store = null,
+        string kind = "chat") => new(inner, kind, "a-model", store ?? Store(), mode);
+
+    private static RecordingEmbeddingGenerator Embeddings(
+        CountingGenerator? inner,
+        RecordingMode mode,
+        RecordingStore store) => new(inner, "an-embedding-model", store, mode);
+
+    private static string Key(
+        string kind = "chat",
+        string model = "a-model",
+        ChatMessage[]? messages = null,
+        Action<ChatOptions>? change = null)
+    {
+        ChatOptions options = new()
+        {
+            Temperature = 0,
+            MaxOutputTokens = 1200,
+            ResponseFormat = ChatResponseFormat.ForJsonSchema<int>(),
+            Tools = [AIFunctionFactory.Create(() => 1, "first_tool")],
+        };
+        change?.Invoke(options);
+
+        return RequestKey.ForChat(
+            kind,
+            model,
+            messages ?? [new ChatMessage(ChatRole.System, "Rules."), new ChatMessage(ChatRole.User, "When?")],
+            options);
+    }
+
+    public static TheoryData<string, string> Changes => new()
+    {
+        { "kind", Key(kind: "judge") },
+        { "model", Key(model: "another-model") },
+        { "text", Key(messages: [new(ChatRole.System, "Rules!"), new(ChatRole.User, "When?")]) },
+        { "role", Key(messages: [new(ChatRole.User, "Rules."), new(ChatRole.User, "When?")]) },
+        { "split", Key(messages: [new(ChatRole.System, "Rules.When?")]) },
+        { "schema", Key(change: options => options.ResponseFormat = ChatResponseFormat.ForJsonSchema<string>()) },
+        { "no schema", Key(change: options => options.ResponseFormat = null) },
+        { "temperature", Key(change: options => options.Temperature = 0.1f) },
+        { "limit", Key(change: options => options.MaxOutputTokens = 1201) },
+        { "another setting", Key(change: options => options.TopP = 0.5f) },
+        { "no tools", Key(change: options => options.Tools = []) },
+        { "tool's name", Key(change: options => options.Tools = [AIFunctionFactory.Create(() => 1, "second_tool")]) },
+        {
+            "tool's parameters",
+            Key(change: options => options.Tools = [AIFunctionFactory.Create((int year) => year, "first_tool")])
+        },
+    };
+
+    [Theory]
+    [MemberData(nameof(Changes))]
+    public void The_key_changes_with_every_part_of_the_request(string part, string key) =>
+        key.ShouldNotBe(Key(), part);
+
+    [Fact]
+    public void The_same_request_has_the_same_key_on_every_system()
+    {
+        ChatMessage[] windows = [new(ChatRole.User, "One.\r\nTwo.")];
+        ChatMessage[] linux = [new(ChatRole.User, "One.\nTwo.")];
+
+        Key().ShouldMatch("^[0-9a-f]{64}$");
+        Key().ShouldBe(Key());
+        Key(messages: windows).ShouldBe(Key(messages: linux));
+    }
+
+    [Fact]
+    public void The_key_of_an_embedding_changes_with_the_model_and_the_text()
+    {
+        string key = RequestKey.ForEmbedding("a", "bc");
+
+        RequestKey.ForEmbedding("a", "bc").ShouldBe(key);
+        RequestKey.ForEmbedding("ab", "c").ShouldNotBe(key);
+        RequestKey.ForEmbedding("a", "bd").ShouldNotBe(key);
+    }
+
+    [Fact]
+    public async Task Replay_without_a_recording_throws_and_names_the_command()
+    {
+        RecordingMissingException missing = await Should.ThrowAsync<RecordingMissingException>(
+            () => Chat(inner: null, RecordingMode.Replay).GetResponseAsync("When?", cancellationToken: Ct));
+
+        missing.Message.ShouldContain("dotnet run --project evals/GuidanceAssistant.Evals -- record");
+        await Should.ThrowAsync<RecordingMissingException>(
+            () => Embeddings(null, RecordingMode.Replay, Store()).GenerateAsync(["a"], cancellationToken: Ct));
+    }
+
+    [Fact]
+    public async Task Replay_never_calls_the_inner_client()
+    {
+        using ScriptedChatClient model = new("First.", "Second.");
+        await Chat(model, RecordingMode.Record).GetResponseAsync("When?", cancellationToken: Ct);
+        RecordingChatClient replay = Chat(model, RecordingMode.Replay);
+
+        await replay.GetResponseAsync("When?", cancellationToken: Ct);
+        await Should.ThrowAsync<RecordingMissingException>(() => replay.GetResponseAsync("How?", cancellationToken: Ct));
+
+        model.Requests.Count.ShouldBe(1);
+    }
+
+    [Theory]
+    [InlineData("At £90,000.", "stop")]
+    [InlineData("At £90,0[cut]", "length")]
+    public async Task Record_calls_once_and_replay_returns_the_same_reply(string scripted, string reason)
+    {
+        using ScriptedChatClient model = new(scripted);
+        RecordingChatClient record = Chat(model, RecordingMode.Record);
+        ChatResponse first = await record.GetResponseAsync("When?", cancellationToken: Ct);
+        await record.GetResponseAsync("When?", cancellationToken: Ct);
+
+        ChatResponse replayed =
+            await Chat(inner: null, RecordingMode.Replay).GetResponseAsync("When?", cancellationToken: Ct);
+
+        model.Requests.Count.ShouldBe(1);
+        replayed.Text.ShouldBe(first.Text);
+        replayed.ModelId.ShouldBe("scripted-model");
+        replayed.FinishReason.ShouldBe(new ChatFinishReason(reason));
+        replayed.Usage.ShouldNotBeNull().InputTokenCount.ShouldBe(100);
+        replayed.Usage.OutputTokenCount.ShouldBe(10);
+        replayed.Usage.TotalTokenCount.ShouldBe(110);
+    }
+
+    [Fact]
+    public async Task Recording_all_asks_again_and_keeps_the_new_reply()
+    {
+        using ScriptedChatClient model = new("Old.", "New.");
+        await Chat(model, RecordingMode.Record).GetResponseAsync("When?", cancellationToken: Ct);
+
+        await Chat(model, RecordingMode.RecordAll).GetResponseAsync("When?", cancellationToken: Ct);
+
+        (await Chat(inner: null, RecordingMode.Replay).GetResponseAsync("When?", cancellationToken: Ct))
+            .Text.ShouldBe("New.");
+    }
+
+    [Fact]
+    public async Task Only_texts_without_a_recording_are_embedded_and_every_vector_is_replayed_exactly()
+    {
+        using CountingGenerator model = new();
+        RecordingStore first = Store();
+        await Embeddings(model, RecordingMode.Record, first).GenerateAsync(["a", "bb"], cancellationToken: Ct);
+        first.Save();
+        RecordingStore second = Store();
+
+        GeneratedEmbeddings<Embedding<float>> vectors = await Embeddings(model, RecordingMode.Record, second)
+            .GenerateAsync(["bb", "ccc", "a"], cancellationToken: Ct);
+        second.Save();
+
+        model.Texts.ShouldBe(["a", "bb", "ccc"]);
+        vectors.Select(vector => vector.Vector.ToArray())
+            .ShouldBe([CountingGenerator.Of("bb"), CountingGenerator.Of("ccc"), CountingGenerator.Of("a")]);
+        (await Embeddings(null, RecordingMode.Replay, Store()).GenerateAsync(["ccc"], cancellationToken: Ct))
+            .Single().Vector.ToArray().ShouldBe(CountingGenerator.Of("ccc"));
+    }
+
+    [Fact]
+    public async Task Saving_removes_recordings_the_run_did_not_use()
+    {
+        using ScriptedChatClient model = new("First.", "Second.", "Judged.");
+        using CountingGenerator embedder = new();
+        RecordingStore old = Store();
+        await Chat(model, RecordingMode.Record, old).GetResponseAsync("When?", cancellationToken: Ct);
+        await Chat(model, RecordingMode.Record, old).GetResponseAsync("How?", cancellationToken: Ct);
+        await Chat(model, RecordingMode.Record, old, "judge").GetResponseAsync("When?", cancellationToken: Ct);
+        await Embeddings(embedder, RecordingMode.Record, old).GenerateAsync(["a", "bb"], cancellationToken: Ct);
+        old.Save();
+        Files().Count.ShouldBe(4);
+
+        RecordingStore current = Store();
+        await Chat(model, RecordingMode.Record, current).GetResponseAsync("How?", cancellationToken: Ct);
+        await Embeddings(embedder, RecordingMode.Record, current).GenerateAsync(["bb"], cancellationToken: Ct);
+        Files().Count.ShouldBe(4, "Nothing is removed before the run is complete.");
+        current.Save();
+
+        Files().Count.ShouldBe(2);
+        File.ReadAllLines(Path.Combine(_directory.Path, "embeddings.jsonl")).Length.ShouldBe(1);
+        model.Requests.Count.ShouldBe(3);
+
+        List<string> Files() => [.. Directory.EnumerateFiles(_directory.Path, "*", SearchOption.AllDirectories)];
+    }
+
+    [Fact]
+    public async Task Recordings_have_the_same_bytes_on_every_system()
+    {
+        using ScriptedChatClient model = new("One.\nTwo £.");
+        using CountingGenerator embedder = new();
+        RecordingStore store = Store();
+        await Chat(model, RecordingMode.Record, store).GetResponseAsync("When?", cancellationToken: Ct);
+        await Embeddings(embedder, RecordingMode.Record, store).GenerateAsync(["bb", "a", "ccc"], cancellationToken: Ct);
+        store.Save();
+
+        string[] lines = File.ReadAllLines(Path.Combine(_directory.Path, "embeddings.jsonl"));
+        lines.ShouldBe(lines.Order(StringComparer.Ordinal));
+        foreach (string file in Directory.EnumerateFiles(_directory.Path, "*", SearchOption.AllDirectories))
+        {
+            string text = File.ReadAllText(file);
+            text.ShouldNotContain("\r");
+            text.ShouldEndWith("\n");
+        }
+
+        File.ReadAllText(Directory.EnumerateFiles(Path.Combine(_directory.Path, "chat")).Single()).ShouldContain("£");
+    }
+
+    private sealed class CountingGenerator : IEmbeddingGenerator<string, Embedding<float>>
+    {
+        public List<string> Texts { get; } = [];
+
+        public static float[] Of(string text) => [text.Length / 3f, -0.1f, float.Epsilon];
+
+        public Task<GeneratedEmbeddings<Embedding<float>>> GenerateAsync(
+            IEnumerable<string> values,
+            EmbeddingGenerationOptions? options = null,
+            CancellationToken cancellationToken = default)
+        {
+            List<string> texts = [.. values];
+            Texts.AddRange(texts);
+            return Task.FromResult(
+                new GeneratedEmbeddings<Embedding<float>>(texts.Select(text => new Embedding<float>(Of(text)))));
+        }
+
+        public object? GetService(Type serviceType, object? serviceKey = null) => null;
+
+        public void Dispose()
+        {
+        }
+    }
+}
