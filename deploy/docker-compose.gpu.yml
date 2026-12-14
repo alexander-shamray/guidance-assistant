@@ -1,0 +1,5 @@
+# Beside docker-compose.yml, for a machine with an NVIDIA graphics card that Docker can use:
+#   docker compose -f deploy/docker-compose.yml -f deploy/docker-compose.gpu.yml --profile ollama up
+services:
+  ollama:
+    gpus: all

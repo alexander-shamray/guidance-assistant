@@ -2,9 +2,11 @@ using System.Net;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Http.Timeouts;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
 
 namespace GuidanceAssistant.IntegrationTests;
 
@@ -34,6 +36,33 @@ public sealed class HostTests : IDisposable
             client.DefaultRequestHeaders.Add("X-Api-Key", key);
 
         return await client.GetAsync(path, TestContext.Current.CancellationToken);
+    }
+
+    [Theory]
+    [InlineData(null, 60)]
+    [InlineData("180", 180)]
+    public void A_request_has_a_minute_unless_the_settings_say_otherwise(string? setting, int seconds)
+    {
+        using WebApplicationFactory<Program> host =
+            _host.WithWebHostBuilder(web =>
+            {
+                if (setting is not null)
+                    web.UseSetting("RequestTimeoutSeconds", setting);
+            });
+
+        host.Services.GetRequiredService<IOptions<RequestTimeoutOptions>>().Value
+            .DefaultPolicy.ShouldNotBeNull().Timeout.ShouldBe(TimeSpan.FromSeconds(seconds));
+    }
+
+    [Theory]
+    [InlineData("0")]
+    [InlineData("a minute")]
+    public void A_request_timeout_that_is_none_stops_the_start(string setting)
+    {
+        using WebApplicationFactory<Program> host =
+            _host.WithWebHostBuilder(web => web.UseSetting("RequestTimeoutSeconds", setting));
+
+        Should.Throw<Exception>(() => host.Services).ToString().ShouldContain("RequestTimeoutSeconds");
     }
 
     [Theory]

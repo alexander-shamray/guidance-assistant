@@ -118,7 +118,7 @@ public sealed class IngestorTests(SqlServerFixture sql) : IAsyncLifetime
     public async Task A_run_stopped_half_way_is_not_ready_and_the_next_run_embeds_only_the_rest()
     {
         GuidanceCorpus corpus = TestCorpus.Of(("a", Sections(40)));
-        _model.FailingCall = 2;
+        _model.FailingCall = 5;
 
         await Should.ThrowAsync<HttpRequestException>(() => Ingestor.IngestAsync(corpus, Ct));
 
@@ -170,7 +170,7 @@ public sealed class IngestorTests(SqlServerFixture sql) : IAsyncLifetime
             () => Ingestor.IngestAsync(TestCorpus.Of(("a", Sections(40))), Ct)))
             .Message.ShouldContain("lock");
 
-        (await StoredAsync()).Count.ShouldBe(32);
+        (await StoredAsync()).Count.ShouldBe(8);
         (await Log.ReadyVersionAsync(Chunks.Name, Ct)).ShouldBeNull();
     }
 
