@@ -186,3 +186,58 @@ jobs:
       - name: Every plan written after the planning rule is under its size
         if: hashFiles('docs/superpowers/plans/**') != ''
         run: python .github/plan-size-gate/plan_size_gate.py
+
+  # Two pull requests that are green apart can be red together, and nobody watches main, so a red run of this workflow
+  # files an issue, and the harness's recorder counts it (docs/adr/0009-own-gates.md).
+  main-red:
+    needs: [ build, image, secrets, harness, workflow-lint ]
+    # A job that runs out of time ends as cancelled.
+    if: >-
+      always() && github.event_name == 'push' &&
+      (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    # One at a time, or two red runs would both see no open issue.
+    concurrency:
+      group: main-red
+      cancel-in-progress: false
+    permissions:
+      actions: read
+      contents: read
+      issues: write
+      pull-requests: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: .github/main-red
+          persist-credentials: false
+      - name: File an issue, or comment on the open one
+        id: file
+        run: |
+          title='main is red: CI'
+          open=$(gh issue list --state open --label bug --limit 1000 --json number,title \
+            --jq "map(select(.title == \"$title\")) | .[0].number // empty")
+          if [ -n "$open" ]; then
+            gh issue comment "$open" --body "Red again at $GITHUB_SHA: $RUN_URL"
+          else
+            url=$(printf '%s\n' "CI did not pass on main at $GITHUB_SHA: $RUN_URL" '' \
+              'Revert the pull request that turned it red, then fix it. Close this issue once main is green, and say' \
+              'why it was red: a line "Cause: ..." in the closing comment, or a row "| Cause | ..., at COMMIT |" in' \
+              'the pull request that closes it.' '' \
+              'Filed by the main-red job of ci.yml.' |
+              gh issue create --title "$title" --label bug --label high --label code --body-file -)
+            echo "issue=${url##*/}" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Record it on the red main tracker
+        if: steps.file.outputs.issue != ''
+        env:
+          RUN_ID: ${{ github.run_id }}
+          HEAD_SHA: ${{ github.sha }}
+          WORKFLOW: CI
+          ISSUE: ${{ steps.file.outputs.issue }}
+          CODE_JOBS: '@(build|image)'
+        run: bash .github/main-red/record.sh "$ISSUE"
