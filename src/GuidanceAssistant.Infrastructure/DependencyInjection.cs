@@ -62,7 +62,8 @@ public static class DependencyInjection
         services.AddSingleton<IEmbeddingGenerator<string, Embedding<float>>>(provider =>
         {
             EmbeddingModelOptions model = provider.GetRequiredService<IOptions<EmbeddingModelOptions>>().Value;
-            IEmbeddingGenerator<string, Embedding<float>> client = Client(model.Endpoint!, model.ApiKey, model.TimeoutSeconds)
+            IEmbeddingGenerator<string, Embedding<float>> client =
+                Client(model.Endpoint!, model.ApiKey, model.TimeoutSeconds)
                 .GetEmbeddingClient(model.Model)
                 .AsIEmbeddingGenerator(model.Dimensions);
             return new SizedEmbeddingGenerator(new TranslatingEmbeddingGenerator(client), model.Dimensions);

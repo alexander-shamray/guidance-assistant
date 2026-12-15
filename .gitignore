@@ -8,7 +8,6 @@ evals/reports/
 .remember/
 __pycache__/
 .superpowers/
-.env
 *.env
 *.user
 .vs/
