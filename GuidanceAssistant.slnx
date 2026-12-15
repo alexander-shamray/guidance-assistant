@@ -1,7 +1,4 @@
 <Solution>
-  <Folder Name="/evals/">
-    <Project Path="evals/GuidanceAssistant.Evals/GuidanceAssistant.Evals.csproj" />
-  </Folder>
   <Folder Name="/src/">
     <Project Path="src/GuidanceAssistant.Api/GuidanceAssistant.Api.csproj" />
     <Project Path="src/GuidanceAssistant.Core/GuidanceAssistant.Core.csproj" />
@@ -11,5 +8,8 @@
   <Folder Name="/tests/">
     <Project Path="tests/GuidanceAssistant.IntegrationTests/GuidanceAssistant.IntegrationTests.csproj" />
     <Project Path="tests/GuidanceAssistant.UnitTests/GuidanceAssistant.UnitTests.csproj" />
+  </Folder>
+  <Folder Name="/tools/">
+    <Project Path="tools/GuidanceAssistant.Evals/GuidanceAssistant.Evals.csproj" />
   </Folder>
 </Solution>

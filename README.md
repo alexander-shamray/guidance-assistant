@@ -156,7 +156,7 @@ fails when an answer is wrong that was not known to be, and when a score is
 under its threshold:
 
 ```bash
-dotnet run --project evals/GuidanceAssistant.Evals -- replay
+dotnet run --project tools/GuidanceAssistant.Evals -- replay
 ```
 
 A changed prompt, passage or setting needs new replies. With the two models
