@@ -1,0 +1,17 @@
+# The default rules, with one allowance for two files the harness sync brings.
+[extend]
+useDefault = true
+
+# gitleaks' generic-api-key rule reports these two though neither holds a secret:
+# the manifest lists the sha256 of two files whose paths contain "token", and the
+# guard suite sets its stand-in winreg's key constants. Every other rule still
+# reads them, and generic-api-key still reads every other file.
+[[rules]]
+id = "generic-api-key"
+
+  [[rules.allowlists]]
+  description = "harness files that hold no secret"
+  paths = [
+    '''(^|/)\.harness/manifest\.json$''',
+    '''(^|/)\.claude/scripts/test_git_argv_guard\.py$''',
+  ]
