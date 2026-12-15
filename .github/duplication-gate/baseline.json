@@ -2,7 +2,8 @@
   "slices": {
     "production": {
       "files": [
-        "src/**/*.cs"
+        "src/**/*.cs",
+        "tools/**/*.cs"
       ],
       "except": [
         "src/**/Migrations/*.cs"

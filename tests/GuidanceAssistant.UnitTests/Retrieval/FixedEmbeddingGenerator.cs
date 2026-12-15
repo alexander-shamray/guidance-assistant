@@ -2,7 +2,7 @@ using Microsoft.Extensions.AI;
 
 namespace GuidanceAssistant.UnitTests.Retrieval;
 
-/// <summary>Answers each text with the vector it was told to, one for all or one for each, and keeps the texts.</summary>
+/// <summary>Answers each text with the vector it was told to, one for all or one each, and keeps the texts.</summary>
 internal class FixedEmbeddingGenerator(Func<string, float[]> vectorOf) : IEmbeddingGenerator<string, Embedding<float>>
 {
     public FixedEmbeddingGenerator(params float[] vector)

@@ -6,9 +6,9 @@
 bug	^src/	source	the service: its core, its infrastructure, the HTTP host and the ingestion command
 bug	^tests/	suites	the unit tests and the integration tests over a real SQL Server
 bug	^evals/recordings/	samples	recorded model replies: data the evaluation replays, owned and not read
-bug	^evals/	evals	the evaluation runner, its cases and its thresholds
+bug	^(evals|tools)/	evals	the evaluation runner, its cases and its thresholds
 security	^evals/recordings/	samples	recorded model replies: data the evaluation replays, owned and not read
-security	^(src|tests|evals)/	source	the service, its tests and the evaluation runner
+security	^(src|tests|evals|tools)/	source	the service, its tests and the evaluation runner
 *	^data/corpus/	samples	guidance copied from GOV.UK: data, owned and not read
 *	^(data|prompts)/	prompts	the prompts, and the list of pages the corpus is fetched from
 *	^(\.github|\.claude|\.harness)/	tooling	CI, the harness and its `.harness/`, and the command and agent definitions
