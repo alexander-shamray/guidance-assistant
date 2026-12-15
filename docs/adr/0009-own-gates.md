@@ -18,7 +18,7 @@ to be kept working.
 | Daily NuGet audit | Taken | An advisory published between two pushes becomes an issue before it stops a pull request |
 | Issue for a red `main` | Taken for `ci.yml`, with the harness's recorder | Two pull requests that are green apart can be red together, and nobody watches `main` |
 | Index of decisions | A smaller form, a unit test | It checks that no two files share a number and that the index lists each one |
-| Licences of packages | A smaller form, a test | It reads the licence of every package whose files are in the image, those that come with others included. blueprint-backend holds its direct packages to a register |
+| Licences of packages | A smaller form, a test | Every package whose files are published, those that come with others included, has to be under MIT or Apache-2.0 or to be cleared by name in the test. blueprint-backend holds the packages it pins to a register |
 | Change classes and touch sets | Left out | They keep parallel changes to a long specification apart, and there is none |
 | Coverage of the domain | Left out | A mutation run (#4) says which faults the tests notice, and coverage only what they ran |
 
