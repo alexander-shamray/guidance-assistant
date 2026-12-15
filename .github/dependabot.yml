@@ -41,3 +41,7 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    # `analyze` refuses what another version's `init` prepared, so the parts of this action move together.
+    groups:
+      codeql:
+        patterns: [ 'github/codeql-action*' ]

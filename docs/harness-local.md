@@ -26,15 +26,18 @@ Selected by what the diff touched:
   whenever the change reaches `src/**`, `tests/**`, `prompts/**` or a file the
   build reads (`Directory.*.props`, `global.json`, `nuget.config`,
   `.editorconfig`). The integration tests start SQL Server in a container, so
-  Docker has to be running. A change to documents alone runs none of them and
-  says so.
+  Docker has to be running. A change to `docs/adr/**` runs the unit tests, which
+  hold the index to the files. A change to other documents alone runs none of
+  them and says so.
 - **A change to `src/GuidanceAssistant.Api/Dockerfile`, `.dockerignore` or
   `deploy/**`** is covered by CI's `image` job, which builds the image and
   starts it; the pull request body says it was not run here, or how it was.
 - **A change under `.claude/`** runs the harness's own suite over
   `.claude/scripts`, by the command `ship.md`'s `allowed-tools` grants for it.
 
-The checks `/ship` step 6's wait requires: `build`, `closure-gate`,
+The checks `/ship` step 6's wait requires: `build`, `closure-gate`, `CodeQL`,
+which GitHub posts and which fails on a new alert of an error or of high
+severity, `codeql (actions)`, `codeql (csharp)`, `codeql (upload)`,
 `comment-gate`, `commit-gate`, `duplication-gate`, `harness (macos-latest)`,
 `harness (ubuntu-latest)`, `harness (windows-latest)`, `harness-drift`, `image`,
 `secrets` and `workflow-lint`. The evaluation's replay joins them in the pull

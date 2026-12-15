@@ -1,0 +1,77 @@
+name: NuGet audit
+
+# NuGet's audit fails every restore here (Directory.Build.props). This one runs daily, so that an advisory published
+# between two pushes becomes an issue before it stops somebody's pull request (docs/adr/0009-own-gates.md).
+on:
+  schedule:
+    - cron: '41 4 * * *'
+  # So that the issue can be closed on a green run.
+  workflow_dispatch:
+
+permissions: {}
+
+# Two red runs at once would both see no open issue and file one each.
+concurrency:
+  group: nuget-audit
+  cancel-in-progress: false
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: read
+    outputs:
+      advisories: ${{ steps.advisories.outputs.lines }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+      - id: restore
+        shell: bash
+        run: dotnet restore 2>&1 | tee "$RUNNER_TEMP/restore.log"
+        env:
+          GITHUB_PACKAGES_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Name the advisories
+        id: advisories
+        if: failure() && steps.restore.outcome == 'failure'
+        shell: bash
+        run: |
+          {
+            echo 'lines<<END_OF_ADVISORIES'
+            { grep -o 'error NU190[1-4]: .*' "$RUNNER_TEMP/restore.log" || true; } |
+              sed 's/ \[[^]]*\]$//' | sort -u | awk 'NR <= 50'
+            echo 'END_OF_ADVISORIES'
+          } >> "$GITHUB_OUTPUT"
+
+  # A job of its own, so the right to write issues is not beside anything from the checkout.
+  file:
+    needs: audit
+    if: always() && contains(fromJSON('["failure", "cancelled"]'), needs.audit.result)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RESULT: ${{ needs.audit.result }}
+          ADVISORIES: ${{ needs.audit.outputs.advisories }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          title='NuGet audit is red'
+          found=${ADVISORIES:-The log names no advisory, so the restore failed for another reason.}
+          body=$(printf '%s\n' \
+            "The daily audit ended in $RESULT at $GITHUB_SHA: $RUN_URL" '' '~~~' "$found" '~~~' '' \
+            'Raise each package named above in Directory.Packages.props to a version the advisory does not cover,' \
+            'run this workflow by hand, and close this issue on its green run.')
+          open=$(gh issue list --state open --label security --limit 1000 --json number,title \
+            --jq "map(select(.title == \"$title\")) | .[0].number // empty")
+          if [ -n "$open" ]; then
+            gh issue comment "$open" --body "$body"
+          else
+            gh issue create --title "$title" --label security --label medium --label code --body "$body"
+          fi
