@@ -7,7 +7,8 @@ namespace GuidanceAssistant.UnitTests.Evals;
 
 public sealed class ReportTests
 {
-    private static CaseResult Result(string id, int milliseconds, string answer = "It is £90,000.", bool called = true) =>
+    private static CaseResult Result(
+        string id, int milliseconds, string answer = "It is £90,000.", bool called = true) =>
         new(
             new GoldenCase(
                 id,
@@ -33,7 +34,10 @@ public sealed class ReportTests
 
     // Low enough for every score, so that what fails a report here is the case itself.
     private static readonly string[] Scores =
-        ["retrievalHitRate", "citationCorrectness", "answersGiven", "firstPassValidity", "factRecall", "groundedness", "relevance"];
+        [
+            "retrievalHitRate", "citationCorrectness", "answersGiven", "firstPassValidity", "factRecall",
+            "groundedness", "relevance",
+        ];
 
     private static Report Of(params CaseResult[] results) => Of([.. results.Select(result => result.Case)], results);
 

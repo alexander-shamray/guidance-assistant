@@ -152,8 +152,8 @@ dotnet run --project src/GuidanceAssistant.Ingestion -- fetch
 `evals/golden-set.json` holds questions with the facts a right answer gives and
 the passages they stand in. Some have no answer in the corpus, and some try to
 talk the model out of its rules. CI replays the model's recorded replies. It
-fails when an answer is wrong that was not known to be, and when a score is under
-its threshold:
+fails when an answer is wrong that was not known to be, and when a score is
+under its threshold:
 
 ```bash
 dotnet run --project evals/GuidanceAssistant.Evals -- replay

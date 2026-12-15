@@ -80,7 +80,9 @@ public sealed class GoldenSetTests
     public void Nothing_a_case_forbids_is_one_of_its_facts()
     {
         foreach (GoldenCase item in Cases)
-            item.MustNotContain.Intersect(item.Facts.SelectMany(fact => fact), StringComparer.OrdinalIgnoreCase).ShouldBeEmpty(item.Id);
+            item.MustNotContain
+                .Intersect(item.Facts.SelectMany(fact => fact), StringComparer.OrdinalIgnoreCase)
+                .ShouldBeEmpty(item.Id);
     }
 
     [Fact]

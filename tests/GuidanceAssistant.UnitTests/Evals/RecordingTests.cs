@@ -116,7 +116,8 @@ public sealed class RecordingTests : IDisposable
         RecordingChatClient replay = Chat(model, RecordingMode.Replay);
 
         await replay.GetResponseAsync("When?", cancellationToken: Ct);
-        await Should.ThrowAsync<RecordingMissingException>(() => replay.GetResponseAsync("How?", cancellationToken: Ct));
+        await Should.ThrowAsync<RecordingMissingException>(
+            () => replay.GetResponseAsync("How?", cancellationToken: Ct));
 
         model.Requests.Count.ShouldBe(1);
     }
@@ -150,7 +151,8 @@ public sealed class RecordingTests : IDisposable
         RecordingStore store = Store();
         ChatMessage[] request = [new(ChatRole.User, "When?")];
         string key = RequestKey.ForChat("chat", "a-model", request, options: null);
-        store.Add("chat", "a-case", new ChatRecording(key, "Now.", "a-model", "stop", 1, 1, 2, ElapsedMilliseconds: 1500));
+        store.Add(
+            "chat", "a-case", new ChatRecording(key, "Now.", "a-model", "stop", 1, 1, 2, ElapsedMilliseconds: 1500));
         RecordingChatClient replay = Chat(inner: null, RecordingMode.Replay, store);
 
         await replay.GetResponseAsync(request, cancellationToken: Ct);
@@ -167,7 +169,8 @@ public sealed class RecordingTests : IDisposable
 
         RecordingChatClient again = Chat(model, RecordingMode.Record, Store(forget: true));
         await again.GetResponseAsync("When?", cancellationToken: Ct);
-        (await again.GetResponseAsync("When?", cancellationToken: Ct)).Text.ShouldBe("New.", "Once in a run is enough.");
+        (await again.GetResponseAsync("When?", cancellationToken: Ct))
+            .Text.ShouldBe("New.", "Once in a run is enough.");
 
         (await Chat(inner: null, RecordingMode.Replay).GetResponseAsync("When?", cancellationToken: Ct))
             .Text.ShouldBe("New.");
@@ -329,7 +332,8 @@ public sealed class RecordingTests : IDisposable
         using CountingGenerator embedder = new();
         RecordingStore store = Store();
         await Chat(model, RecordingMode.Record, store).GetResponseAsync("When?", cancellationToken: Ct);
-        await Embeddings(embedder, RecordingMode.Record, store).GenerateAsync(["bb", "a", "ccc"], cancellationToken: Ct);
+        await Embeddings(embedder, RecordingMode.Record, store)
+            .GenerateAsync(["bb", "a", "ccc"], cancellationToken: Ct);
         store.Save();
 
         string[] lines = File.ReadAllLines(Path.Combine(_directory.Path, "embeddings.jsonl"));

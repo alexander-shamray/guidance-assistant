@@ -4,11 +4,9 @@ using System.Text.Json;
 
 namespace GuidanceAssistant.Evals.Recording;
 
-/// <summary>
-/// The recordings in a directory: a file for each reply, so that a reviewer can read them, and one for all the
-/// vectors, which nobody can. A reply's file is named after what it is about, so that a new reply to a changed
-/// request stands in the diff beside the old one. Not for use by two threads.
-/// </summary>
+/// <summary>The recordings in a directory: a file for each reply, so that a reviewer can read them, and one for
+/// all the vectors, which nobody can. A reply's file is named after what it is about, so that a new reply to a
+/// changed request stands in the diff beside the old one. Not for use by two threads.</summary>
 /// <param name="forget">Begins as though nothing had been recorded, to record all of it again.</param>
 public sealed class RecordingStore(string directory, bool forget = false)
 {
@@ -55,7 +53,8 @@ public sealed class RecordingStore(string directory, bool forget = false)
 
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         File.WriteAllText(path, $"{JsonSerializer.Serialize(reply, Json)}\n");
-        foreach ((string, string) replaced in Replies.Where(entry => entry.Value.Path == path).Select(entry => entry.Key).ToList())
+        foreach ((string, string) replaced in
+                 Replies.Where(entry => entry.Value.Path == path).Select(entry => entry.Key).ToList())
             Replies.Remove(replaced);
         Replies[(kind, reply.Request)] = (path, reply);
         _used.Add(path);

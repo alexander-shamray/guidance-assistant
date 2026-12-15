@@ -18,7 +18,8 @@ public static class ThresholdGate
             if (!thresholds.TryGetValue(name, out double threshold))
                 failures.Add($"{name} has no threshold.");
             else if (!(score >= threshold - Rounding)) // So that a score that is not a number fails.
-                failures.Add(string.Create(CultureInfo.InvariantCulture, $"{name} is {score:0.####}, under {threshold}."));
+                failures.Add(
+                    string.Create(CultureInfo.InvariantCulture, $"{name} is {score:0.####}, under {threshold}."));
         }
 
         failures.AddRange(thresholds.Keys
