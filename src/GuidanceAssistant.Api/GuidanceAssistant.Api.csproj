@@ -6,6 +6,7 @@
 
   <ItemGroup>
     <PackageReference Include="Blueprint.Common.Web" />
+    <PackageReference Include="Microsoft.Identity.Client.NativeInterop" ExcludeAssets="all" PrivateAssets="all" />
   </ItemGroup>
 
   <ItemGroup>
