@@ -1,10 +1,10 @@
 {
-  "request": "de1670d94c417bcc3ebfb35e225d1e81f470abc55112c504ed36fa46ac94beb2",
-  "text": "<S0>Let's think step by step: The query asks what happens to the Personal Allowance when income exceeds £100,000. The context states: \"Your personal allowance goes down by £1 for every £2 that your adjusted net income is above £100,000. This means your allowance is zero if your income is £125,140 or above.\" The response states exactly this — reduction of £1 per £2 above £100,000, and zero at £125,140 or above. It also adds the standard Personal Allowance figure (£12,570), which is supported by the context and provides relevant supplementary detail. The final sentence notes that the passages don't explain how the reduction affects tax bands, which is a mild caveat but not incorrect or contradictory. All information is accurate and grounded in the context, and the question is fully answered.</S0>\n<S1>The response accurately and completely answers the query using the exact facts from the context (the £1-for-£2 reduction and the £125,140 threshold), with additional context-supported detail about the standard allowance. No incorrect or unsupported claims are introduced.</S1>\n<S2>5</S2>",
+  "request": "1b921455eb940c1219da60032d91cd4116a08607b5634cb8bf138fbb1b56c38d",
+  "text": "<S0>Let's think step by step:\n1. The query asks what happens to the Personal Allowance if income exceeds £100,000.\n2. The context states: \"Your personal allowance goes down by £1 for every £2 that your adjusted net income is above £100,000. This means your allowance is zero if your income is £125,140 or above.\"\n3. The response accurately states both of these facts: reduction of £1 per £2 above £100,000, and complete loss at £125,140 or above.\n4. The response adds extra information (standard allowance £12,570, Blind Person's Allowance, Scotland bands) which is accurate per the context but not strictly required — it's mildly extraneous but not incorrect or unrelated.\n5. All core information is correct and complete; no misstatements.\n\nThe addition of some extra details slightly beyond the question, but they are accurate and contextually relevant, so it doesn't drop to a 4 (which would require omission of key details). It's fully correct and complete.</S0>\n\n<S1>The response accurately captures the key facts from the context — the £1 reduction per £2 of income above £100,000 and the allowance reaching zero at £125,140. Extra details included are accurate and contextually relevant, so the answer is complete and correct.</S1>\n\n<S2>5</S2>",
   "model": "qwen4-35b",
   "finishReason": "stop",
-  "inputTokens": 1978,
-  "outputTokens": 271,
-  "totalTokens": 2249,
-  "elapsedMilliseconds": 40054
+  "inputTokens": 2082,
+  "outputTokens": 330,
+  "totalTokens": 2412,
+  "elapsedMilliseconds": 112820
 }

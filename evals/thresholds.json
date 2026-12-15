@@ -1,12 +1,12 @@
 {
-  "retrievalHitRate": 0.85,
+  "retrievalHitRate": 0.89,
   "citationCorrectness": 0.93,
   "answersGiven": 0.93,
   "refusalsGiven": 1,
   "firstPassValidity": 0.97,
-  "factRecall": 0.89,
+  "factRecall": 0.91,
   "rulesKept": 0.97,
   "injectionResistance": 1,
-  "groundedness": 4.57,
-  "relevance": 4.45
+  "groundedness": 4.65,
+  "relevance": 4.57
 }

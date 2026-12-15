@@ -21,7 +21,7 @@ flowchart LR
    length.
 2. The question becomes a vector, and the database returns the five nearest
    passages that are near enough. With none, the answer is "not covered" and no
-   chat model is asked.
+   chat model is asked. Short sections beside a found one come along.
 3. The model gets the passages and the question, and replies with an answer and
    quotations in JSON.
 4. Code checks the reply: each quotation must stand in the passage it names,

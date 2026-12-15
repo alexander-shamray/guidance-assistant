@@ -5,9 +5,12 @@ using Microsoft.Extensions.VectorData;
 
 namespace GuidanceAssistant.Core.Retrieval;
 
-/// <summary>Finds the passages nearest to a question, and none when nothing is near enough.</summary>
+/// <summary>
+/// Finds the passages nearest to a question with those that stand beside them, and none when nothing is near enough.
+/// </summary>
 public sealed class GuidanceRetriever(
     VectorStoreCollection<string, ChunkRecord> chunks,
+    CorpusChunks corpus,
     IEmbeddingGenerator<string, Embedding<float>> model,
     IOptions<RetrievalOptions> options)
 {
@@ -20,13 +23,22 @@ public sealed class GuidanceRetriever(
         // For a distance the store keeps the scores at or below the threshold.
         VectorSearchOptions<ChunkRecord> search = new() { ScoreThreshold = settings.MaxDistance };
 
-        return await chunks
+        List<VectorSearchResult<ChunkRecord>> found = await chunks
             .SearchAsync(vector, settings.TopK, search, ct)
-            .Select(found => new RetrievedChunk(
-                found.Record.DocumentId,
-                found.Record.HeadingPath,
-                found.Record.Text,
-                found.Score ?? throw new InvalidOperationException("The vector store returned no distance.")))
             .ToListAsync(ct);
+        IEnumerable<GuidanceChunk> beside = found
+            .SelectMany(result => corpus.Beside(result.Record.Id, settings.NeighbourLength))
+            .DistinctBy(chunk => chunk.Id)
+            .ExceptBy(found.Select(result => result.Record.Id), chunk => chunk.Id);
+
+        return
+        [
+            .. found.Select(result => new RetrievedChunk(
+                result.Record.DocumentId,
+                result.Record.HeadingPath,
+                result.Record.Text,
+                result.Score ?? throw new InvalidOperationException("The vector store returned no distance."))),
+            .. beside.Select(chunk => new RetrievedChunk(chunk.DocumentId, chunk.HeadingPath, chunk.Text, null)),
+        ];
     }
 }

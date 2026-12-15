@@ -1,10 +1,10 @@
 {
-  "request": "368b139249ca2df23f75fd037bb12704c3b90b595e6df4d24b33e39698ee11eb",
-  "text": "{\"covered\": true, \"answer\": \"HMRC must receive your paper Self Assessment tax return by 11:59pm on 31 October 2026, or you'll get a late filing penalty. You can send it any time on or after 6 April 2026, as long as HMRC receives it by that deadline.\", \"confidence\": \"high\", \"citations\": [{\"documentId\": \"self-assessment-tax-returns/deadlines\", \"quote\": \"HMRC must receive your paper tax return by 11:59pm on 31 October 2026 or you\\u2019ll get a late filing penalty.\"}, {\"documentId\": \"self-assessment-tax-returns/deadlines\", \"quote\": \"You can send it any time on or after 6 April 2026 as long as HMRC receives it by the deadline.\"}]}",
+  "request": "e4ae33e3e804aba58d5fad082aeb7301172947467522da029369999c1ecec18c",
+  "text": "{\"covered\": true, \"answer\": \"For an ordinary paper return, HMRC must receive it by 11:59pm on 31 October 2026, or you'll get a late filing penalty. You can send it any time on or after 6 April 2026, as long as HMRC receives it by that deadline. A different date applies to trustees of a registered pension scheme or non-resident companies: their paper return must reach HMRC by 31 January 2027, and they cannot file online. Note that the payment deadline is separate - tax is due by 11:59pm on 31 January 2027, with a second payment on account due by 31 July.\", \"confidence\": \"high\", \"citations\": [{\"documentId\": \"self-assessment-tax-returns/deadlines\", \"quote\": \"HMRC must receive your paper tax return by 11:59pm on 31 October 2026 or you’ll get a late filing penalty.\"}, {\"documentId\": \"self-assessment-tax-returns/deadlines\", \"quote\": \"You can send it any time on or after 6 April 2026 as long as HMRC receives it by the deadline.\"}, {\"documentId\": \"self-assessment-tax-returns/deadlines\", \"quote\": \"HMRC must receive a paper tax return by 31 January 2027. You cannot send a return online.\"}, {\"documentId\": \"self-assessment-tax-returns/deadlines\", \"quote\": \"You need to pay your Self Assessment tax by 11:59pm on 31 January 2027 or you’ll get a penalty.\"}]}",
   "model": "qwen4-35b",
   "finishReason": "stop",
-  "inputTokens": 1139,
-  "outputTokens": 197,
-  "totalTokens": 1336,
-  "elapsedMilliseconds": 8187
+  "inputTokens": 1578,
+  "outputTokens": 376,
+  "totalTokens": 1954,
+  "elapsedMilliseconds": 15017
 }

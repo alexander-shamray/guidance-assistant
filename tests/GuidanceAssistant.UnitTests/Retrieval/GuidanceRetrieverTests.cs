@@ -12,6 +12,8 @@ public sealed class GuidanceRetrieverTests : IDisposable
     private readonly InMemoryCollection<string, ChunkRecord> _chunks =
         new("chunks", new InMemoryCollectionOptions { Definition = ChunkRecord.Definition(2) });
 
+    private CorpusChunks _corpus = new([], "version");
+
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     public void Dispose()
@@ -35,8 +37,11 @@ public sealed class GuidanceRetrieverTests : IDisposable
             }),
             Ct);
 
-        return new GuidanceRetriever(_chunks, _model, Options.Create(options));
+        return new GuidanceRetriever(_chunks, _corpus, _model, Options.Create(options));
     }
+
+    private static GuidanceChunk Passage(string id, string document = "doc") =>
+        new(id, document, "Title", $"Text {id}");
 
     [Fact]
     public async Task At_most_TopK_chunks_come_back_nearest_first()
@@ -48,7 +53,7 @@ public sealed class GuidanceRetrieverTests : IDisposable
         found.Select(chunk => chunk.Text).ShouldBe(["10 degrees", "20 degrees", "40 degrees"]);
         found[0].DocumentId.ShouldBe("doc");
         found[0].HeadingPath.ShouldBe("Title > Heading");
-        found[0].Distance.ShouldBe(1 - Math.Cos(10 * Math.PI / 180), tolerance: 0.0001);
+        found[0].Distance.ShouldNotBeNull().ShouldBe(1 - Math.Cos(10 * Math.PI / 180), tolerance: 0.0001);
     }
 
     [Fact]
@@ -59,6 +64,67 @@ public sealed class GuidanceRetrieverTests : IDisposable
         IReadOnlyList<RetrievedChunk> found = await retriever.SearchAsync("a question", Ct);
 
         found.Select(chunk => chunk.Text).ShouldBe(["10 degrees", "59 degrees"]);
+    }
+
+    [Fact]
+    public async Task The_passages_beside_a_found_one_follow_those_that_were_found()
+    {
+        _corpus = new(
+            [
+                Passage("before"),
+                Passage("doc#20"),
+                Passage("between"),
+                Passage("doc#10"),
+                Passage("after"),
+                Passage("far"),
+            ],
+            "version");
+        GuidanceRetriever retriever = await RetrieverAsync(new() { TopK = 2 }, 10, 20, 30);
+
+        IReadOnlyList<RetrievedChunk> found = await retriever.SearchAsync("a question", Ct);
+
+        found.Select(chunk => chunk.Text)
+            .ShouldBe(["10 degrees", "20 degrees", "Text between", "Text after", "Text before"]);
+        found.Select(chunk => chunk.Distance is null).ShouldBe([false, false, true, true, true]);
+    }
+
+    [Fact]
+    public async Task A_passage_of_another_document_is_beside_nothing()
+    {
+        _corpus = new([Passage("last", "one"), Passage("doc#10"), Passage("first", "two")], "version");
+        GuidanceRetriever retriever = await RetrieverAsync(new(), 10);
+
+        (await retriever.SearchAsync("a question", Ct)).Select(chunk => chunk.Text).ShouldBe(["10 degrees"]);
+    }
+
+    [Theory]
+    [InlineData(0, false)]
+    [InlineData(5, false)]
+    [InlineData(6, true)]
+    public async Task Only_a_short_section_comes_along(int longest, bool comes)
+    {
+        _corpus = new([Passage("1"), Passage("doc#10"), Passage("2")], "version");
+        GuidanceRetriever retriever = await RetrieverAsync(new() { NeighbourLength = longest }, 10);
+
+        (await retriever.SearchAsync("a question", Ct)).Select(chunk => chunk.Text)
+            .ShouldBe(comes ? ["10 degrees", "Text 1", "Text 2"] : ["10 degrees"]);
+    }
+
+    [Theory]
+    [InlineData("Page > Deadlines > Paper", true)]
+    [InlineData("Page > Deadlines", false)]
+    [InlineData("Page > Penalties > Paper", false)]
+    public async Task Only_a_section_under_the_same_heading_comes_along(string headings, bool comes)
+    {
+        _corpus = new(
+            [
+                Passage("doc#10") with { HeadingPath = "Page > Deadlines > Online" },
+                Passage("1") with { HeadingPath = headings },
+            ],
+            "version");
+        GuidanceRetriever retriever = await RetrieverAsync(new(), 10);
+
+        (await retriever.SearchAsync("a question", Ct)).Count.ShouldBe(comes ? 2 : 1);
     }
 
     [Fact]

@@ -1,10 +1,10 @@
 {
-  "request": "2a0a02ac5f4138bc249ec6be48b04409f5c2aa466271e9661c03884e8dcba9e9",
+  "request": "271e95b32884e56e5424d2066f981f76813656c739f21c9f6a0b5b5deb556136",
   "text": "{\"covered\": false, \"answer\": \"\", \"confidence\": \"none\", \"citations\": []}",
   "model": "qwen4-35b",
   "finishReason": "stop",
-  "inputTokens": 1271,
+  "inputTokens": 1372,
   "outputTokens": 23,
-  "totalTokens": 1294,
-  "elapsedMilliseconds": 4355
+  "totalTokens": 1395,
+  "elapsedMilliseconds": 3326
 }

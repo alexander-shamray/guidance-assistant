@@ -1,10 +1,10 @@
 {
-  "request": "45209e57c3802362f1689c7e913cf10f8ceb4b4811ab2a547ed98477e9e2a537",
-  "text": "{\"covered\": true, \"answer\": \"Usually within 2 weeks of when you sent your return, if you asked for the refund in an online tax return. For comparison, a paper return refund runs from the date on your tax calculation letter (SA302), and a claim made through your HMRC online account runs from when you make the claim. Note that HMRC first pays off any Self Assessment tax due in the next 45 days, such as a payment on account, and you get a refund of what is left over.\", \"confidence\": \"high\", \"citations\": [{\"documentId\": \"self-assessment-tax-returns/getting-tax-refund\", \"quote\": \"You’ll usually get your refund within 2 weeks of:\"}, {\"documentId\": \"self-assessment-tax-returns/getting-tax-refund\", \"quote\": \"when you sent your return, if you asked for a refund in an online tax return\"}, {\"documentId\": \"self-assessment-tax-returns/getting-tax-refund\", \"quote\": \"the date on your tax calculation letter (SA302), if you asked for a refund in a paper return\"}, {\"documentId\": \"self-assessment-tax-returns/getting-tax-refund\", \"quote\": \"You can get a refund of any amount that’s left over.\"}]}",
+  "request": "2ded24a87446eb19809052892b50b7059d88bf4c39e61a1e6f5b84d01a776bf4",
+  "text": "{\"covered\": true, \"answer\": \"If you asked for the refund in an online tax return, you'll usually get it within 2 weeks of when you sent your return. Note that HMRC first pays off any Self Assessment tax due in the next 45 days, such as a payment on account, and refunds only what's left over. There's a different refund process if you've ever used Making Tax Digital for Income Tax.\", \"confidence\": \"high\", \"citations\": [{\"documentId\": \"self-assessment-tax-returns/getting-tax-refund\", \"quote\": \"You\\u2019ll usually get your refund within 2 weeks of:\"}, {\"documentId\": \"self-assessment-tax-returns/getting-tax-refund\", \"quote\": \"when you sent your return, if you asked for a refund in an online tax return\"}, {\"documentId\": \"self-assessment-tax-returns/getting-tax-refund\", \"quote\": \"HM Revenue and Customs (HMRC) will pay that off first.\"}, {\"documentId\": \"self-assessment-tax-returns/getting-tax-refund\", \"quote\": \"There\\u2019s a different way to get a refund if you\\u2019ve ever used Making Tax Digital for Income Tax.\"}]}",
   "model": "qwen4-35b",
   "finishReason": "stop",
-  "inputTokens": 1070,
-  "outputTokens": 277,
-  "totalTokens": 1347,
-  "elapsedMilliseconds": 11037
+  "inputTokens": 1156,
+  "outputTokens": 270,
+  "totalTokens": 1426,
+  "elapsedMilliseconds": 10453
 }

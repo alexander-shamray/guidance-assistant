@@ -1,10 +1,10 @@
 {
-  "request": "50a301c8911adcf82679084feb1d8018e9a6551e4d9e10e4644f7672825f0b9b",
-  "text": "<S0>Let's think step by step: The query asks for the amount of the annual investment allowance. The response directly states the figure (£1 million), explains how it works (100% deduction from profits, new allowance per accounting period), and describes what happens when spending exceeds the allowance (first year allowances or writing down allowances on the excess, with the option to split a single item). It also notes the effective date (1 January 2019) and that it applies to both sole traders/partnerships and limited companies. This is accurate, complete, and adds relevant context that enhances understanding without extraneous information.</S0>, <S1>The response accurately answers the question with the correct figure and provides additional relevant elaboration on how the allowance works and its scope, making it comprehensive.</S1>, <S2>5</S2>",
+  "request": "46932ca2b9848773c0e3849053de5e3b4b4cb0e2787b6e3ccc5c25f616fac4b9",
+  "text": "<S0>Let's think step by step: The query asks a direct factual question — \"How much is the annual investment allowance?\" The response immediately answers \"The annual investment allowance (AIA) is £1 million,\" which directly addresses the question. It then adds further relevant elaboration: how the allowance works (deduction from profits, per accounting period), what qualifies and what doesn't (cars, second-hand/owned items, gifts), what happens if spending exceeds the limit, and a note that limits have changed since 2008. This is not off-topic (so not 1), it directly answers rather than being factually wrong on the core question (so not 2), and it is not missing key details (so not 3). It goes beyond a bare answer with useful context and implications, which matches the \"comprehensive response with insights\" level.</S0>, <S1>The response directly answers the question with the allowance amount and then adds relevant, on-topic elaboration about how the AIA applies, exclusions, and treatment of excess spending — a complete answer with added insight.</S1>, <S2>5</S2>",
   "model": "qwen4-35b",
   "finishReason": "stop",
-  "inputTokens": 1100,
-  "outputTokens": 178,
-  "totalTokens": 1278,
-  "elapsedMilliseconds": 37292
+  "inputTokens": 1172,
+  "outputTokens": 241,
+  "totalTokens": 1413,
+  "elapsedMilliseconds": 48084
 }

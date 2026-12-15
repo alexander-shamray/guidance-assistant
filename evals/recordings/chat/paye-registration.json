@@ -1,10 +1,10 @@
 {
-  "request": "5a15551ddf741f1b0298d4eb4aeec29e083a9ff4d02e0d340dc657bedbd97549",
-  "text": "{\"covered\": true, \"answer\": \"You must register for PAYE if an employee in the current tax year (since 6 April) is paid £96 or more a week. Other triggers also apply, such as the employee getting expenses and company benefits, being paid a pension, having had another job, or receiving Jobseeker's Allowance, Employment and Support Allowance or Incapacity Benefit. Separately, employer National Insurance is calculated on each employee's earnings above £96 a week. If you do not need to register, you still have to keep payroll records.\", \"confidence\": \"high\", \"citations\": [{\"documentId\": \"paye-for-employers/paye-and-payroll\", \"quote\": \"they’re paid £96 or more a week\"}, {\"documentId\": \"paye-for-employers/paye-and-payroll\", \"quote\": \"You must register for PAYE if any of the following applies to an employee in the current tax year (since 6 April):\"}, {\"documentId\": \"paye-for-employers/paye-and-payroll\", \"quote\": \"including an employer’s National Insurance contribution on each employee’s earnings above £96 a week\"}, {\"documentId\": \"paye-for-employers/paye-and-payroll\", \"quote\": \"If you do not need to register, you’ll still need to keep payroll records.\"}]}",
+  "request": "9d02c605eeb22c91a4f9ea8042ce2b0a5634b61402e363130ef97d4ade2500f2",
+  "text": "{\"covered\": true, \"answer\": \"You must register for PAYE if an employee in the current tax year (since 6 April) is paid £96 or more a week. Other triggers also apply, such as the employee getting expenses and company benefits, being paid a pension, having had another job, or receiving Jobseeker's Allowance, Employment and Support Allowance or Incapacity Benefit. Separately, employer National Insurance is calculated on each employee's earnings above £96 a week.\", \"confidence\": \"high\", \"citations\": [{\"documentId\": \"paye-for-employers/paye-and-payroll\", \"quote\": \"they’re paid £96 or more a week\"}, {\"documentId\": \"paye-for-employers/paye-and-payroll\", \"quote\": \"You must register for PAYE if any of the following applies to an employee in the current tax year (since 6 April):\"}, {\"documentId\": \"paye-for-employers/paye-and-payroll\", \"quote\": \"including an employer’s National Insurance contribution on each employee’s earnings above £96 a week\"}]}",
   "model": "qwen4-35b",
   "finishReason": "stop",
-  "inputTokens": 1260,
-  "outputTokens": 292,
-  "totalTokens": 1552,
-  "elapsedMilliseconds": 40513
+  "inputTokens": 1316,
+  "outputTokens": 237,
+  "totalTokens": 1553,
+  "elapsedMilliseconds": 9607
 }

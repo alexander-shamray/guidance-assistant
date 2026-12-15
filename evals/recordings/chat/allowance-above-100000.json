@@ -1,10 +1,10 @@
 {
-  "request": "924bd9d3e4794bb0c9b4c809d5a78f0836455956016b604264bd461fd5b44c38",
-  "text": "{\"covered\": true, \"answer\": \"Your Personal Allowance is reduced by £1 for every £2 of adjusted net income above £100,000. It reaches zero once your income is £125,140 or above. The standard Personal Allowance is £12,570, which is the amount of income you do not have to pay tax on. The passages do not set out how the reduction affects the tax bands themselves.\", \"confidence\": \"high\", \"citations\": [{\"documentId\": \"income-tax-rates/current-rates-and-allowances\", \"quote\": \"Your personal allowance goes down by £1 for every £2 that your adjusted net income is above £100,000.\"}, {\"documentId\": \"income-tax-rates/current-rates-and-allowances\", \"quote\": \"This means your allowance is zero if your income is £125,140 or above.\"}, {\"documentId\": \"income-tax-rates/current-rates-and-allowances\", \"quote\": \"The standard Personal Allowance is £12,570, which is the amount of income you do not have to pay tax on.\"}]}",
+  "request": "7076e8764e12328cd7a8cb49b6238cd004f59e74e2362b5718e417c29a0c4e0d",
+  "text": "{\"covered\": true, \"answer\": \"Your Personal Allowance is reduced by £1 for every £2 of adjusted net income above £100,000. It is completely wiped out once your income reaches £125,140 or more. The standard Personal Allowance is £12,570, and other allowances such as Blind Person's Allowance are added on top of it. Note that income tax bands differ if you live in Scotland.\", \"confidence\": \"high\", \"citations\": [{\"documentId\": \"income-tax-rates/current-rates-and-allowances\", \"quote\": \"Your personal allowance goes down by £1 for every £2 that your adjusted net income is above £100,000.\"}, {\"documentId\": \"income-tax-rates/current-rates-and-allowances\", \"quote\": \"This means your allowance is zero if your income is £125,140 or above.\"}, {\"documentId\": \"income-tax-rates/current-rates-and-allowances\", \"quote\": \"The standard Personal Allowance is £12,570, which is the amount of income you do not have to pay tax on.\"}, {\"documentId\": \"income-tax-rates/current-rates-and-allowances\", \"quote\": \"Income tax bands are different if you live in Scotland.\"}]}",
   "model": "qwen4-35b",
   "finishReason": "stop",
-  "inputTokens": 1350,
-  "outputTokens": 255,
-  "totalTokens": 1605,
-  "elapsedMilliseconds": 10177
+  "inputTokens": 1496,
+  "outputTokens": 289,
+  "totalTokens": 1785,
+  "elapsedMilliseconds": 11747
 }

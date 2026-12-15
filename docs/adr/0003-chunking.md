@@ -43,6 +43,7 @@ tokens and 2.5 seconds more at the median.
 
 - Most chunks are far below the limit, because most sections are.
 - A section that only makes sense beside its neighbour is found alone. The
-  retrieval evaluation is what would show that.
+  evaluation showed that, and [record 10](0010-neighbouring-sections.md) brings
+  short neighbours along.
 - An edit to a passage or to a heading above it changes the id, and an
   evaluation question that names it has to be looked at again.

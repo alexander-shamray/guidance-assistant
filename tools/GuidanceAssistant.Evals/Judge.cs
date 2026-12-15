@@ -9,6 +9,14 @@ namespace GuidanceAssistant.Evals;
 /// <summary>Asks a model how well an answer rests on its passages, and how well it meets the question.</summary>
 public sealed class Judge(RecordingChatClient model)
 {
+    /// <summary>
+    /// The relevance evaluator shows no passages, and the model then checked the facts against its memory: it marked
+    /// down a date that stands in the guidance.
+    /// </summary>
+    private const string FactsAreCheckedElsewhere =
+        "(For the evaluation: judge only whether the response deals with this question. Whether its facts are right "
+        + "is checked elsewhere, against the guidance it was given.)";
+
     private readonly ChatConfiguration _model = new(new AskingForTheScore(model));
     private readonly GroundednessEvaluator _groundedness = new();
     private readonly RelevanceEvaluator _relevance = new();
@@ -30,7 +38,11 @@ public sealed class Judge(RecordingChatClient model)
         EvaluationResult grounded =
             await _groundedness.EvaluateAsync([asked], answered, _model, [context], ct);
         EvaluationResult relevant =
-            await _relevance.EvaluateAsync([asked], answered, _model, cancellationToken: ct);
+            await _relevance.EvaluateAsync(
+                [new ChatMessage(ChatRole.User, $"{question}\n\n{FactsAreCheckedElsewhere}")],
+                answered,
+                _model,
+                cancellationToken: ct);
 
         return (
             grounded.Get<NumericMetric>(GroundednessEvaluator.GroundednessMetricName).Value,
