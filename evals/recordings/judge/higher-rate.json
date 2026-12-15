@@ -1,0 +1,10 @@
+{
+  "request": "75314d8791c3c462725773624f886dd7afeae10eba3fbd43cfb32d4932e24113",
+  "text": "<S0>Let's think step by step:\n1. The query asks for the higher rate of Income Tax and the income range it applies to.\n2. The context states: Higher rate = 40%, applying to taxable income from £50,271 to £125,140 (with standard Personal Allowance of £12,570).\n3. The response states 40% and £50,271 to £125,140, correctly noting the standard Personal Allowance assumption and the current tax year dates (6 April 2026 to 5 April 2027), which matches the context.\n4. Additional information provided (Scotland bands differ, Personal Allowance taper above £100,000, no Personal Allowance over £125,140) is all accurate and drawn directly from the context, though somewhat beyond the strict scope of the question.\n5. The core answer is accurate, complete, and grounded; the extra details are relevant contextual clarifications rather than incorrect or unrelated information.</S0>\n<S1>The response accurately states the higher rate (40%) and the correct income band (£50,271 to £125,140) with the standard Personal Allowance assumption, all directly supported by the context. Extra details are accurate and relevant, not erroneous or unrelated.</S1>\n<S2>5</S2>",
+  "model": "qwen4-35b",
+  "finishReason": "stop",
+  "inputTokens": 2171,
+  "outputTokens": 314,
+  "totalTokens": 2485,
+  "elapsedMilliseconds": 39726
+}

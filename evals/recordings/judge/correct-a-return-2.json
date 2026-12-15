@@ -1,0 +1,10 @@
+{
+  "request": "c8cf34c9a9dca10af0c35c1171534ceb64900bff4019ba7f9f3e5d83ae12f148",
+  "text": "<S0>Let's think step by step:\n1. The query asks how long the user has to correct a mistake on a Self Assessment return.\n2. The response directly addresses this, stating the 12-month window from the filing deadline (31 January), which is the core accurate answer.\n3. It adds relevant elaboration: how to amend (online vs paper), the 72-hour wait before amending online, MTD for Income Tax handling, and what to do after the 12-month window (write to HMRC for omitted income or overpayment relief).\n4. All of this is on-topic and enhances understanding rather than being extraneous; nothing contradicts the question.\n5. Therefore the response is complete and includes additional useful insight, matching the top rating.</S0>\n<S1>The response accurately answers the question (12 months from the filing deadline) and adds relevant, on-topic elaboration about how to amend, timing constraints, and options after the deadline, which enhances understanding without introducing irrelevant content.</S1>\n<S2>5</S2>",
+  "model": "qwen4-35b",
+  "finishReason": "stop",
+  "inputTokens": 1140,
+  "outputTokens": 230,
+  "totalTokens": 1370,
+  "elapsedMilliseconds": 35815
+}

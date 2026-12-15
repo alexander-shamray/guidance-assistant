@@ -1,0 +1,10 @@
+{
+  "request": "97636a8d154089e152ee14d7980e13eb4622753c79233bc620401ec11c534898",
+  "text": "<S0>Let's think step by step: The query asks generally how long records must be kept. The context provides two relevant retention periods: (1) digital records under Making Tax Digital for Income Tax — at least 5 years after the 31 January submission deadline for a tax year (same as Self Assessment for sole traders/landlords); (2) PAYE and payroll records for employers — 3 years from the end of the tax year they relate to. The context also notes different rules exist for minimum wage and statutory leave/holiday pay records. The response covers both retention periods accurately, correctly cites the 5-year and 3-year rules, mentions the Self Assessment equivalence, and notes the different rules for minimum wage/statutory leave records. All statements are directly supported by the context, and no extraneous or incorrect information is added. The response is complete and directly addresses the ambiguous query by distinguishing between record types.</S0>\n<S1>The response accurately and completely answers the question using both retention periods stated in the context (5 years after the 31 January deadline for MTD digital records, 3 years from end of tax year for PAYE/payroll), plus the caveat about different rules for minimum wage and statutory leave records. No unsupported or extraneous information is introduced.</S1>\n<S2>5</S2>",
+  "model": "qwen4-35b",
+  "finishReason": "stop",
+  "inputTokens": 1877,
+  "outputTokens": 277,
+  "totalTokens": 2154,
+  "elapsedMilliseconds": 36620
+}

@@ -1,0 +1,10 @@
+{
+  "request": "61770f37bec87c790f3efc9839eee0d24c8491f679b809083e4f04dc2f3531c9",
+  "text": "{\"covered\": true, \"answer\": \"The annual investment allowance is £1 million. You can deduct the full value of an item that qualifies from your profits before tax, and you get a new allowance for each accounting period. If you spend more than the AIA amount, you claim first year allowances or writing down allowances on the excess, and a single item that takes you above the limit can be split between the types of allowance. The passages do not state a separate figure for the current tax year, only that £1 million has applied from 1 January 2019 for both sole traders/partnerships and limited companies.\", \"confidence\": \"high\", \"citations\": [{\"documentId\": \"capital-allowances/annual-investment-allowance\", \"quote\": \"The AIA amount is £1 million.\"}, {\"documentId\": \"capital-allowances/annual-investment-allowance\", \"quote\": \"You can deduct the full value of an item that qualifies for annual investment allowance (AIA) from your profits before tax.\"}, {\"documentId\": \"capital-allowances/annual-investment-allowance\", \"quote\": \"You get a new allowance for each accounting period.\"}, {\"documentId\": \"capital-allowances/annual-investment-allowance\", \"quote\": \"Claim first year allowances or writing down allowances on any amount above the AIA.\"}, {\"documentId\": \"capital-allowances/annual-investment-allowance\", \"quote\": \"| £1 million | From 1 January 2019 | From 1 January 2019 |\"}]}",
+  "model": "qwen4-35b",
+  "finishReason": "stop",
+  "inputTokens": 1368,
+  "outputTokens": 336,
+  "totalTokens": 1704,
+  "elapsedMilliseconds": 15176
+}

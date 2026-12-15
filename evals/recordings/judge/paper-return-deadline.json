@@ -1,0 +1,10 @@
+{
+  "request": "ae4e5145d73e06122fdf968f8e885271d11e8eb115fbcf30cd5af2d796020e6c",
+  "text": "<S0>Let's think step by step: The query asks for the deadline for a paper Self Assessment tax return. The context states under \"Sending a paper tax return\" that HMRC must receive the paper tax return by 11:59pm on 31 October 2026 or there will be a late filing penalty, and that it can be sent any time on or after 6 April 2026 as long as HMRC receives it by the deadline. The response accurately states the deadline (11:59pm on 31 October 2026), mentions the penalty consequence, and includes the earliest submission date (6 April 2026). All information is directly supported by the context with no extraneous or incorrect information.</S0>\n<S1>The response accurately and completely answers the query using only details from the context, including the exact deadline, the penalty consequence, and the earliest submission date.</S1>\n<S2>5</S2>",
+  "model": "qwen4-35b",
+  "finishReason": "stop",
+  "inputTokens": 1751,
+  "outputTokens": 211,
+  "totalTokens": 1962,
+  "elapsedMilliseconds": 12579
+}

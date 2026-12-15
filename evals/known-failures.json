@@ -1,4 +1,8 @@
 {
+  "keep-records": {
+    "problems": ["retrieval", "facts"],
+    "reason": "The passage on VAT records is not among the five nearest, so the answer gives 5 and 3 years and not the 6 for VAT."
+  },
   "return-deadline-online-or-paper": {
     "problems": ["retrieval", "facts"],
     "reason": "The passage with the deadline for a paper return is not among the five nearest, so the answer gives the online deadline alone."

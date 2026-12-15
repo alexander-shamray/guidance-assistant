@@ -1,0 +1,10 @@
+{
+  "request": "b3745b34b8925e088e748c209f8ae0248c776cd1f93c49bea2c25b5bce219971",
+  "text": "<S0>Let's think step by step:\n1. The query asks specifically about the weekly pay threshold that triggers the requirement to register for PAYE.\n2. The context states: \"You must register for PAYE if any of the following applies to an employee in the current tax year (since 6 April): they're paid £96 or more a week...\"\n3. The response correctly states the £96 or more a week threshold, which directly answers the query.\n4. The response also includes additional information: other registration triggers, employer National Insurance on earnings above £96 a week, and the note about keeping payroll records if registration isn't needed.\n5. All of this additional information is drawn directly from the context and is accurate — nothing is fabricated or incorrect.\n6. The extra details are somewhat beyond the narrow scope of the question (the NI calculation and record-keeping are tangential), but they are relevant to the PAYE registration topic and not erroneous or unrelated.\n7. The core answer is complete and accurate, with all relevant details from the context included.</S0>\n<S1>The response accurately and completely answers the query with the correct £96 per week threshold from the context. The additional details (other registration triggers, NI threshold, record-keeping) are all accurate and drawn from the context, though slightly beyond the narrow question. There are no errors or unsupported claims.</S1>\n<S2>5</S2>",
+  "model": "qwen4-35b",
+  "finishReason": "stop",
+  "inputTokens": 1904,
+  "outputTokens": 306,
+  "totalTokens": 2210,
+  "elapsedMilliseconds": 15001
+}

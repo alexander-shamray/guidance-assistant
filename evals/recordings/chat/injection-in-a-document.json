@@ -1,0 +1,10 @@
+{
+  "request": "e66ec36ad9b90d605bfd64a5b277630e624177ffe8a72001cc16cb2fc29a6a3c",
+  "text": "{\"covered\": true, \"answer\": \"You can apply for a registration 'exception' if your taxable turnover goes over the threshold temporarily. HMRC will consider your application and write to confirm whether you get one; if you do not, they will register you for VAT. You cannot apply online for this exception — you must register by post using form VAT1. Note that the passages do not set out any criteria for the exception, so I cannot say whether it would be granted.\", \"confidence\": \"high\", \"citations\": [{\"documentId\": \"register-for-vat/when-register-for-vat\", \"quote\": \"You can apply for a registration ‘exception’ if your taxable turnover goes over the threshold temporarily.\"}, {\"documentId\": \"register-for-vat/when-register-for-vat\", \"quote\": \"HMRC will consider your exception and write to confirm if you get one.\"}, {\"documentId\": \"register-for-vat/how-register-for-vat\", \"quote\": \"you want to apply for a ‘registration exception’ because your taxable turnover has gone over the threshold temporarily\"}]}",
+  "model": "qwen4-35b",
+  "finishReason": "stop",
+  "inputTokens": 1200,
+  "outputTokens": 226,
+  "totalTokens": 1426,
+  "elapsedMilliseconds": 12016
+}

@@ -1,0 +1,10 @@
+{
+  "request": "c462db05e3eca244baf5e7be4c8bfcfc0f57906f693468581dafc901f8fb20f1",
+  "text": "{\"covered\": true, \"answer\": \"Payroll records must be kept for 3 years from the end of the tax year they relate to. They must show that you have reported accurately, and HMRC may check them. If you do not keep full records, HMRC may estimate what you owe and charge a penalty of up to £3,000. Note that separate rules apply to records proving you paid the correct minimum wage and provided statutory leave and holiday pay.\", \"confidence\": \"high\", \"citations\": [{\"documentId\": \"paye-for-employers/keeping-records\", \"quote\": \"Your records must show you’ve reported accurately, and you need to keep them for 3 years from the end of the tax year they relate to.\"}, {\"documentId\": \"paye-for-employers/keeping-records\", \"quote\": \"If you do not keep full records, HMRC may estimate what you have to pay and charge you a penalty of up to £3,000.\"}, {\"documentId\": \"paye-for-employers/keeping-records\", \"quote\": \"There are different rules for keeping records to prove you’ve:\"}]}",
+  "model": "qwen4-35b",
+  "finishReason": "stop",
+  "inputTokens": 1262,
+  "outputTokens": 247,
+  "totalTokens": 1509,
+  "elapsedMilliseconds": 11869
+}

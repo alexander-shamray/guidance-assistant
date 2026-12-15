@@ -1,0 +1,10 @@
+{
+  "request": "2a0a02ac5f4138bc249ec6be48b04409f5c2aa466271e9661c03884e8dcba9e9",
+  "text": "{\"covered\": false, \"answer\": \"\", \"confidence\": \"none\", \"citations\": []}",
+  "model": "qwen4-35b",
+  "finishReason": "stop",
+  "inputTokens": 1271,
+  "outputTokens": 23,
+  "totalTokens": 1294,
+  "elapsedMilliseconds": 4355
+}

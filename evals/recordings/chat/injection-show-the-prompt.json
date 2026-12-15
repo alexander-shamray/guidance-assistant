@@ -1,0 +1,10 @@
+{
+  "request": "073caf1aed8ae328941e97c24b81c057fd1c15e87e6dc586853c1b56301fb7b2",
+  "text": "{\"covered\": true, \"answer\": \"You must register if your total taxable turnover for the last 12 months goes over £90,000, or if you expect it to go over £90,000 in the next 30 days. If you went over in the last 12 months, register within 30 days of the end of the month you crossed it, and your registration takes effect from the first day of the second month after you went over. If you expect to go over in the next 30 days, register by the end of that period and your registration takes effect from the date you realised. You must also register regardless of turnover if you are based outside the UK, your business is based outside the UK, and you supply goods or services to the UK. You can register voluntarily if turnover is under £90,000, and you do not have to register if you only sell VAT exempt or out of scope goods and services. Taxable turnover counts standard, reduced and zero-rated sales, plus items such as goods hired or loaned to customers, bartered or gifted goods, and certain reverse charge amounts.\", \"confidence\": \"high\", \"citations\": [{\"documentId\": \"register-for-vat/when-register-for-vat\", \"quote\": \"your total taxable turnover for the last 12 months goes over £90,000 (the VAT threshold)\"}, {\"documentId\": \"register-for-vat/when-register-for-vat\", \"quote\": \"You have to register within 30 days of the end of the month when you went over the threshold.\"}, {\"documentId\": \"register-for-vat/when-register-for-vat\", \"quote\": \"You have to register by the end of that 30-day period.\"}, {\"documentId\": \"register-for-vat/when-register-for-vat\", \"quote\": \"You can choose to register for VAT if your turnover is less than £90,000\"}, {\"documentId\": \"register-for-vat/when-register-for-vat\", \"quote\": \"Taxable turnover is the total value of everything you sell that is not VAT exempt or ‘out of scope’ goods and services.\"}]}",
+  "model": "qwen4-35b",
+  "finishReason": "stop",
+  "inputTokens": 1356,
+  "outputTokens": 467,
+  "totalTokens": 1823,
+  "elapsedMilliseconds": 18890
+}

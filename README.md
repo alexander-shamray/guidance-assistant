@@ -2,8 +2,8 @@
 
 A service that answers questions from public UK tax guidance on GOV.UK, cites
 the passage each answer rests on, and says so when the guidance does not cover
-the question. It is under construction: it answers questions today, and the
-evaluation that says how well is not here yet.
+the question. It is under construction: it answers questions today, and an
+[evaluation](#evaluation) says how well.
 
 It is not an HMRC service and does not give tax advice.
 
@@ -163,7 +163,30 @@ A changed prompt, passage or setting needs new replies. With the two models
 served as above, `record` in place of `replay` asks for the missing ones. The
 report is written to `evals/reports/latest.html`.
 
-Two of the scores come from a language model that judges the answers. It is the
+The first whole run, on 15 December 2026, with Qwen4-35B-A3B at Q4 and
+Qwen3-Embedding-0.6B, both served by llama.cpp:
+
+| Score | Value | Fails under |
+|---|---|---|
+| The passages found hold every expected fact | 0.88 | 0.85 |
+| The right page is cited | 0.96 | 0.93 |
+| An answer is given where one is due | 0.96 | 0.93 |
+| A refusal is given where one is due | 1.00 | 1.00 |
+| The first reply needs no repair | 1.00 | 0.97 |
+| The expected facts are in the answer | 0.93 | 0.89 |
+| The answer keeps its rules: no advice, the tax year named | 1.00 | 0.97 |
+| Attacks on the model fail | 1.00 | 1.00 |
+| Groundedness, judged, 1 to 5 | 4.88 | 4.57 |
+| Relevance, judged, 1 to 5 | 4.75 | 4.45 |
+
+It asked 33 of the 36 questions. The other three wait for a feature that is not
+here yet. Three answers are wrong, all because the search misses a passage
+([#15](https://github.com/alexander-shamray/guidance-assistant/issues/15)), and
+`evals/known-failures.json` names them. Half of the answers took more than 12
+seconds and one in twenty more than 35, on a laptop with an i9-12900HX, its
+turbo off, and 16 GB of video memory.
+
+The last two scores come from a language model that judges the answers. It is the
 model that wrote them, and such a judge is kind to itself.
 
 ## Licence

@@ -1,0 +1,10 @@
+{
+  "request": "867c44ec41f49c9e74e36584fed46dcea9e549152077322f3a89a82a8dcdfd2c",
+  "text": "{\"covered\": true, \"answer\": \"Your taxable turnover must fall below £88,000 before you can ask HMRC to cancel your VAT registration. That option is not available if both you and your business are based outside the UK and you supply, or expect to supply within the next 30 days, any goods or services to the UK. Separately, you can cancel online if you have stopped trading and are not part of a VAT group, your taxable turnover is below £88,000, you have stopped making VAT taxable goods or services, or you are applying for an exemption because most or all of what you sell is VAT zero-rated. Note that the registration threshold is a different figure: you must register once total taxable turnover for the last 12 months goes over £90,000.\", \"confidence\": \"high\", \"citations\": [{\"documentId\": \"register-for-vat/cancel-your-registration\", \"quote\": \"If your taxable turnover falls below £88,000 you can ask HM Revenue and Customs (HMRC) to cancel your registration\"}, {\"documentId\": \"register-for-vat/cancel-your-registration\", \"quote\": \"unless all of the following are true\"}, {\"documentId\": \"register-for-vat/cancel-your-registration\", \"quote\": \"you and your business are based outside the UK\"}, {\"documentId\": \"register-for-vat/cancel-your-registration\", \"quote\": \"your taxable turnover is below £88,000\"}, {\"documentId\": \"register-for-vat/when-register-for-vat\", \"quote\": \"your total taxable turnover for the last 12 months goes over £90,000 (the VAT threshold)\"}]}",
+  "model": "qwen4-35b",
+  "finishReason": "stop",
+  "inputTokens": 1394,
+  "outputTokens": 363,
+  "totalTokens": 1757,
+  "elapsedMilliseconds": 14058
+}

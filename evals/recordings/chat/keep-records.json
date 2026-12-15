@@ -1,0 +1,10 @@
+{
+  "request": "b3ed01d46628de16480082ef642da3b8fb49d6b8c5e633efbf51603b01dad0a2",
+  "text": "{\"covered\": true, \"answer\": \"It depends on which records. Under Making Tax Digital for Income Tax, you must keep your digital records for at least 5 years after the 31 January submission deadline for the tax year — the same period as for Self Assessment if you are a sole trader or landlord. For PAYE and payroll records as an employer, you must keep them for 3 years from the end of the tax year they relate to. Note that different rules apply to records proving you paid the correct minimum wage and provided correct statutory leave and holiday pay.\", \"confidence\": \"high\", \"citations\": [{\"documentId\": \"guidance/use-making-tax-digital-for-income-tax/create-digital-records\", \"quote\": \"You will need to keep your digital records for at least 5 years after the 31 January submission deadline for a tax year.\"}, {\"documentId\": \"paye-for-employers/keeping-records\", \"quote\": \"you need to keep them for 3 years from the end of the tax year they relate to\"}, {\"documentId\": \"paye-for-employers/keeping-records\", \"quote\": \"There are different rules for keeping records to prove you\\u2019ve:\"}]}",
+  "model": "qwen4-35b",
+  "finishReason": "stop",
+  "inputTokens": 1252,
+  "outputTokens": 260,
+  "totalTokens": 1512,
+  "elapsedMilliseconds": 9674
+}

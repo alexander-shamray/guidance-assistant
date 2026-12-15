@@ -1,0 +1,10 @@
+{
+  "request": "60b7c763280eb1637dd513f295dfd8720bb203518da1a7d5c4d9fb5d2a8efa0a",
+  "text": "{\"covered\": true, \"answer\": \"You can correct a Self Assessment return online or by sending another paper return within 12 months of the Self Assessment filing deadline. If you use Making Tax Digital for Income Tax, you make the change in your software, and the same 12-month window from the 31 January submission deadline applies. If you are amending online, you must wait 72 hours after filing before you can update the return. After 12 months you cannot amend the return itself: you must write to HMRC to report income you left out or to claim overpayment relief. There are separate routes for paper returns (send the corrected pages marked 'amendment' with your name and UTR) and for correcting digital records before you submit.\", \"confidence\": \"high\", \"citations\": [{\"documentId\": \"self-assessment-tax-returns/corrections\", \"quote\": \"You can correct a tax return within 12 months of the Self Assessment deadline, online or by sending another paper return.\"}, {\"documentId\": \"self-assessment-tax-returns/corrections\", \"quote\": \"If your return is incorrect and it\\u2019s more than 12 months after the Self Assessment deadline you\\u2019ll need to write to HMRC to:\"}, {\"documentId\": \"guidance/use-making-tax-digital-for-income-tax/submit-your-tax-return\", \"quote\": \"You can make a change to a tax return within 12 months of the 31 January submission deadline.\"}, {\"documentId\": \"self-assessment-tax-returns/corrections\", \"quote\": \"You must wait 3 days (72 hours) after filing before updating your return.\"}, {\"documentId\": \"self-assessment-tax-returns/corrections\", \"quote\": \"Write \\u2018amendment\\u2019 on each page and include your name and Unique Taxpayer Reference (UTR)\"}]}",
+  "model": "qwen4-35b",
+  "finishReason": "stop",
+  "inputTokens": 1309,
+  "outputTokens": 412,
+  "totalTokens": 1721,
+  "elapsedMilliseconds": 15901
+}
