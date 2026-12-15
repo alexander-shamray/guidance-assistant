@@ -26,8 +26,7 @@ public sealed class PackageLicenceTests
     [Fact]
     public void Every_package_in_the_image_has_a_licence_that_lets_it_be_handed_on()
     {
-        (string Name, string Folder)[] shipped =
-            [.. Shipped("GuidanceAssistant.Api").Union(Shipped("GuidanceAssistant.Ingestion"))];
+        (string Name, string Folder)[] shipped = Shipped();
 
         shipped.Length.ShouldBeGreaterThan(50);
         shipped
@@ -38,6 +37,23 @@ public sealed class PackageLicenceTests
         Cleared.Keys.Except(shipped.Select(package => package.Name))
             .ShouldBeEmpty("These are cleared and no longer shipped.");
     }
+
+    /// <summary>What a licence asks to be kept with the files is its copyright line.</summary>
+    [Fact]
+    public void A_package_that_brings_no_copyright_line_has_one_in_the_repository()
+    {
+        Shipped()
+            .Where(package => !Cleared.ContainsKey(package.Name)
+                && Described(package.Folder, "copyright") is null
+                && !Directory.EnumerateFiles(package.Folder)
+                    .Any(file => Path.GetFileName(file).Contains("license", StringComparison.OrdinalIgnoreCase)))
+            .Select(package => package.Name)
+            .Where(name => !File.Exists(RepositoryRoot.Combine("deploy", "third-party", $"{name}.txt")))
+            .ShouldBeEmpty();
+    }
+
+    private static (string Name, string Folder)[] Shipped() =>
+        [.. Shipped("GuidanceAssistant.Api").Union(Shipped("GuidanceAssistant.Ingestion"))];
 
     /// <summary>The packages with a file that is published, and not those that only help to compile.</summary>
     private static IEnumerable<(string Name, string Folder)> Shipped(string project)
@@ -66,9 +82,7 @@ public sealed class PackageLicenceTests
     /// <summary>The expression a package names, or the file it gives in place of one with the file's hash.</summary>
     private static string Licence(string folder)
     {
-        XElement? licence = XDocument.Load(Directory.GetFiles(folder, "*.nuspec").Single())
-            .Descendants()
-            .FirstOrDefault(element => element.Name.LocalName == "license");
+        XElement? licence = Described(folder, "license");
 
         return licence is null ? "none"
             : licence.Attribute("type")?.Value == "expression" ? licence.Value
@@ -76,4 +90,9 @@ public sealed class PackageLicenceTests
 
         static string Hash(string file) => Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(file)))[..16];
     }
+
+    private static XElement? Described(string folder, string element) =>
+        XDocument.Load(Directory.GetFiles(folder, "*.nuspec").Single())
+            .Descendants()
+            .FirstOrDefault(found => found.Name.LocalName == element);
 }

@@ -10,9 +10,11 @@
       <_NoticePackage Folder="$([System.String]::Copy('%(Identity)').ToLowerInvariant())" />
       <_NoticeFolder Include="$(NuGetPackageRoot)%(_NoticePackage.Folder)" Package="%(_NoticePackage.Identity)" />
     </ItemGroup>
+    <Error Condition="!Exists('%(_NoticeFolder.Identity)')" Text="No folder for %(_NoticeFolder.Package), so no notices." />
     <ItemGroup>
-      <_Notice Include="%(_NoticeFolder.Identity)/*.nuspec;%(_NoticeFolder.Identity)/*LICENSE*;%(_NoticeFolder.Identity)/*NOTICE*"
-               Package="%(_NoticeFolder.Package)" />
+      <_PackageFile Include="%(_NoticeFolder.Identity)/*" Package="%(_NoticeFolder.Package)" />
+      <_Notice Include="@(_PackageFile)"
+               Condition="$([System.Text.RegularExpressions.Regex]::IsMatch('%(Filename)%(Extension)', '(?i)\.nuspec$|licen[cs]e|notice|copying'))" />
       <ResolvedFileToPublish Include="@(_Notice)" RelativePath="third-party/%(_Notice.Package)/%(Filename)%(Extension)"
                              CopyToPublishDirectory="PreserveNewest" />
       <_Text Include="$(MSBuildThisFileDirectory)deploy/third-party/*.txt" />
