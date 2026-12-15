@@ -9,7 +9,8 @@ RUN --mount=type=secret,id=github_packages_token,env=GITHUB_PACKAGES_TOKEN,requi
     dotnet restore src/GuidanceAssistant.Api && dotnet restore src/GuidanceAssistant.Ingestion
 RUN dotnet publish src/GuidanceAssistant.Api --no-restore -o /app/api -p:UseAppHost=false \
  && dotnet publish src/GuidanceAssistant.Ingestion --no-restore -o /app/ingestion -p:UseAppHost=false \
- && rm /app/api/appsettings.Development.json /app/ingestion/appsettings.Development.json
+ && rm /app/api/appsettings.Development.json /app/ingestion/appsettings.Development.json \
+ && rm -r /app/api/runtimes/win* /app/ingestion/runtimes/win*
 
 # No shell and no package manager. The "extra" variant has ICU, which the SQL Server client needs.
 FROM mcr.microsoft.com/dotnet/aspnet:10.0.16-noble-chiseled-extra

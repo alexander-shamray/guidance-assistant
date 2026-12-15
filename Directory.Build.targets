@@ -1,0 +1,24 @@
+<Project>
+
+  <!-- Their licences ask that the notices of the packages go where their files go: every package with a published
+       file is named under third-party/, by its own description and the licence files it brings. -->
+  <Target Name="PublishNotices" AfterTargets="ComputeResolvedFilesToPublishList">
+    <ItemGroup>
+      <_PublishedAsset Include="@(RuntimeCopyLocalItems);@(NativeCopyLocalItems);@(ResourceCopyLocalItems);@(RuntimeTargetsCopyLocalItems)" />
+      <_PublishedPackage Include="@(_PublishedAsset->'%(NuGetPackageId)/%(NuGetPackageVersion)')" />
+      <_NoticePackage Include="@(_PublishedPackage->Distinct())" />
+      <_NoticePackage Folder="$([System.String]::Copy('%(Identity)').ToLowerInvariant())" />
+      <_NoticeFolder Include="$(NuGetPackageRoot)%(_NoticePackage.Folder)" Package="%(_NoticePackage.Identity)" />
+    </ItemGroup>
+    <ItemGroup>
+      <_Notice Include="%(_NoticeFolder.Identity)/*.nuspec;%(_NoticeFolder.Identity)/*LICENSE*;%(_NoticeFolder.Identity)/*NOTICE*"
+               Package="%(_NoticeFolder.Package)" />
+      <ResolvedFileToPublish Include="@(_Notice)" RelativePath="third-party/%(_Notice.Package)/%(Filename)%(Extension)"
+                             CopyToPublishDirectory="PreserveNewest" />
+      <_Text Include="$(MSBuildThisFileDirectory)deploy/third-party/*.txt" />
+      <ResolvedFileToPublish Include="@(_Text)" RelativePath="third-party/%(Filename)%(Extension)"
+                             CopyToPublishDirectory="PreserveNewest" />
+    </ItemGroup>
+  </Target>
+
+</Project>
