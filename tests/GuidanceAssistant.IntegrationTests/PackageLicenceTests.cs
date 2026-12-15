@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using System.Text.Json;
 using System.Xml.Linq;
 
@@ -8,32 +9,34 @@ public sealed class PackageLicenceTests
 {
     private static readonly string[] Accepted = ["MIT", "Apache-2.0"];
 
-    private static readonly string[] Published = ["runtime", "runtimeTargets", "native"];
+    private static readonly string[] Published = ["runtime", "runtimeTargets", "native", "resource"];
 
-    /// <summary>Packages whose own description names no licence of the list above, each read by a person.</summary>
+    /// <summary>
+    /// Packages that name no licence of the list above, with what they say instead. A person has read it: Blueprint's
+    /// are the author's own, and Microsoft lets the last be shipped with a program. New terms have to be read again.
+    /// </summary>
     private static readonly Dictionary<string, string> Cleared = new()
     {
-        ["Blueprint.Common.Application"] = "The author's own.",
-        ["Blueprint.Common.Domain"] = "The author's own.",
-        ["Blueprint.Common.Web"] = "The author's own.",
-        ["Microsoft.Data.SqlClient.SNI.runtime"] = "Microsoft's terms, which let it be shipped with a program.",
+        ["Blueprint.Common.Application"] = "none",
+        ["Blueprint.Common.Domain"] = "none",
+        ["Blueprint.Common.Web"] = "none",
+        ["Microsoft.Data.SqlClient.SNI.runtime"] = "LICENSE.txt 9335E8BAD875DD7B",
     };
 
     [Fact]
     public void Every_package_in_the_image_has_a_licence_that_lets_it_be_handed_on()
     {
-        Dictionary<string, string> licences = [];
-        foreach (string project in new[] { "GuidanceAssistant.Api", "GuidanceAssistant.Ingestion" })
-        {
-            foreach ((string name, string folder) in Shipped(project))
-                licences[name] = Licence(folder);
-        }
+        (string Name, string Folder)[] shipped =
+            [.. Shipped("GuidanceAssistant.Api").Union(Shipped("GuidanceAssistant.Ingestion"))];
 
-        licences.Count.ShouldBeGreaterThan(50);
-        licences
-            .Where(package => !Accepted.Contains(package.Value) && !Cleared.ContainsKey(package.Key))
+        shipped.Length.ShouldBeGreaterThan(50);
+        shipped
+            .Select(package => (package.Name, package.Folder, Licence: Licence(package.Folder)))
+            .Where(package => !Accepted.Contains(package.Licence)
+                && Cleared.GetValueOrDefault(package.Name) != package.Licence)
             .ShouldBeEmpty();
-        Cleared.Keys.Except(licences.Keys).ShouldBeEmpty("These are cleared and no longer shipped.");
+        Cleared.Keys.Except(shipped.Select(package => package.Name))
+            .ShouldBeEmpty("These are cleared and no longer shipped.");
     }
 
     /// <summary>The packages with a file that is published, and not those that only help to compile.</summary>
@@ -60,7 +63,7 @@ public sealed class PackageLicenceTests
             && files.EnumerateObject().Any(file => !file.Name.EndsWith("_._", StringComparison.Ordinal));
     }
 
-    /// <summary>The expression a package names, or what it gives in place of one.</summary>
+    /// <summary>The expression a package names, or the file it gives in place of one with the file's hash.</summary>
     private static string Licence(string folder)
     {
         XElement? licence = XDocument.Load(Directory.GetFiles(folder, "*.nuspec").Single())
@@ -69,6 +72,8 @@ public sealed class PackageLicenceTests
 
         return licence is null ? "none"
             : licence.Attribute("type")?.Value == "expression" ? licence.Value
-            : $"the file {licence.Value}";
+            : $"{licence.Value} {Hash(Path.Combine(folder, licence.Value))}";
+
+        static string Hash(string file) => Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(file)))[..16];
     }
 }

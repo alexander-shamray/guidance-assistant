@@ -38,7 +38,7 @@
   </ItemGroup>
 
   <!-- The SQL Server client brings it for a sign-in this service does not use, and its terms forbid handing it on.
-       The two programs that are published name it to leave its files out. -->
+       The two programs that are published name it to leave its files out. A newer client may ask for a newer one. -->
   <ItemGroup Label="Left out of what is published">
     <PackageVersion Include="Microsoft.Identity.Client.NativeInterop" Version="0.20.6" />
   </ItemGroup>
