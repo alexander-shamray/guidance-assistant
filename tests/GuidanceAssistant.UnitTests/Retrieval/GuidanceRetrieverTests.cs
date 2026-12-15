@@ -89,6 +89,26 @@ public sealed class GuidanceRetrieverTests : IDisposable
     }
 
     [Fact]
+    public async Task A_passage_that_was_found_itself_does_not_come_twice()
+    {
+        _corpus = new([Passage("doc#20"), Passage("doc#10")], "version");
+        GuidanceRetriever retriever = await RetrieverAsync(new(), 10, 20);
+
+        (await retriever.SearchAsync("a question", Ct)).Select(chunk => chunk.Text)
+            .ShouldBe(["10 degrees", "20 degrees"]);
+    }
+
+    [Fact]
+    public async Task The_text_that_opens_a_page_is_beside_its_first_section()
+    {
+        _corpus = new([Passage("1"), Passage("doc#10") with { HeadingPath = "Title > Deadlines" }], "version");
+        GuidanceRetriever retriever = await RetrieverAsync(new(), 10);
+
+        (await retriever.SearchAsync("a question", Ct)).Select(chunk => chunk.Text)
+            .ShouldBe(["10 degrees", "Text 1"]);
+    }
+
+    [Fact]
     public async Task A_passage_of_another_document_is_beside_nothing()
     {
         _corpus = new([Passage("last", "one"), Passage("doc#10"), Passage("first", "two")], "version");
