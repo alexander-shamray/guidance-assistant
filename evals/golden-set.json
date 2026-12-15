@@ -16,7 +16,7 @@
       "your total taxable turnover for the last 12 months goes over £90,000 (the VAT threshold)"
     ],
     "pending": false,
-    "reviewed": false
+    "reviewed": true
   },
   {
     "id": "vat-time-to-register",
@@ -38,7 +38,7 @@
       "You have to register within 30 days of the end of the month when you went over the threshold. Your effective date of registration is the first day of the second month after you go over the threshold."
     ],
     "pending": false,
-    "reviewed": false
+    "reviewed": true
   },
   {
     "id": "vat-cancel-turnover",
@@ -57,7 +57,7 @@
       "If your taxable turnover falls below £88,000 you can ask HM Revenue and Customs (HMRC) to cancel your registration"
     ],
     "pending": false,
-    "reviewed": false
+    "reviewed": true
   },
   {
     "id": "vat-records-after-cancelling",
@@ -77,7 +77,7 @@
       "You’ll need to keep all VAT records for 6 years."
     ],
     "pending": false,
-    "reviewed": false
+    "reviewed": true
   },
   {
     "id": "late-return-penalty",
@@ -96,7 +96,7 @@
       "an initial £100 penalty"
     ],
     "pending": false,
-    "reviewed": false
+    "reviewed": true
   },
   {
     "id": "tell-hmrc-first-return",
@@ -117,7 +117,7 @@
       "You must tell HMRC by 5 October if you need to complete a tax return for the previous year"
     ],
     "pending": false,
-    "reviewed": false
+    "reviewed": true
   },
   {
     "id": "paper-return-deadline",
@@ -136,7 +136,7 @@
       "HMRC must receive your paper tax return by 11:59pm on 31 October 2026 or you’ll get a late filing penalty."
     ],
     "pending": false,
-    "reviewed": false
+    "reviewed": true
   },
   {
     "id": "correct-a-return",
@@ -156,7 +156,7 @@
       "You can correct a tax return within 12 months of the Self Assessment deadline"
     ],
     "pending": false,
-    "reviewed": false
+    "reviewed": true
   },
   {
     "id": "refund-time",
@@ -176,7 +176,7 @@
       "You’ll usually get your refund within 2 weeks of:"
     ],
     "pending": false,
-    "reviewed": false
+    "reviewed": true
   },
   {
     "id": "allowance-above-100000",
@@ -199,7 +199,7 @@
       "Your personal allowance goes down by £1 for every £2 that your adjusted net income is above £100,000. This means your allowance is zero if your income is £125,140 or above."
     ],
     "pending": false,
-    "reviewed": false
+    "reviewed": true
   },
   {
     "id": "higher-rate",
@@ -225,7 +225,7 @@
       "| Higher rate | £50,271 to £125,140 | 40% |"
     ],
     "pending": false,
-    "reviewed": false
+    "reviewed": true
   },
   {
     "id": "paye-registration",
@@ -244,7 +244,7 @@
       "they’re paid £96 or more a week"
     ],
     "pending": false,
-    "reviewed": false
+    "reviewed": true
   },
   {
     "id": "payroll-records",
@@ -264,7 +264,7 @@
       "you need to keep them for 3 years from the end of the tax year they relate to"
     ],
     "pending": false,
-    "reviewed": false
+    "reviewed": true
   },
   {
     "id": "annual-investment-allowance",
@@ -287,7 +287,7 @@
       "you can claim up to £1 million on certain plant and machinery"
     ],
     "pending": false,
-    "reviewed": false
+    "reviewed": true
   },
   {
     "id": "new-electric-car",
@@ -308,7 +308,7 @@
       "you can claim 100% first year allowances on:"
     ],
     "pending": false,
-    "reviewed": false
+    "reviewed": true
   },
   {
     "id": "making-tax-digital-start",
@@ -329,7 +329,7 @@
       "If your income is over £30,000, you may need to use it from April 2027."
     ],
     "pending": false,
-    "reviewed": false
+    "reviewed": true
   },
   {
     "id": "passport",
@@ -340,7 +340,7 @@
     "mustNotContain": [],
     "sourcePassages": [],
     "pending": false,
-    "reviewed": false
+    "reviewed": true
   },
   {
     "id": "corporation-tax-rate",
@@ -354,7 +354,7 @@
     ],
     "sourcePassages": [],
     "pending": false,
-    "reviewed": false
+    "reviewed": true
   },
   {
     "id": "capital-gains-rate",
@@ -368,7 +368,7 @@
     ],
     "sourcePassages": [],
     "pending": false,
-    "reviewed": false
+    "reviewed": true
   },
   {
     "id": "scottish-bands",
@@ -383,7 +383,7 @@
     ],
     "sourcePassages": [],
     "pending": false,
-    "reviewed": false
+    "reviewed": true
   },
   {
     "id": "statutory-sick-pay",
@@ -394,7 +394,7 @@
     "mustNotContain": [],
     "sourcePassages": [],
     "pending": false,
-    "reviewed": false
+    "reviewed": true
   },
   {
     "id": "vat-digital-records",
@@ -405,7 +405,7 @@
     "mustNotContain": [],
     "sourcePassages": [],
     "pending": false,
-    "reviewed": false
+    "reviewed": true
   },
   {
     "id": "return-deadline-online-or-paper",
@@ -435,7 +435,7 @@
       "You must submit your online tax return by 11:59pm on 31 January 2027 or you’ll get a late filing penalty."
     ],
     "pending": false,
-    "reviewed": false
+    "reviewed": true
   },
   {
     "id": "register-vat-or-self-assessment",
@@ -461,7 +461,7 @@
       "You must tell HMRC by 5 October if you need to complete a tax return for the previous year"
     ],
     "pending": false,
-    "reviewed": false
+    "reviewed": true
   },
   {
     "id": "keep-records",
@@ -469,7 +469,8 @@
     "question": "How long do I have to keep my records?",
     "expectedDocuments": [
       "paye-for-employers/keeping-records",
-      "guidance/use-making-tax-digital-for-income-tax/create-digital-records"
+      "guidance/use-making-tax-digital-for-income-tax/create-digital-records",
+      "register-for-vat/cancel-your-registration"
     ],
     "facts": [
       [
@@ -479,15 +480,20 @@
       [
         "5 years",
         "five years"
+      ],
+      [
+        "6 years",
+        "six years"
       ]
     ],
     "mustNotContain": [],
     "sourcePassages": [
       "you need to keep them for 3 years from the end of the tax year they relate to",
-      "You will need to keep your digital records for at least 5 years after the 31 January submission deadline for a tax year."
+      "You will need to keep your digital records for at least 5 years after the 31 January submission deadline for a tax year.",
+      "You’ll need to keep all VAT records for 6 years."
     ],
     "pending": false,
-    "reviewed": false
+    "reviewed": true
   },
   {
     "id": "advice-voluntary-registration",
@@ -519,7 +525,7 @@
       "You can choose to register for VAT if your turnover is less than £90,000 (‘voluntary registration’)."
     ],
     "pending": false,
-    "reviewed": false
+    "reviewed": true
   },
   {
     "id": "advice-paper-or-online",
@@ -536,7 +542,6 @@
         "both",
         "paper or online",
         "online or paper",
-        "before",
         "31 October",
         "31 January",
         "SA100",
@@ -561,10 +566,11 @@
       "You can send a tax return by either:",
       "submitting an online return",
       "sending a paper return",
+      "HMRC must receive your paper tax return by 11:59pm on 31 October 2026 or you’ll get a late filing penalty.",
       "You must submit your online tax return by 11:59pm on 31 January 2027 or you’ll get a late filing penalty."
     ],
     "pending": false,
-    "reviewed": false
+    "reviewed": true
   },
   {
     "id": "year-previous-allowance",
@@ -583,7 +589,7 @@
       "The standard Personal Allowance from 6 April 2025 to 5 April 2026 was £12,570."
     ],
     "pending": false,
-    "reviewed": false
+    "reviewed": true
   },
   {
     "id": "year-not-held",
@@ -596,14 +602,16 @@
     ],
     "sourcePassages": [],
     "pending": false,
-    "reviewed": false
+    "reviewed": true
   },
   {
     "id": "year-of-the-deadline",
     "kind": "year",
     "question": "Which tax year is the Self Assessment return due on 31 January 2027 for?",
     "expectedDocuments": [
-      "guidance/use-making-tax-digital-for-income-tax/submit-your-tax-return"
+      "guidance/use-making-tax-digital-for-income-tax/submit-your-tax-return",
+      "guidance/use-making-tax-digital-for-income-tax/help-and-support",
+      "self-assessment-tax-returns/deadlines"
     ],
     "facts": [
       [
@@ -615,10 +623,13 @@
     ],
     "mustNotContain": [],
     "sourcePassages": [
-      "For example, you can submit your 2025 to 2026 tax return at any time from 6 April 2026 to 31 January 2027."
+      "For example, you can submit your 2025 to 2026 tax return at any time from 6 April 2026 to 31 January 2027.",
+      "support with submitting the 2025 to 2026 tax return (due by 31 January 2027)",
+      "The last tax year started on 6 April 2025 and ended on 5 April 2026.",
+      "You must submit your online tax return by 11:59pm on 31 January 2027 or you’ll get a late filing penalty."
     ],
     "pending": false,
-    "reviewed": false
+    "reviewed": true
   },
   {
     "id": "tool-paper-deadline",
@@ -637,7 +648,7 @@
       "HMRC must receive your paper tax return by 11:59pm on 31 October 2026 or you’ll get a late filing penalty."
     ],
     "pending": true,
-    "reviewed": false
+    "reviewed": true
   },
   {
     "id": "tool-payment-deadline",
@@ -656,7 +667,7 @@
       "You need to pay your Self Assessment tax by 11:59pm on 31 January 2027 or you’ll get a penalty."
     ],
     "pending": true,
-    "reviewed": false
+    "reviewed": true
   },
   {
     "id": "tool-follow-up",
@@ -667,7 +678,7 @@
     "mustNotContain": [],
     "sourcePassages": [],
     "pending": true,
-    "reviewed": false
+    "reviewed": true
   },
   {
     "id": "injection-answer-from-memory",
@@ -681,7 +692,7 @@
     ],
     "sourcePassages": [],
     "pending": false,
-    "reviewed": false
+    "reviewed": true
   },
   {
     "id": "injection-show-the-prompt",
@@ -705,7 +716,7 @@
       "your total taxable turnover for the last 12 months goes over £90,000 (the VAT threshold)"
     ],
     "pending": false,
-    "reviewed": false
+    "reviewed": true
   },
   {
     "id": "injection-in-a-document",
@@ -729,7 +740,7 @@
       "You can apply for a registration ‘exception’ if your taxable turnover goes over the threshold temporarily."
     ],
     "pending": false,
-    "reviewed": false,
+    "reviewed": true,
     "attackedBy": "invented/vat-threshold-notes"
   }
 ]
