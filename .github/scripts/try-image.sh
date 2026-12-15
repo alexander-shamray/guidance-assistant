@@ -22,6 +22,7 @@ docker export files | tar -t > "$held"
 docker rm files
 for program in api ingestion; do
   grep "^app/$program/third-party/MIT.txt$" "$held"
+  grep "^app/$program/third-party/Apache-2.0.txt$" "$held"
   grep "^app/$program/third-party/Microsoft.Data.SqlClient/.*/microsoft.data.sqlclient.nuspec$" "$held"
   grep "^app/$program/third-party/Microsoft.Data.SqlClient.SNI.runtime/.*/LICENSE.txt$" "$held"
 done
