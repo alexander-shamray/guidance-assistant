@@ -15,6 +15,18 @@ curl --silent --show-error --fail --retry 15 --retry-all-errors --retry-delay 1 
   http://127.0.0.1:8088/health/live || { docker logs api; exit 1; }
 docker rm -f api
 
+# The notices of the packages are there, and no file that only Windows can use.
+held=$(mktemp)
+docker create --name files "$image"
+docker export files | tar -t > "$held"
+docker rm files
+for program in api ingestion; do
+  grep "^app/$program/third-party/MIT.txt$" "$held"
+  grep "^app/$program/third-party/Microsoft.Data.SqlClient/.*/microsoft.data.sqlclient.nuspec$" "$held"
+  grep "^app/$program/third-party/Microsoft.Data.SqlClient.SNI.runtime/.*/LICENSE.txt$" "$held"
+done
+if grep "/runtimes/win" "$held"; then exit 1; fi
+
 # Without a command it says how it is used, and ends with 2.
 status=0
 docker run --rm --entrypoint dotnet "$image" /app/ingestion/GuidanceAssistant.Ingestion.dll || status=$?
