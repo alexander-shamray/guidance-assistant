@@ -35,7 +35,7 @@ recorded replies, so a change to a prompt, a passage or a setting has to bring
 new ones ([record 8](adr/0008-evaluation-in-ci.md)):
 
 ```bash
-dotnet run --project evals/GuidanceAssistant.Evals -- record
+dotnet run --project tools/GuidanceAssistant.Evals -- record
 ```
 
 A case is checked by a person before it counts. A known failure is added, and a

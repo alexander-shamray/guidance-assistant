@@ -3,5 +3,5 @@
 data/** text eol=lf
 evals/** text eol=lf
 prompts/** text eol=lf
-# Last, for the code in evals: .editorconfig asks for CRLF in C#, and IDE0055 is a build error on Linux too.
+# .editorconfig asks for CRLF in C#, and IDE0055 is a build error on Linux too.
 *.cs text eol=crlf

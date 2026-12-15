@@ -1,5 +1,6 @@
 using GuidanceAssistant.Evals.Recording;
 using GuidanceAssistant.UnitTests.Answering;
+using GuidanceAssistant.UnitTests.Retrieval;
 using Microsoft.Extensions.AI;
 
 namespace GuidanceAssistant.UnitTests.Evals;
@@ -103,7 +104,7 @@ public sealed class RecordingTests : IDisposable
         RecordingMissingException missing = await Should.ThrowAsync<RecordingMissingException>(
             () => Chat(inner: null, RecordingMode.Replay).GetResponseAsync("When?", cancellationToken: Ct));
 
-        missing.Message.ShouldContain("dotnet run --project evals/GuidanceAssistant.Evals -- record");
+        missing.Message.ShouldContain("dotnet run --project tools/GuidanceAssistant.Evals -- record");
         await Should.ThrowAsync<RecordingMissingException>(
             () => Embeddings(null, RecordingMode.Replay, Store()).GenerateAsync(["a"], cancellationToken: Ct));
     }
@@ -358,27 +359,8 @@ public sealed class RecordingTests : IDisposable
                 new ChatResponse(new ChatMessage(ChatRole.Assistant, [new FunctionCallContent("1", "first_tool")])));
     }
 
-    private sealed class CountingGenerator : IEmbeddingGenerator<string, Embedding<float>>
+    private sealed class CountingGenerator() : FixedEmbeddingGenerator(Of)
     {
-        public List<string> Texts { get; } = [];
-
         public static float[] Of(string text) => [text.Length / 3f, -0.1f, float.Epsilon];
-
-        public Task<GeneratedEmbeddings<Embedding<float>>> GenerateAsync(
-            IEnumerable<string> values,
-            EmbeddingGenerationOptions? options = null,
-            CancellationToken cancellationToken = default)
-        {
-            List<string> texts = [.. values];
-            Texts.AddRange(texts);
-            return Task.FromResult(
-                new GeneratedEmbeddings<Embedding<float>>(texts.Select(text => new Embedding<float>(Of(text)))));
-        }
-
-        public object? GetService(Type serviceType, object? serviceKey = null) => null;
-
-        public void Dispose()
-        {
-        }
     }
 }
