@@ -99,12 +99,12 @@ public sealed class ReportTests
     {
         CaseResult wrong = Result("a", 1, "It is £85,000.");
         Dictionary<string, KnownFailure> known =
-            new() { ["a"] = new([ProblemKind.Facts], "The model gives an old figure.") };
+            new() { ["a"] = new(["The answer lacks £90,000."], "The model gives an old figure.") };
 
         Of([wrong.Case], [wrong], known).Failures.ShouldBeEmpty();
         Of([wrong.Case], [wrong], known).Cases.Single().KnownFailure.ShouldBe("The model gives an old figure.");
         Of([wrong.Case], [Result("a", 1)], known).Failures.Single().ShouldContain("known");
-        Of([wrong.Case], [Result("a", 1)], new() { ["gone"] = new([ProblemKind.Facts], "Nothing.") })
+        Of([wrong.Case], [Result("a", 1)], new() { ["gone"] = new(["The answer lacks £1."], "Nothing.") })
             .Failures.Single().ShouldContain("gone");
         Of([wrong.Case], [Result("a", 1)], new() { ["a"] = new([], "Nothing.") })
             .Failures.Single().ShouldContain("known");
@@ -114,11 +114,36 @@ public sealed class ReportTests
     public void A_known_failure_lets_through_only_what_it_names()
     {
         CaseResult worse = Result("a", 1, "It is £85,000.") with { Groundedness = 1 };
+        Dictionary<string, KnownFailure> known =
+            new() { ["a"] = new(["The answer lacks £90,000."], "An old figure.") };
 
-        Report report = Of([worse.Case], [worse], new() { ["a"] = new([ProblemKind.Facts], "An old figure.") });
+        Report report = Of([worse.Case], [worse], known);
 
         report.Failures.Single().ShouldContain("judge");
         report.Failures.Single().ShouldNotContain("£90,000");
+    }
+
+    [Fact]
+    public void A_known_failure_lets_through_no_other_fact()
+    {
+        CaseResult right = Result("a", 1);
+        CaseResult wrong = right with { Case = right.Case with { Facts = [.. right.Case.Facts, ["30 days"]] } };
+        CaseResult worse = wrong with { Outcome = Result("a", 1, "It is £85,000.").Outcome };
+        Dictionary<string, KnownFailure> known =
+            new() { ["a"] = new([.. wrong.Problems.Select(problem => problem.Text)], "The days are left out.") };
+
+        Of([wrong.Case], [wrong], known).Failures.ShouldBeEmpty();
+        Of([worse.Case], [worse], known).Failures.ShouldContain(failure => failure.Contains("£90,000"));
+    }
+
+    [Fact]
+    public void Passages_that_lack_a_fact_are_listed_with_it()
+    {
+        CaseResult right = Result("a", 1);
+        CaseResult wrong = right with { Case = right.Case with { Facts = [.. right.Case.Facts, ["30 days"]] } };
+
+        wrong.Problems.Single(problem => problem.Kind == ProblemKind.Retrieval).Text
+            .ShouldEndWith("do not hold 30 days.");
     }
 
     public static TheoryData<ProblemKind> Kinds => [.. Enum.GetValues<ProblemKind>()];
@@ -227,7 +252,7 @@ public sealed class ReportTests
     {
         CaseResult scored = Result("a", 1);
         Dictionary<string, KnownFailure> known =
-            new() { ["a"] = new([.. Enum.GetValues<ProblemKind>()], "Any reason.") };
+            new() { ["a"] = new(["The judge's reply held no score."], "Any reason.") };
 
         foreach (CaseResult unscored in new[] { scored with { Relevance = null }, scored with { Groundedness = null } })
         {

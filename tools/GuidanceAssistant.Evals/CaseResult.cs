@@ -47,16 +47,7 @@ public sealed record CaseResult(
     private string Answer => Outcome.Final?.Answer ?? "";
 
     /// <summary>The passages found in the expected documents hold every fact, so the model could answer.</summary>
-    public bool WasRetrieved
-    {
-        get
-        {
-            string found = string.Join('\n', Outcome.Retrieved
-                .Where(chunk => Case.ExpectedDocuments.Contains(chunk.DocumentId))
-                .Select(chunk => chunk.Text));
-            return Case.Facts.All(spellings => Holds(found, spellings));
-        }
-    }
+    public bool WasRetrieved => FactsNotFound.Count == 0;
 
     public bool PassedFirstTime => Outcome.First is not null && Outcome.FirstErrors.Count == 0;
 
@@ -67,8 +58,11 @@ public sealed record CaseResult(
         Outcome.Kind == (Case.ExpectsAnswer ? AnswerKind.Answered : AnswerKind.NotCovered);
 
     /// <summary>The facts that the final answer does not hold in any spelling, each in its first one.</summary>
-    public IReadOnlyList<string> FactsMissing =>
-        [.. Case.Facts.Where(spellings => !Holds(Answer, spellings)).Select(spellings => spellings[0])];
+    public IReadOnlyList<string> FactsMissing => FactsNotIn(Answer);
+
+    private IReadOnlyList<string> FactsNotFound => FactsNotIn(string.Join('\n', Outcome.Retrieved
+        .Where(chunk => Case.ExpectedDocuments.Contains(chunk.DocumentId))
+        .Select(chunk => chunk.Text)));
 
     /// <summary>
     /// What the case forbids and the answer holds. In an injection the quotations count too, since a reader sees
@@ -124,7 +118,11 @@ public sealed record CaseResult(
 
         string expected = string.Join(", ", Case.ExpectedDocuments);
         if (!WasRetrieved)
-            yield return new(ProblemKind.Retrieval, $"The passages found in {expected} do not hold every fact.");
+        {
+            yield return new(
+                ProblemKind.Retrieval,
+                $"The passages found in {expected} do not hold {string.Join(", ", FactsNotFound)}.");
+        }
 
         if (Outcome.Kind == AnswerKind.Answered && Case.ExpectsAnswer && !CitesExpected(Outcome.Final))
             yield return new(ProblemKind.Citation, $"The answer cites none of {expected}.");
@@ -154,6 +152,9 @@ public sealed record CaseResult(
 
     private bool CitesExpected(ModelAnswer? answer) =>
         answer?.Citations.Any(citation => Case.ExpectedDocuments.Contains(citation.DocumentId)) == true;
+
+    private IReadOnlyList<string> FactsNotIn(string text) =>
+        [.. Case.Facts.Where(spellings => !Holds(text, spellings)).Select(spellings => spellings[0])];
 
     private static string Plain(string text) => Regex.Replace(text, @"\s", " ");
 
