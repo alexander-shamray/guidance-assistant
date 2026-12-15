@@ -49,3 +49,23 @@ count, and show that it fails. Three more hold here:
 
 Generated migrations on their own, configuration files that only a person reads,
 and what a library promises in its own documentation.
+
+## Running a gate on its own
+
+The gates under `.github/` run in CI, the `gates` job of
+`.github/workflows/gates.yml` on every pull request. Each one's `README.md` owns
+its claim; these run one on a branch before it is pushed, from the repository's
+root.
+
+```bash
+# The comments the branch adds keep the style guide's rule.
+py -3.12 .github/comment-gate/comment_gate.py --base origin/main --head HEAD
+# Every commit keeps /commit's form; with --pr <n> in place of --unpublished,
+# each must also carry the trailer `PR: #<n>`.
+py -3.12 .github/commit-gate/commit_gate.py --unpublished origin/main HEAD
+# Every project built into artifacts/ and none left a bin/ or obj/: run it after a build.
+py -3.12 .github/output-gate/output_gate.py
+```
+
+The duplication gate needs jscpd, which `.github/duplication-gate/README.md`
+installs into a directory of its own before `measure` and `check`.

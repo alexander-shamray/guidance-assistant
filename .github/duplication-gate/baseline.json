@@ -1,0 +1,20 @@
+{
+  "slices": {
+    "production": {
+      "files": [
+        "src/**/*.cs"
+      ],
+      "except": [
+        "src/**/Migrations/*.cs"
+      ],
+      "duplicated_lines": 0
+    },
+    "tests": {
+      "files": [
+        "tests/**/*.cs"
+      ],
+      "duplicated_lines": 0
+    }
+  },
+  "outside": []
+}
