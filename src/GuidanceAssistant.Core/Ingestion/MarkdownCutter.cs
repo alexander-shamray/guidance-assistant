@@ -60,6 +60,12 @@ internal static partial class MarkdownCutter
     private static bool IsTable(string block) =>
         block.StartsWith('|') && block.Count(c => c == '\n') >= TableHeaderLines;
 
+    private static bool IsRow(string line) => line.TrimStart(' ').StartsWith('|');
+
+    private static bool StartsTable(ReadOnlySpan<string> lines) =>
+        lines.Length > TableHeaderLines
+        && IsRow(lines[0]) && Delimiter().IsMatch(lines[1]) && IsRow(lines[TableHeaderLines]);
+
     private static string Introduction(string before) =>
         before.EndsWith(':') ? $"{SentenceEnd().Split(before)[^1]}{MarkdownPiece.BetweenBlocks}" : "";
 
@@ -101,6 +107,9 @@ internal static partial class MarkdownCutter
     [GeneratedRegex(@"^ *(-|\d+\.) ")]
     private static partial Regex ListItem();
 
+    [GeneratedRegex(@"^ *\|[ :|-]*-[ :|-]*$")]
+    private static partial Regex Delimiter();
+
     // Not before a small letter, which is what follows "e.g." and the like.
     [GeneratedRegex(@"(?<=[.!?])\s+(?![a-z])")]
     private static partial Regex SentenceEnd();
@@ -116,8 +125,11 @@ internal static partial class MarkdownCutter
         public List<MarkdownPiece> Cut(string block)
         {
             List<MarkdownPiece> pieces = [];
-            foreach (string line in block.Split('\n'))
+            string[] lines = block.Split('\n');
+            string table = "";
+            for (int index = 0; index < lines.Length; index++)
             {
+                string line = lines[index];
                 int indent = line.Length - line.TrimStart(' ').Length;
                 while ((IsItem(line) || IsInsideItem(line)) && _above.Count > 0 && _above.Peek().Indent >= indent)
                     _above.Pop();
@@ -127,6 +139,31 @@ internal static partial class MarkdownCutter
                 // What would fill more than half of every chunk is left out rather than repeated.
                 if (header.Length > limit / 2)
                     header = "";
+
+                if (StartsTable(lines.AsSpan(index)))
+                {
+                    table = $"{line}\n{lines[index + 1]}\n";
+
+                    // The header rows stay with the first row under them where the three fit a chunk.
+                    string first = $"{table}{lines[index + TableHeaderLines]}";
+                    if (header.Length + first.Length <= limit)
+                    {
+                        line = first;
+                        index += TableHeaderLines;
+                    }
+                    else
+                    {
+                        table = "";
+                    }
+                }
+                else if (!IsRow(line))
+                {
+                    table = "";
+                }
+                else if (header.Length + table.Length + line.Length <= limit)
+                {
+                    header += table;
+                }
 
                 foreach (string part in CutBetweenWords(line, limit - header.Length))
                     pieces.Add(new MarkdownPiece(part, pieces.Count == 0 ? MarkdownPiece.BetweenBlocks : "\n", header));

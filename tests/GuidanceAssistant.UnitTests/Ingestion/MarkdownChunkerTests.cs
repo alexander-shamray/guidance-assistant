@@ -281,6 +281,94 @@ public sealed partial class MarkdownChunkerTests
         chunks.SelectMany(chunk => chunk.Text.Split('\n').Skip(2)).ShouldBe(rows);
     }
 
+    private static readonly ChunkingOptions Medium = new(MaxCharacters: 160, OverlapCharacters: 30);
+
+    private const string InnerHeader = "  | Band | Rate |\n  | --- | --- |\n";
+
+    private static string[] InnerRows(int count) =>
+        [.. Enumerable.Range(1, count).Select(n => $"  | Band {n} | {n}0% |")];
+
+    [Theory]
+    [InlineData("- on income", "\n\n")]
+    [InlineData("- on income", "\n")]
+    // With the table's header this one is over half a chunk, and the item still has to stay.
+    [InlineData("- on income, whichever of these bands it falls in", "\n\n")]
+    public void A_table_inside_an_item_repeats_the_item_and_its_own_header(string item, string between)
+    {
+        string[] rows = InnerRows(12);
+
+        IReadOnlyList<GuidanceChunk> chunks =
+            Split($"The rates are:\n\n{item}{between}{InnerHeader}{string.Join('\n', rows)}\n", Medium);
+
+        GuidanceChunk[] holdingRows = [.. chunks.Where(chunk => rows.Any(row => chunk.Text.Contains(row)))];
+        holdingRows.Length.ShouldBeGreaterThan(1);
+        holdingRows.ShouldAllBe(chunk => chunk.Text.StartsWith($"The rates are:\n\n{item}\n"));
+        holdingRows.ShouldAllBe(
+            chunk => chunk.Text.Contains($"{InnerHeader}{rows.First(row => chunk.Text.Contains(row))}"));
+        holdingRows.ShouldAllBe(chunk => chunk.Text.Length <= Medium.MaxCharacters);
+        rows.ShouldAllBe(row => holdingRows.Count(chunk => chunk.Text.Contains(row)) == 1);
+    }
+
+    [Fact]
+    public void The_header_of_a_table_inside_an_item_is_never_parted_from_its_first_row()
+    {
+        string[] rows = InnerRows(7);
+
+        // Whatever the length of the item before it, and so wherever the chunk would end.
+        foreach (int length in Enumerable.Range(60, 90))
+        {
+            string markdown =
+                $"- a\n\n- {new string('x', length)}\n\n- b\n\n{InnerHeader}{string.Join('\n', rows)}\n";
+
+            Split(markdown, Medium)
+                .Where(chunk => chunk.Text.Contains("| Band | Rate |") || chunk.Text.Contains("| --- |"))
+                .ShouldAllBe(chunk => chunk.Text.Contains($"{InnerHeader}  | Band "), $"after {length}");
+        }
+    }
+
+    [Fact]
+    public void An_item_right_under_a_table_does_not_get_its_header()
+    {
+        string next = $"- {new string('n', 100)}";
+
+        IReadOnlyList<GuidanceChunk> chunks =
+            Split($"- b\n\n{InnerHeader}{string.Join('\n', InnerRows(5))}\n{next}\n", Medium);
+
+        chunks.Single(chunk => chunk.Text.Contains(next)).Text.ShouldBe(next);
+    }
+
+    [Fact]
+    public void An_item_under_a_table_with_no_rows_is_still_an_item()
+    {
+        string nested = $"  - {new string('v', 60)}";
+
+        Split($"- income\n\n{InnerHeader}- cars, except:\n  - electric cars\n{nested}\n", Small)
+            [^1].Text.ShouldBe($"- cars, except:\n{nested}");
+    }
+
+    [Theory]
+    // It starts on the item's own line, so no header can be told from its rows.
+    [InlineData("- | Band | Rate |\n  | --- | --- |")]
+    [InlineData("- on income\n  | no table")]
+    public void Rows_with_no_header_above_them_are_not_repeated(string start)
+    {
+        string[] rows = InnerRows(12);
+
+        IReadOnlyList<GuidanceChunk> chunks = Split($"{start}\n{string.Join('\n', rows)}\n", Medium);
+
+        rows.ShouldAllBe(row => chunks.Count(chunk => chunk.Text.Contains(row)) == 1);
+    }
+
+    [Fact]
+    public void A_row_that_fits_a_chunk_only_without_the_header_is_kept_whole()
+    {
+        string wide = $"  | Band 2 | {string.Join(' ', Enumerable.Repeat("word", 23))} |";
+
+        Split($"- b\n\n{InnerHeader}  | Band 1 | 10% |\n{wide}\n", Medium)
+            .Count(chunk => chunk.Text.Contains(wide))
+            .ShouldBe(1);
+    }
+
     [Fact]
     public void A_paragraph_longer_than_the_limit_splits_between_sentences()
     {
