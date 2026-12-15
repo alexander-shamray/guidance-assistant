@@ -12,7 +12,7 @@ RUN dotnet publish src/GuidanceAssistant.Api --no-restore -o /app/api -p:UseAppH
  && rm /app/api/appsettings.Development.json /app/ingestion/appsettings.Development.json
 
 # No shell and no package manager. The "extra" variant has ICU, which the SQL Server client needs.
-FROM mcr.microsoft.com/dotnet/aspnet:10.0.9-noble-chiseled-extra
+FROM mcr.microsoft.com/dotnet/aspnet:10.0.16-noble-chiseled-extra
 LABEL org.opencontainers.image.source=https://github.com/alexander-shamray/guidance-assistant
 LABEL org.opencontainers.image.description="Answers questions from UK tax guidance and cites the passage"
 COPY --from=build /app /app
