@@ -16,5 +16,7 @@
       "duplicated_lines": 0
     }
   },
-  "outside": []
+  "outside": [
+    "src/**/Migrations/*.cs"
+  ]
 }
