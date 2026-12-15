@@ -33,6 +33,9 @@ updates:
     directory: /deploy
     schedule:
       interval: weekly
+    # The service's own image takes the version its release gives it, and before the first release there is none.
+    ignore:
+      - dependency-name: alexander-shamray/guidance-assistant
 
   - package-ecosystem: github-actions
     directory: /
