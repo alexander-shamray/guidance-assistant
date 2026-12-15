@@ -27,10 +27,11 @@ head the guard last passed on, narrows both to what changed after it, unless
 `main` moved past that head or a rebase dropped it; a changed list of causes
 puts each of them back on the whole pull request.
 
-Nothing else in `ci.yml` is skipped. `workflow-lint` skips by the paths a change
-moves, which are the same before and after it lands, and every other condition
-there is on a leg or a result, but for the `main-red` job's, which tests nothing
-and only reports a push run. `test_guard.py` holds each `if:` of every other job
+Nothing else in `ci.yml` is skipped. `workflow-lint`'s plan-size step skips
+where `docs/superpowers/plans/` holds no file, which reads the same on the merge
+ref as on `main` after the landing, and every other condition there is on a leg
+or a result, but for the `main-red` job's, which tests nothing and only reports
+a push run. `test_guard.py` holds each `if:` of every other job
 in `ci.yml`, with the job and step that carries it, to a list, and the `legs`
 job to the `harness` job, so a new or moved condition fails the suite until it
 is in the guard or argued here. A skip decided inside a `run:` script is the
