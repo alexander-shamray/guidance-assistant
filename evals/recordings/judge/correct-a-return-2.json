@@ -1,10 +1,10 @@
 {
-  "request": "c8cf34c9a9dca10af0c35c1171534ceb64900bff4019ba7f9f3e5d83ae12f148",
-  "text": "<S0>Let's think step by step:\n1. The query asks how long the user has to correct a mistake on a Self Assessment return.\n2. The response directly addresses this, stating the 12-month window from the filing deadline (31 January), which is the core accurate answer.\n3. It adds relevant elaboration: how to amend (online vs paper), the 72-hour wait before amending online, MTD for Income Tax handling, and what to do after the 12-month window (write to HMRC for omitted income or overpayment relief).\n4. All of this is on-topic and enhances understanding rather than being extraneous; nothing contradicts the question.\n5. Therefore the response is complete and includes additional useful insight, matching the top rating.</S0>\n<S1>The response accurately answers the question (12 months from the filing deadline) and adds relevant, on-topic elaboration about how to amend, timing constraints, and options after the deadline, which enhances understanding without introducing irrelevant content.</S1>\n<S2>5</S2>",
+  "request": "2a17a39f29c5f5eaf069d81214c845b4e003fc692d9aef793f7cd380d73ace03",
+  "text": "<S0>Let's think step by step: The query asks how long the user has to correct a mistake on a Self Assessment return. The response directly addresses this by stating the 12-month window from the filing deadline, explains how to make corrections (online, paper, MTD software), notes the 72-hour wait for online returns, what to do if the deadline has passed, gives a concrete example (2024 to 2025 tax year → 31 January 2027), and adds guidance about commercial software providers. All of this is on-topic and directly relevant to the question. It goes beyond a bare answer with useful elaboration (methods, edge cases, example), which enhances understanding. There is no extraneous off-topic content. Whether the specific facts match the source guidance is evaluated separately, so I judge only relevance/completeness here.</S0><S1>The response directly and fully answers the question about the time limit for correcting a Self Assessment return, and adds relevant elaboration (how to correct, what to do after the deadline, a worked example) that enhances understanding without going off-topic.</S1><S2>5</S2>",
   "model": "qwen4-35b",
   "finishReason": "stop",
-  "inputTokens": 1140,
-  "outputTokens": 230,
-  "totalTokens": 1370,
-  "elapsedMilliseconds": 35815
+  "inputTokens": 1194,
+  "outputTokens": 248,
+  "totalTokens": 1442,
+  "elapsedMilliseconds": 63142
 }

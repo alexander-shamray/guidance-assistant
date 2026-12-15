@@ -47,7 +47,7 @@ public static partial class MarkdownChunker
 
         yield return (Path(), blocks);
 
-        string Path() => string.Join(" > ", headings.Values.Prepend(document.Entry.Title));
+        string Path() => string.Join(GuidanceChunk.HeadingSeparator, headings.Values.Prepend(document.Entry.Title));
     }
 
     private static IEnumerable<string> Pack(List<string> blocks, ChunkingOptions options)

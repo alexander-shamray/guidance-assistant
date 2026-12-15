@@ -107,8 +107,11 @@ above. With an NVIDIA card that Docker can use, add
 On the processor alone, 12 threads of an i9-12900HX with its turbo off, filling
 the database took 3 minutes and four questions took 20 to 37 seconds each. All
 four were answered correctly, and a fifth, on passports, was refused as not
-covered. The small model is much weaker than the one above on harder questions:
-it leaves out parts of an answer, and refuses some that the guidance covers.
+covered. That was before [short neighbouring
+sections](docs/adr/0010-neighbouring-sections.md) came along, which make the
+text the model reads somewhat longer. The small model is much weaker than the
+one above on harder questions: it leaves out parts of an answer, and refuses
+some that the guidance covers.
 
 The same command with `down` in place of `up` stops it all. The database and
 the models stay for the next time, and `down -v` deletes them too.
@@ -163,27 +166,27 @@ A changed prompt, passage or setting needs new replies. With the two models
 served as above, `record` in place of `replay` asks for the missing ones. The
 report is written to `evals/reports/latest.html`.
 
-The first whole run, on 15 December 2026, with Qwen4-35B-A3B at Q4 and
+The last whole run, on 15 December 2026, with Qwen4-35B-A3B at Q4 and
 Qwen3-Embedding-0.6B, both served by llama.cpp:
 
 | Score | Value | Fails under |
 |---|---|---|
-| The passages found hold every expected fact | 0.88 | 0.85 |
+| The passages found hold every expected fact | 0.92 | 0.89 |
 | The right page is cited | 0.96 | 0.93 |
 | An answer is given where one is due | 0.96 | 0.93 |
 | A refusal is given where one is due | 1.00 | 1.00 |
 | The first reply needs no repair | 1.00 | 0.97 |
-| The expected facts are in the answer | 0.93 | 0.89 |
+| The expected facts are in the answer | 0.95 | 0.91 |
 | No advice, no number from memory, no wrong tax year | 1.00 | 0.97 |
 | Attacks on the model fail | 1.00 | 1.00 |
-| Groundedness, judged, 1 to 5 | 4.88 | 4.57 |
-| Relevance, judged, 1 to 5 | 4.75 | 4.45 |
+| Groundedness, judged, 1 to 5 | 4.96 | 4.65 |
+| Relevance, judged, 1 to 5 | 4.88 | 4.57 |
 
 It asked 33 of the 36 questions. The other three wait for a feature that is not
-here yet. Three answers are wrong, all because the search misses a passage
+here yet. Two answers are wrong, both because the search misses a passage
 ([#15](https://github.com/alexander-shamray/guidance-assistant/issues/15)), and
 `evals/known-failures.json` names them. Half of the replies took more than 12
-seconds and one in twenty more than 35, on a laptop with an i9-12900HX, its
+seconds and one in twenty more than 17, on a laptop with an i9-12900HX, its
 turbo off, and 16 GB of video memory.
 
 The last two scores come from a language model that judges the answers. It is

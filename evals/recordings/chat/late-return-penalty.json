@@ -1,10 +1,10 @@
 {
-  "request": "f6d8a5de591ff6ec0aa56964568bdc8dbe0ec9dfa3d0b1f285824aafca7d4192",
-  "text": "{\"covered\": true, \"answer\": \"The penalty for a late return starts at a fixed £100, which applies regardless of how late the return is. The further penalties build up over time: daily penalties of £10 per day (up to £900) only start after 3 months, and the 5%-of-tax-or-£300 charges only apply at 6 months and 12 months. So a return filed one day late would attract the initial £100 penalty only. Note that separate penalties and interest can apply if the tax itself is paid late, and all partners are penalised if a partnership return is late.\", \"confidence\": \"high\", \"citations\": [{\"documentId\": \"self-assessment-tax-returns/penalties\", \"quote\": \"an initial £100 penalty\"}, {\"documentId\": \"self-assessment-tax-returns/penalties\", \"quote\": \"after 3 months, additional daily penalties of £10 per day, up to a maximum of £900\"}, {\"documentId\": \"self-assessment-tax-returns/penalties\", \"quote\": \"after 6 months, a further penalty of 5% of the tax due or £300, whichever is greater\"}, {\"documentId\": \"self-assessment-tax-returns/penalties\", \"quote\": \"All partners will be charged a penalty if a partnership tax return is late.\"}]}",
+  "request": "c50eb8cae65cc416c7985b07a16e42835cd4fd051eb4f00cbc2c98e6487c98f6",
+  "text": "{\"covered\": true, \"answer\": \"A return filed one day late still counts as late, so the initial £100 penalty applies. The later penalties do not yet bite: additional daily penalties of £10 per day (up to £900) only start after 3 months, and the further 5% of tax due or £300 charge (whichever is greater) only applies after 6 months, with another 5% or £300 after 12 months. Any penalty must be paid within 30 days of the date on the penalty notice. Note that different penalties apply if you use Making Tax Digital for Income Tax, and all partners are charged if a partnership return is late.\", \"confidence\": \"high\", \"citations\": [{\"documentId\": \"self-assessment-tax-returns/penalties\", \"quote\": \"an initial £100 penalty\"}, {\"documentId\": \"self-assessment-tax-returns/penalties\", \"quote\": \"after 3 months, additional daily penalties of £10 per day, up to a maximum of £900\"}, {\"documentId\": \"self-assessment-tax-returns/penalties\", \"quote\": \"after 6 months, a further penalty of 5% of the tax due or £300, whichever is greater\"}, {\"documentId\": \"self-assessment-tax-returns/penalties\", \"quote\": \"You must pay within 30 days of the date on the penalty notice.\"}, {\"documentId\": \"self-assessment-tax-returns/penalties\", \"quote\": \"If you use Making Tax Digital for Income Tax different penalties apply for updates, returns and payments.\"}]}",
   "model": "qwen4-35b",
   "finishReason": "stop",
-  "inputTokens": 1214,
-  "outputTokens": 302,
-  "totalTokens": 1516,
-  "elapsedMilliseconds": 11899
+  "inputTokens": 1370,
+  "outputTokens": 355,
+  "totalTokens": 1725,
+  "elapsedMilliseconds": 13467
 }

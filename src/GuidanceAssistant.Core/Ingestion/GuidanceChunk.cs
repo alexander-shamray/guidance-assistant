@@ -11,7 +11,15 @@ namespace GuidanceAssistant.Core.Ingestion;
 /// <param name="HeadingPath">The document's title and the headings above the passage.</param>
 public sealed record GuidanceChunk(string Id, string DocumentId, string HeadingPath, string Text)
 {
+    public const string HeadingSeparator = " > ";
+
     public string TextToEmbed => Embedded(HeadingPath, Text);
+
+    /// <summary>The heading path without its last heading, and the title itself where it is all there is.</summary>
+    public string HeadingsAbove =>
+        HeadingPath.LastIndexOf(HeadingSeparator, StringComparison.Ordinal) is >= 0 and int last
+            ? HeadingPath[..last]
+            : HeadingPath;
 
     public static string IdOf(string documentId, string headingPath, string text)
     {

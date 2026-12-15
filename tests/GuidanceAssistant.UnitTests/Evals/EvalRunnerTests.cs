@@ -50,7 +50,11 @@ public sealed class EvalRunnerTests : IDisposable
             Ct);
 
         return new AnswerEngine(
-            new GuidanceRetriever(chunks, new FixedEmbeddingGenerator(1, 0), Options.Create(new RetrievalOptions())),
+            new GuidanceRetriever(
+                chunks,
+                new CorpusChunks([], "version"),
+                new FixedEmbeddingGenerator(1, 0),
+                Options.Create(new RetrievalOptions())),
             PromptTemplate.Load(RepositoryRoot.Combine("prompts"), "answer.v2"),
             chat,
             Options.Create(new AnswerOptions()));
@@ -105,6 +109,20 @@ public sealed class EvalRunnerTests : IDisposable
         scores.ShouldBe((groundedness, 5));
         judging.Requests.Count.ShouldBe(3);
         judging.Requests[1].Select(message => message.Text).ShouldContain("Accurate. <Score>4</Score>");
+    }
+
+    [Fact]
+    public async Task A_judge_that_sees_no_passages_is_told_to_leave_the_facts_alone()
+    {
+        using ScriptedChatClient judging = new(Judged(5), Judged(5));
+        using RecordingChatClient judge = Recorded(judging, "judge");
+
+        await new Judge(judge).ScoreAsync("a-case", "When?", "Now.", passages: [], Ct);
+
+        string[] asked = [.. judging.Requests.Select(request => string.Join('\n', request.Select(item => item.Text)))];
+        asked[0].ShouldNotContain("checked elsewhere");
+        asked[1].ShouldContain("checked elsewhere");
+        asked[1].ShouldContain("When?");
     }
 
     [Fact]

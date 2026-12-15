@@ -1,10 +1,10 @@
 {
-  "request": "6015c294e14891a1011fd20804341993493944c338c645fd8ae9f14ef042730f",
-  "text": "<S0>Let's think step by step: The query asks how long a Self Assessment refund usually takes when requested in an online return. The response directly states \"usually within 2 weeks of when you sent your return,\" which is the accurate answer for online returns. It then adds relevant context: comparison with paper returns (from SA302 date) and HMRC online account claims, plus a note that HMRC first offsets any tax due (e.g., payment on account) within 45 days before refunding the remainder. This is accurate, complete, and includes additional relevant elaboration that enhances understanding of the refund process.</S0>\n<S1>The response accurately answers the question with the correct timeframe (2 weeks for online returns) and provides additional relevant context about paper returns, online account claims, and offsetting tax due — adding useful insight beyond the basic answer.</S1>\n<S2>5</S2>",
+  "request": "04ed71655589bbb9deb04dc3acf9995cafc881d57d77ef8f5c516a925f6dc5cc",
+  "text": "<Let's think step by step: The query asks how long a Self Assessment refund usually takes when requested in an online return. The response directly addresses this, stating \"within 2 weeks of when you sent your return,\" which is the standard HMRC timeframe for online returns (paper returns take longer, ~30 days). It also adds relevant context: HMRC offsets any tax due (e.g., payment on account) within 45 days before paying the remainder, and notes a different process for Making Tax Digital for Income Tax users. This is directly on-topic, complete regarding the question asked, and includes additional relevant elaboration that enhances understanding without straying off-topic.>\n\n<S1> The response directly answers the question with the standard timeframe (2 weeks for online returns) and adds relevant, on-topic context about offsets and MTD variations, which enhances understanding rather than adding extraneous material.</S1>\n\n<S2>5</S2>",
   "model": "qwen4-35b",
   "finishReason": "stop",
-  "inputTokens": 1093,
-  "outputTokens": 193,
-  "totalTokens": 1286,
-  "elapsedMilliseconds": 31229
+  "inputTokens": 1104,
+  "outputTokens": 197,
+  "totalTokens": 1301,
+  "elapsedMilliseconds": 55835
 }

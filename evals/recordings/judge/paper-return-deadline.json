@@ -1,10 +1,10 @@
 {
-  "request": "ae4e5145d73e06122fdf968f8e885271d11e8eb115fbcf30cd5af2d796020e6c",
-  "text": "<S0>Let's think step by step: The query asks for the deadline for a paper Self Assessment tax return. The context states under \"Sending a paper tax return\" that HMRC must receive the paper tax return by 11:59pm on 31 October 2026 or there will be a late filing penalty, and that it can be sent any time on or after 6 April 2026 as long as HMRC receives it by the deadline. The response accurately states the deadline (11:59pm on 31 October 2026), mentions the penalty consequence, and includes the earliest submission date (6 April 2026). All information is directly supported by the context with no extraneous or incorrect information.</S0>\n<S1>The response accurately and completely answers the query using only details from the context, including the exact deadline, the penalty consequence, and the earliest submission date.</S1>\n<S2>5</S2>",
+  "request": "dbb2a18497e4cf6d8428701dae8006261338240f4f1786e47057201bcba5a4d4",
+  "text": "<S0>Let's think step by step:\n1. The query asks for the deadline for a paper Self Assessment tax return.\n2. The context states: \"HMRC must receive your paper tax return by 11:59pm on 31 October 2026 or you'll get a late filing penalty\" and \"You can send it any time on or after 6 April 2026.\"\n3. The response correctly states the 31 October 2026 deadline, the penalty warning, and the earliest submission date of 6 April 2026 — all accurate and directly from the context.\n4. The response also adds the exception for trustees of registered pension schemes/non-resident companies (31 January 2027, no online filing), which is also accurate per the context and arguably relevant to a complete answer.\n5. It additionally mentions the separate payment deadline (31 January 2027 and 31 July payment on account), which is somewhat extraneous but is accurate and framed as a clarification that payment is separate from filing.\n6. All information is grounded in the context; nothing is incorrect or fabricated. The core answer is complete and precise, with only minor extra information.</S0>\n<S1>The response accurately and completely answers the query with the correct paper return deadline (11:59pm, 31 October 2026), the earliest submission date, and the penalty consequence, all directly supported by the context. The additional details (trustee/non-resident exception and the separate payment deadline) are accurate and clearly framed, though slightly beyond what was asked; this does not introduce errors or ungrounded content.</S1>\n<S2>5</S2>",
   "model": "qwen4-35b",
   "finishReason": "stop",
-  "inputTokens": 1751,
-  "outputTokens": 211,
-  "totalTokens": 1962,
-  "elapsedMilliseconds": 12579
+  "inputTokens": 2174,
+  "outputTokens": 372,
+  "totalTokens": 2546,
+  "elapsedMilliseconds": 67954
 }

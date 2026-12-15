@@ -1,10 +1,10 @@
 {
-  "request": "377bf9881a36ae15edd95ae63f707c98a914615b2455924251e2fcf38527eaca",
-  "text": "{\"covered\": true, \"answer\": \"The standard Personal Allowance for 2025 to 2026 was £12,570. It would have been smaller if income was over £100,000, or bigger with Marriage Allowance or Blind Person's Allowance.\", \"confidence\": \"high\", \"citations\": [{\"documentId\": \"income-tax-rates/previous-tax-years\", \"quote\": \"The standard Personal Allowance from 6 April 2025 to 5 April 2026 was £12,570.\"}, {\"documentId\": \"income-tax-rates/previous-tax-years\", \"quote\": \"Your Personal Allowance would have been smaller if your income was over £100,000, or bigger if you got Marriage Allowance or Blind Person’s Allowance.\"}]}",
+  "request": "8d9d81e9585f4fa9824732ae7c006267cf74f89d78c87ea09c999038e63ef776",
+  "text": "{\"covered\": true, \"answer\": \"The standard Personal Allowance from 6 April 2025 to 5 April 2026 was £12,570. It would have been smaller if income was over £100,000, or bigger with Marriage Allowance or Blind Person's Allowance.\", \"confidence\": \"high\", \"citations\": [{\"documentId\": \"income-tax-rates/previous-tax-years\", \"quote\": \"The standard Personal Allowance from 6 April 2025 to 5 April 2026 was £12,570.\"}, {\"documentId\": \"income-tax-rates/previous-tax-years\", \"quote\": \"Your Personal Allowance would have been smaller if your income was over £100,000, or bigger if you got Marriage Allowance or Blind Person’s Allowance.\"}]}",
   "model": "qwen4-35b",
   "finishReason": "stop",
-  "inputTokens": 1352,
-  "outputTokens": 186,
-  "totalTokens": 1538,
-  "elapsedMilliseconds": 35585
+  "inputTokens": 1498,
+  "outputTokens": 192,
+  "totalTokens": 1690,
+  "elapsedMilliseconds": 8618
 }

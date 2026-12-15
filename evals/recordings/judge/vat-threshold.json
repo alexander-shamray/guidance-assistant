@@ -1,10 +1,10 @@
 {
-  "request": "1ad69bed721bc09b3a45110254d0b9c132457bbe32cc80dcd705a4ea82110d04",
-  "text": "<S0>Let's think step by step:\n1. The query asks at what turnover level one must register for VAT.\n2. The context states the threshold is £90,000 — both for the last 12 months and for the next 30 days expectation.\n3. The response correctly states the £90,000 threshold and both conditions.\n4. It also adds accurate supporting details: registration deadlines, effective dates, what counts as taxable turnover, voluntary registration, non-established taxable persons, and taking over a VAT-registered business.\n5. All of these details are supported by the context; nothing appears incorrect or fabricated.\n6. The response is somewhat more comprehensive than strictly needed, but the extra information is relevant to the question about turnover thresholds and is accurate. It doesn't introduce unrelated or incorrect information.\n7. The core answer (£90,000) is precise and complete, with all relevant context details included.</S0>\n<S1>The response accurately and completely answers the query with the correct £90,000 threshold, and all additional details (deadlines, effective dates, turnover calculation, voluntary registration, NETP and business takeover rules) are directly supported by the context with no errors or unrelated content.</S1>\n<S2>5</S2>",
+  "request": "81087b4d0f751cab1c3b6e5801af83cf12c7fd49ec53fe74f96e070308c4c4c5",
+  "text": "<S0>Let's think step by step:\n1. The query asks at what turnover level one must register for VAT.\n2. The context states the threshold is £90,000 — both for the last 12 months and for the expected next 30 days.\n3. The response correctly states the £90,000 threshold and both conditions.\n4. It also adds accurate supporting details: registration deadlines, effective dates, what counts as taxable turnover, voluntary registration, non-established taxable persons, and late registration consequences.\n5. All added information is accurate and drawn from the context, though it goes beyond the narrow question (some might consider it extraneous, but it is relevant and correct, providing completeness).\n6. No incorrect or unsupported information is present.\n\nThe response is accurate, complete, and grounded in the context. The extra details are relevant to the question of when/why registration is required, so it doesn't detract significantly.</S0>\n<S1>The response accurately states the £90,000 threshold for both the 12-month and 30-day forward-looking conditions, and all additional details (deadlines, effective dates, turnover calculation, voluntary registration, late registration) are correct and drawn directly from the context. It fully and accurately answers the query.</S1>\n<S2>5</S2>",
   "model": "qwen4-35b",
   "finishReason": "stop",
-  "inputTokens": 2128,
-  "outputTokens": 280,
-  "totalTokens": 2408,
-  "elapsedMilliseconds": 60686
+  "inputTokens": 2258,
+  "outputTokens": 290,
+  "totalTokens": 2548,
+  "elapsedMilliseconds": 36517
 }

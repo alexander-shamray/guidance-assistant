@@ -94,7 +94,8 @@ public sealed class Evaluation(string root)
                 new InMemoryCollectionOptions { Definition = ChunkRecord.Definition(embeddingModel.Dimensions) });
             await new Ingestor(chunks, embeddings, new NoIngestLog()).IngestAsync(documents, ct);
 
-            return new AnswerEngine(new GuidanceRetriever(chunks, embeddings, retrieval), prompt, chat, answers);
+            GuidanceRetriever retriever = new(chunks, CorpusChunks.Of(documents), embeddings, retrieval);
+            return new AnswerEngine(retriever, prompt, chat, answers);
         }
     }
 

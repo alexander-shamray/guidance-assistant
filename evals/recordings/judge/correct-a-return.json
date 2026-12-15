@@ -1,10 +1,10 @@
 {
-  "request": "75c20df5e256d2dfe413ea8a1dd5f06f9483fe2b62e94335f0742fe8d0362de9",
-  "text": "<S0>Let's think step by step:\n1. The query asks how long one has to correct a Self Assessment return.\n2. The context states: you can correct a tax return within 12 months of the Self Assessment deadline, online or by paper.\n3. The response states the 12-month window, mentions online/paper options, the MTD 12-month window from 31 January, the 72-hour wait before amending online, and what to do after 12 months (write to HMRC).\n4. All of these details are directly supported by the context — the 12-month rule, the 72-hour wait, the MTD provision, and the post-12-month options.\n5. The response is accurate, complete, and directly answers the question, with additional relevant context-grounded details rather than extraneous or incorrect information.</S0>\n<S1>The response accurately and completely answers the question using only context-supported details: the 12-month correction window, the 72-hour wait for online amendments, the MTD equivalent rule, and the option to write to HMRC after 12 months. No incorrect or unrelated information is introduced.</S1>\n<S2>5</S2>",
+  "request": "d20790257347643eec3bb044bab0443bb7dd0669d566e1c930c9f8f8d62da2dc",
+  "text": "<S0>Let's think step by step:\n1. The query asks how long someone has to correct a Self Assessment return.\n2. The context states: \"You can correct a tax return within 12 months of the Self Assessment deadline, online or by sending another paper return.\"\n3. The response correctly states the 12-month window and mentions both online and paper options.\n4. The response adds accurate supporting details from the context: the 72-hour wait for online returns, the MTD 31 January deadline, what to do if more than 12 months have passed (write to HMRC), the 2024-2025 example (31 January 2027), and commercial software guidance.\n5. All of these details are directly supported by the context and are relevant to the question about correcting a return.\n6. The response is accurate, complete, and well-grounded in the context without introducing incorrect or unrelated information.</S0>\n<S1>The response accurately and completely answers the query about the time limit for correcting a Self Assessment return (12 months from the deadline), and all additional details provided (72-hour wait, MTD deadline, what to do after 12 months, the example date, and software guidance) are directly supported by the context.</S1>\n<S2>5</S2>",
   "model": "qwen4-35b",
   "finishReason": "stop",
-  "inputTokens": 1995,
-  "outputTokens": 268,
-  "totalTokens": 2263,
-  "elapsedMilliseconds": 40536
+  "inputTokens": 2240,
+  "outputTokens": 291,
+  "totalTokens": 2531,
+  "elapsedMilliseconds": 78615
 }

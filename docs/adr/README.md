@@ -14,3 +14,4 @@ this list to the files.
 | [7](0007-structured-output.md) | A reply is data, and code checks it |
 | [8](0008-evaluation-in-ci.md) | Evaluation replays recorded model traffic |
 | [9](0009-own-gates.md) | Which of blueprint-backend's own gates run here |
+| [10](0010-neighbouring-sections.md) | Short sections beside a found one come along |

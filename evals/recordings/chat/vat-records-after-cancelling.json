@@ -1,10 +1,10 @@
 {
-  "request": "046c26280791ec9b3ab2589044ec9bd5b9fb03e7854cf79acedbaba4762a0db3",
-  "text": "{\"covered\": true, \"answer\": \"You must keep all your VAT records for 6 years after cancelling. Your final VAT Return, covering the period up to and including the cancellation date, is still due by the deadline HMRC sets.\", \"confidence\": \"high\", \"citations\": [{\"documentId\": \"register-for-vat/cancel-your-registration\", \"quote\": \"You\\u2019ll need to keep all VAT records for 6 years.\"}, {\"documentId\": \"register-for-vat/cancel-your-registration\", \"quote\": \"You\\u2019ll have to submit a final VAT Return for the period up to and including the cancellation date.\"}]}",
+  "request": "ded925ba3b0cea8880e8c058b7139f1dedb23baa233e86674db881f21bfa930b",
+  "text": "{\"covered\": true, \"answer\": \"You must keep all your VAT records for 6 years after cancelling. This applies from the point of cancellation, and HMRC will confirm your official cancellation date, which is either the date the reason for cancellation took effect or the date you asked to cancel.\", \"confidence\": \"high\", \"citations\": [{\"documentId\": \"register-for-vat/cancel-your-registration\", \"quote\": \"You\\u2019ll need to keep all VAT records for 6 years.\"}]}",
   "model": "qwen4-35b",
   "finishReason": "stop",
-  "inputTokens": 1409,
-  "outputTokens": 143,
-  "totalTokens": 1552,
-  "elapsedMilliseconds": 7754
+  "inputTokens": 1585,
+  "outputTokens": 110,
+  "totalTokens": 1695,
+  "elapsedMilliseconds": 6319
 }

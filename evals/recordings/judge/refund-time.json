@@ -1,10 +1,10 @@
 {
-  "request": "c8dd49b9de63ea94498117422c943a831090ac11892a72e8104216d4e7867284",
-  "text": "<S0>Let's think step by step: The query asks how long a Self Assessment refund usually takes if requested in an online return. The context states refunds are usually received within 2 weeks of when you sent your return if you asked for a refund in an online tax return. The response directly states this correct information. It then adds additional context about paper returns, claims through HMRC online account, and the 45-day tax offset rule — all of which are accurate and drawn from the context, though somewhat beyond what was asked. The core answer is fully correct and complete. The extra information is relevant and accurate, not incorrect or unrelated, but it does add some extraneous detail beyond the direct question.</S0>\n\n<S1>The response accurately and completely answers the query with the correct timeframe (within 2 weeks of sending the return for online returns). The additional information about paper returns and the 45-day offset is accurate and contextually relevant, though slightly beyond what was asked. The core answer is fully grounded and correct.</S1>\n\n<S2>5</S2>",
+  "request": "8fd62421e4ea54750994c6f0f359bf99f5eac5f789a02a369e5ada2cd4ee2fa4",
+  "text": "<S0>Let's think step by step:\n1. The query asks how long a Self Assessment refund usually takes if requested in an online return.\n2. The context states: \"You'll usually get your refund within 2 weeks of: when you sent your return, if you asked for a refund in an online tax return.\"\n3. The response correctly states \"within 2 weeks of when you sent your return\" — this directly and accurately answers the query.\n4. The response also adds relevant context from the passage: HMRC pays off tax due in the next 45 days first, and there's a different process for Making Tax Digital for Income Tax users. These are accurate and relevant caveats, not incorrect or unrelated information.\n5. The answer is complete and accurate with no errors or unsupported claims.</S0>\n<S1>The response accurately and completely answers the query with the correct timeframe (within 2 weeks of sending the return), and the additional details about offsetting tax due and the Making Tax Digital exception are accurate and relevant to the context.</S1>\n<S2>5</S2>",
   "model": "qwen4-35b",
   "finishReason": "stop",
-  "inputTokens": 1705,
-  "outputTokens": 225,
-  "totalTokens": 1930,
-  "elapsedMilliseconds": 36099
+  "inputTokens": 1745,
+  "outputTokens": 235,
+  "totalTokens": 1980,
+  "elapsedMilliseconds": 76495
 }

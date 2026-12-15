@@ -1,10 +1,10 @@
 {
-  "request": "4d0ab544aad02baf0abb99937fa3ee81fcf0795cd71508419267d7b47dd8c403",
-  "text": "{\"covered\": true, \"answer\": \"You must tell HMRC by 5 October if you need to complete a tax return for the previous year and you have not sent a tax return before. You can do this by registering for Self Assessment. If you register after 5 October 2026, HMRC will send you a letter or email setting a different deadline, which will be 3 months from the date on that letter or email. You must still pay any tax you owe by 11:59pm on 31 January 2027 or you'll get a penalty.\", \"confidence\": \"high\", \"citations\": [{\"documentId\": \"self-assessment-tax-returns/deadlines\", \"quote\": \"You must tell HMRC by 5 October if you need to complete a tax return for the previous year and you have either:\"}, {\"documentId\": \"self-assessment-tax-returns/deadlines\", \"quote\": \"not sent a tax return before\"}, {\"documentId\": \"self-assessment-tax-returns/deadlines\", \"quote\": \"this will be 3 months from the date on the letter or email.\"}, {\"documentId\": \"self-assessment-tax-returns/deadlines\", \"quote\": \"You must still pay the tax you owe by 11:59pm on 31 January 2027 or you\\u2019ll get a penalty.\"}]}",
+  "request": "6d9f0ee9a6aafb039e7b9f5cc5eeacd8073817e57367a95d036268023191558a",
+  "text": "{\"covered\": true, \"answer\": \"You must tell HMRC by 5 October if you need to complete a tax return for the previous year and you have not sent a tax return before. You can do this by registering for Self Assessment. If you register after 5 October 2026, HMRC will send you a letter or email setting a different deadline, which will be 3 months from the date on that letter or email. You must still pay any tax you owe by 11:59pm on 31 January 2027 or you'll get a penalty.\", \"confidence\": \"high\", \"citations\": [{\"documentId\": \"self-assessment-tax-returns/deadlines\", \"quote\": \"You must tell HMRC by 5 October if you need to complete a tax return for the previous year and you have either:\"}, {\"documentId\": \"self-assessment-tax-returns/deadlines\", \"quote\": \"not sent a tax return before\"}, {\"documentId\": \"self-assessment-tax-returns/deadlines\", \"quote\": \"You can tell HMRC by registering for Self Assessment.\"}, {\"documentId\": \"self-assessment-tax-returns/deadlines\", \"quote\": \"HMRC will send you a letter or email with a different deadline to send your tax return by - this will be 3 months from the date on the letter or email.\"}, {\"documentId\": \"self-assessment-tax-returns/deadlines\", \"quote\": \"You must still pay the tax you owe by 11:59pm on 31 January 2027 or you\\u2019ll get a penalty.\"}]}",
   "model": "qwen4-35b",
   "finishReason": "stop",
-  "inputTokens": 1234,
-  "outputTokens": 303,
-  "totalTokens": 1537,
-  "elapsedMilliseconds": 12672
+  "inputTokens": 1444,
+  "outputTokens": 354,
+  "totalTokens": 1798,
+  "elapsedMilliseconds": 13143
 }

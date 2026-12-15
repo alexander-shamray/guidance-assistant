@@ -61,6 +61,7 @@ public sealed class AnswerEngineTests : IAsyncLifetime
     private AnswerEngine Engine(IChatClient chat, double maxDistance = 0.5) => new(
         new GuidanceRetriever(
             _chunks,
+            new CorpusChunks([], "version"),
             _embeddings,
             Options.Create(new RetrievalOptions { MaxDistance = maxDistance })),
         PromptTemplate.Load(RepositoryRoot.Combine("prompts"), "answer.v2"),
