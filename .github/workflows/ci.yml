@@ -35,6 +35,13 @@ jobs:
       - run: dotnet format --no-restore --verify-no-changes
       - run: dotnet build --no-restore --configuration Release
       - run: dotnet test --no-build --configuration Release
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+      # Every project built into artifacts/ and none left a bin/ or obj/ of its own:
+      # .github/output-gate/README.md owns the claim. It reads what the build above left.
+      - name: The output gate
+        run: python .github/output-gate/output_gate.py
 
   image:
     runs-on: ubuntu-latest
@@ -65,3 +72,109 @@ jobs:
           docker run --rm --volume "$PWD:/repo"
           ghcr.io/gitleaks/gitleaks@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f
           git /repo --redact --verbose
+
+  # The harness suite, as blueprint-frontend's `harness` job runs it: Linux on every pull request, Windows and macOS
+  # where `harness-legs.py` says the change reaches them (docs/harness-boundaries.md, *The harness legs decision*).
+  # A leg that does not test still reports its check.
+  harness:
+    name: harness (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    steps:
+      # Depth 2 keeps the merge commit's parents, which the decision below compares.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+      - name: Decide whether this leg tests
+        id: reach
+        if: runner.os != 'Linux'
+        shell: bash
+        run: python .claude/scripts/harness-legs.py >> "$GITHUB_OUTPUT"
+      # The suite fails rather than skips on a missing jq. Ubuntu's image has it; the other two install it, retried
+      # and bounded, since the package comes from outside the repository.
+      - name: Install jq on Windows
+        if: runner.os == 'Windows' && steps.reach.outputs.test != 'false'
+        timeout-minutes: 20
+        shell: bash
+        run: |
+          for attempt in 1 2 3; do
+            timeout 6m choco install jq --no-progress -y && exit 0
+            echo "jq's install failed (attempt $attempt)." >&2
+            sleep 10
+          done
+          exit 1
+      - name: Install jq on macOS
+        if: runner.os == 'macOS' && steps.reach.outputs.test != 'false'
+        timeout-minutes: 20
+        shell: bash
+        run: |
+          # macOS has no GNU timeout; an alarm set before exec outlives it and ends the install.
+          for attempt in 1 2 3; do
+            perl -e 'alarm shift; exec @ARGV or die "exec: $!\n"' 360 brew install jq && exit 0
+            echo "jq's install failed (attempt $attempt)." >&2
+            sleep 10
+          done
+          exit 1
+      - name: The suite
+        if: runner.os == 'Linux' || steps.reach.outputs.test != 'false'
+        shell: bash
+        run: |
+          bash --version | head -n 1
+          python .claude/scripts/shard-harness-suite.py
+
+  # Three gates of every target's that gates.yml does not run, each owned by its README under .github/: the
+  # workflow lint, the issue-form gate and the plan-size gate. The issue-form gate reads the labels, so the token
+  # reads the issues too.
+  workflow-lint:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+      # Pinned by version and checked against its release's published digest.
+      - name: Install actionlint
+        env:
+          ACTIONLINT_VERSION: 1.7.12
+          ACTIONLINT_SHA256: 8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8
+        run: |
+          curl -sSfL --retry 5 --retry-all-errors --retry-delay 5 -o actionlint.tar.gz \
+            "https://github.com/rhysd/actionlint/releases/download/v${ACTIONLINT_VERSION}/actionlint_${ACTIONLINT_VERSION}_linux_amd64.tar.gz"
+          echo "${ACTIONLINT_SHA256}  actionlint.tar.gz" | sha256sum --check --strict
+          tar -xzf actionlint.tar.gz actionlint
+      # A lint that passes every workflow says nothing until it has been seen to fail one. The fixture reads a step
+      # that does not exist, and the message is matched so a failure for another reason does not count.
+      - name: The linter fails a broken reference
+        run: |
+          if ./actionlint .github/workflow-lint/broken-reference.yml > fixture.out; then
+            echo "actionlint passed the broken fixture"
+            exit 1
+          fi
+          grep -F 'property "absent" is not defined' fixture.out
+      - name: Lint every workflow
+        run: ./actionlint
+      - name: Every issue-form choice is its owner's word and a label here
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -o pipefail
+          gh label list --repo "$GITHUB_REPOSITORY" --limit 1000 --json name |
+            python .github/issue-form-gate/issue_form_gate.py
+      # The gate fails on a missing plans directory, and this repository keeps its plans elsewhere.
+      - name: Every plan written after the planning rule is under its size
+        if: hashFiles('docs/superpowers/plans/**') != ''
+        run: python .github/plan-size-gate/plan_size_gate.py

@@ -20,13 +20,29 @@ The decisions behind the code are in `docs/adr/`.
 
 ## Ship checks
 
-None. CI runs every check the repository has: `build`, which checks the
-format, builds and tests, and `secrets`, which scans the history.
+Selected by what the diff touched:
 
-The required checks, which `/ship` step 6's wait holds the list to:
-`harness-drift`. It is the only one until the pull request that adds the
-harness suite's job names the whole list here. There is no change contract, so
-no `locality-gate`, and step 5 runs no locality read.
+- **`dotnet format --verify-no-changes`, `dotnet build` and `dotnet test`**
+  whenever the change reaches `src/**`, `tests/**`, `prompts/**` or a file the
+  build reads (`Directory.*.props`, `global.json`, `nuget.config`,
+  `.editorconfig`). The integration tests start SQL Server in a container, so
+  Docker has to be running. A change to documents alone runs none of them and
+  says so.
+- **A change to `src/GuidanceAssistant.Api/Dockerfile`, `.dockerignore` or
+  `deploy/**`** is covered by CI's `image` job, which builds the image and
+  starts it; the pull request body says it was not run here, or how it was.
+- **A change under `.claude/`** runs the harness's own suite over
+  `.claude/scripts`, by the command `ship.md`'s `allowed-tools` grants for it.
+
+The checks `/ship` step 6's wait requires: `build`, `closure-gate`,
+`comment-gate`, `commit-gate`, `duplication-gate`, `gate-suites`,
+`harness (macos-latest)`, `harness (ubuntu-latest)`,
+`harness (windows-latest)`, `harness-drift`, `image`, `secrets` and
+`workflow-lint`. The evaluation's replay joins them in the pull request that
+adds it. The ruleset on `main` is the owner's to apply; a check is added here
+first, so the wait is not short of the ruleset, and no gate compares the two.
+There is no change contract, so no `locality-gate`, and step 5 runs no
+locality read.
 
 ## Residuals
 
