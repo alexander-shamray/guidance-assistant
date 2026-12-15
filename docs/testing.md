@@ -52,10 +52,10 @@ and what a library promises in its own documentation.
 
 ## Running a gate on its own
 
-The gates under `.github/` run in CI, the `gates` job of
-`.github/workflows/gates.yml` on every pull request. Each one's `README.md` owns
-its claim; these run one on a branch before it is pushed, from the repository's
-root.
+The gates under `.github/` run in CI on every pull request: most in
+`.github/workflows/gates.yml`, and the rest in `ci.yml`, the output gate after
+its build. Each one's `README.md` owns its claim. These run one on a branch
+before it is pushed, from the repository's root.
 
 ```bash
 # The comments the branch adds keep the style guide's rule.

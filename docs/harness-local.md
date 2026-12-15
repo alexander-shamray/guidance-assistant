@@ -35,14 +35,14 @@ Selected by what the diff touched:
   `.claude/scripts`, by the command `ship.md`'s `allowed-tools` grants for it.
 
 The checks `/ship` step 6's wait requires: `build`, `closure-gate`,
-`comment-gate`, `commit-gate`, `duplication-gate`, `gate-suites`,
-`harness (macos-latest)`, `harness (ubuntu-latest)`,
-`harness (windows-latest)`, `harness-drift`, `image`, `secrets` and
-`workflow-lint`. The evaluation's replay joins them in the pull request that
-adds it. The ruleset on `main` is the owner's to apply; a check is added here
-first, so the wait is not short of the ruleset, and no gate compares the two.
-There is no change contract, so no `locality-gate`, and step 5 runs no
-locality read.
+`comment-gate`, `commit-gate`, `duplication-gate`, `harness (macos-latest)`,
+`harness (ubuntu-latest)`, `harness (windows-latest)`, `harness-drift`, `image`,
+`secrets` and `workflow-lint`. The evaluation's replay joins them in the pull
+request that adds it. The ruleset on `main` is the owner's to apply; a check is
+added here first, so the wait is not short of the ruleset, and no gate compares
+the two. There is no change contract, so `locality-gate` posts a pass with
+nothing to judge and is not in the list, and step 5 runs no locality read. Nor
+is `gate-suites`, which `gates.yml` keeps out of any ruleset.
 
 ## Residuals
 

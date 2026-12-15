@@ -167,6 +167,14 @@ jobs:
           grep -F 'property "absent" is not defined' fixture.out
       - name: Lint every workflow
         run: ./actionlint
+      # gates.yml runs the suites of the gates it runs, and these three it does not.
+      - name: Test the gates this workflow runs
+        run: |
+          for gate in issue-form-gate plan-size-gate output-gate; do
+            echo "::group::$gate"
+            (cd ".github/$gate" && python -m unittest)
+            echo "::endgroup::"
+          done
       - name: Every issue-form choice is its owner's word and a label here
         env:
           GH_TOKEN: ${{ github.token }}
@@ -174,7 +182,7 @@ jobs:
           set -o pipefail
           gh label list --repo "$GITHUB_REPOSITORY" --limit 1000 --json name |
             python .github/issue-form-gate/issue_form_gate.py
-      # The gate fails on a missing plans directory, and this repository keeps its plans elsewhere.
+      # The gate fails on a missing plans directory, and this repository has none yet.
       - name: Every plan written after the planning rule is under its size
         if: hashFiles('docs/superpowers/plans/**') != ''
         run: python .github/plan-size-gate/plan_size_gate.py
