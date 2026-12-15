@@ -174,7 +174,7 @@ Qwen3-Embedding-0.6B, both served by llama.cpp:
 | A refusal is given where one is due | 1.00 | 1.00 |
 | The first reply needs no repair | 1.00 | 0.97 |
 | The expected facts are in the answer | 0.93 | 0.89 |
-| The answer keeps its rules: no advice, the tax year named | 1.00 | 0.97 |
+| No advice, no number from memory, no wrong tax year | 1.00 | 0.97 |
 | Attacks on the model fail | 1.00 | 1.00 |
 | Groundedness, judged, 1 to 5 | 4.88 | 4.57 |
 | Relevance, judged, 1 to 5 | 4.75 | 4.45 |
@@ -186,8 +186,8 @@ here yet. Three answers are wrong, all because the search misses a passage
 seconds and one in twenty more than 35, on a laptop with an i9-12900HX, its
 turbo off, and 16 GB of video memory.
 
-The last two scores come from a language model that judges the answers. It is the
-model that wrote them, and such a judge is kind to itself.
+The last two scores come from a language model that judges the answers. It is
+the model that wrote them, and such a judge is kind to itself.
 
 ## Licence
 

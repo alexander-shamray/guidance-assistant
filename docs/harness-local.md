@@ -23,12 +23,16 @@ The decisions behind the code are in `docs/adr/`.
 Selected by what the diff touched:
 
 - **`dotnet format --verify-no-changes`, `dotnet build` and `dotnet test`**
-  whenever the change reaches `src/**`, `tests/**`, `prompts/**` or a file the
-  build reads (`Directory.*.props`, `global.json`, `nuget.config`,
-  `.editorconfig`). The integration tests start SQL Server in a container, so
-  Docker has to be running. A change to `docs/adr/**` runs the unit tests, which
-  hold the index to the files. A change to other documents alone runs none of
-  them and says so.
+  whenever the change reaches `src/**`, `tools/**`, `tests/**`, `prompts/**`,
+  `evals/**`, `data/**` or a file the build reads (`Directory.*.props`,
+  `global.json`, `nuget.config`, `.editorconfig`). The integration tests start
+  SQL Server in a container, so Docker has to be running. A change to
+  `docs/adr/**` runs the unit tests, which hold the index to the files. A change
+  to other documents alone runs none of them and says so.
+- **`dotnet run --project tools/GuidanceAssistant.Evals -- replay`** for the
+  same paths. It calls no model. A request that has no recording fails it, and
+  then `record` needs the two models the README names, so a run without them
+  stops there and says so.
 - **A change to `src/GuidanceAssistant.Api/Dockerfile`, `.dockerignore` or
   `deploy/**`** is covered by CI's `image` job, which builds the image and
   starts it; the pull request body says it was not run here, or how it was.
@@ -40,12 +44,12 @@ which GitHub posts and which fails on a new alert of an error or of high
 severity, `codeql (actions)`, `codeql (csharp)`, `codeql (upload)`,
 `comment-gate`, `commit-gate`, `duplication-gate`, `harness (macos-latest)`,
 `harness (ubuntu-latest)`, `harness (windows-latest)`, `harness-drift`, `image`,
-`secrets` and `workflow-lint`. The evaluation's replay joins them in the pull
-request that adds it. The ruleset on `main` is the owner's to apply; a check is
-added here first, so the wait is not short of the ruleset, and no gate compares
-the two. There is no change contract, so `locality-gate` posts a pass with
-nothing to judge and is not in the list, and step 5 runs no locality read. Nor
-is `gate-suites`, which `gates.yml` keeps out of any ruleset.
+`secrets` and `workflow-lint`. The evaluation's replay is a step of `build`. The
+ruleset on `main` is the owner's to apply; a check is added here first, so the
+wait is not short of the ruleset, and no gate compares the two. There is no
+change contract, so `locality-gate` posts a pass with nothing to judge and is
+not in the list, and step 5 runs no locality read. Nor is `gate-suites`, which
+`gates.yml` keeps out of any ruleset.
 
 ## Residuals
 
