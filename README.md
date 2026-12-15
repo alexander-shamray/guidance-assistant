@@ -182,7 +182,7 @@ Qwen3-Embedding-0.6B, both served by llama.cpp:
 It asked 33 of the 36 questions. The other three wait for a feature that is not
 here yet. Three answers are wrong, all because the search misses a passage
 ([#15](https://github.com/alexander-shamray/guidance-assistant/issues/15)), and
-`evals/known-failures.json` names them. Half of the answers took more than 12
+`evals/known-failures.json` names them. Half of the replies took more than 12
 seconds and one in twenty more than 35, on a laptop with an i9-12900HX, its
 turbo off, and 16 GB of video memory.
 

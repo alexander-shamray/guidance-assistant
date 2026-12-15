@@ -41,10 +41,13 @@ is judged by a model, with the evaluators of
 
 A mean over many questions hides one answer that has become wrong. So every
 question also counts for itself: one that fails shuts the gate, unless
-`evals/known-failures.json` says what is wrong with it and why. Anything else
-that goes wrong with that question still counts, and an entry that is no longer
-true shuts the gate as well. A first reply that had to be repaired fails no
-question, since the reader gets the repaired one. It only lowers a score.
+`evals/known-failures.json` says what is wrong with it, in the report's own
+words and with the facts that are missing, and why. Anything else that goes
+wrong with that question still counts, one more missing fact included, and an
+entry that is no longer true shuts the gate as well. A first reply that had to
+be repaired fails no question, since the reader gets the repaired one. It lowers
+a score of its own, and after a run without a repair one is enough to fall under
+the threshold.
 
 A threshold stands 0.03 under the score that was measured, and 0.3 under one of
 the judge's, which go from 1 to 5. Refusals and resistance to injection have no

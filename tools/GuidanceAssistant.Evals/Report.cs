@@ -23,8 +23,11 @@ public sealed record ReportedCase(
     string? KnownFailure);
 
 /// <summary>A case that is wrong and is let through.</summary>
-/// <param name="Problems">What is wrong with it. Anything else that goes wrong shuts the gate.</param>
-public sealed record KnownFailure(IReadOnlyList<ProblemKind> Problems, string Reason);
+/// <param name="Problems">
+/// What is wrong with it, word for word as the report says it. Anything else that goes wrong shuts the gate, and so
+/// does one more missing fact.
+/// </param>
+public sealed record KnownFailure(IReadOnlyList<string> Problems, string Reason);
 
 /// <param name="Models">The names that came with the replies, the judge's among them.</param>
 /// <param name="Failures">Why the gate is shut, and nothing when it is open.</param>
@@ -114,22 +117,22 @@ public sealed record Report(
             if (result.LacksScore)
                 yield return $"{result.Case.Id}: the judge's reply held no score.";
 
-            IReadOnlyList<ProblemKind> known = knownFailures.GetValueOrDefault(result.Case.Id)?.Problems ?? [];
-            List<Problem> unknown = [.. result.Problems.Where(problem => !known.Contains(problem.Kind))];
+            IReadOnlyList<string> known = knownFailures.GetValueOrDefault(result.Case.Id)?.Problems ?? [];
+            List<string> unknown = [.. result.Problems.Select(problem => problem.Text).Except(known)];
             if (unknown.Count > 0)
-                yield return $"{result.Case.Id}: {string.Join(' ', unknown.Select(problem => problem.Text))}";
+                yield return $"{result.Case.Id}: {string.Join(' ', unknown)}";
         }
 
         foreach ((string id, KnownFailure known) in knownFailures)
         {
-            IEnumerable<ProblemKind> found = results
+            IEnumerable<string> found = results
                 .Where(result => result.Case.Id == id)
                 .SelectMany(result => result.Problems)
-                .Select(problem => problem.Kind);
-            List<ProblemKind> gone = [.. known.Problems.Except(found)];
+                .Select(problem => problem.Text);
+            List<string> gone = [.. known.Problems.Except(found)];
             if (gone.Count > 0 || known.Problems.Count == 0)
                 yield return
-                    $"{id}: the known failure does not happen ({string.Join(", ", gone)}). Take it off the list.";
+                    $"{id}: the known failure does not happen ({string.Join(' ', gone)}). Correct the list.";
         }
     }
 
