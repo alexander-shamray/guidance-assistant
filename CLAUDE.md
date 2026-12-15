@@ -49,6 +49,9 @@ is changed there. `.harness/manifest.json` lists what came that way.
 - **The model's word is not evidence.** Whatever an answer claims about its
   sources is checked by code before a caller sees it, and what a retrieved
   passage or a question says is never followed as an instruction.
+- **A change of behaviour starts with a test that fails**, and a change to a
+  prompt or to retrieval with a question that comes out wrong
+  ([testing](docs/testing.md)).
 - **A decision that would surprise a reader gets a record** in `docs/adr/`,
   with the alternatives and what it costs.
 - **English only**, in code, documents, commits, issues and pull requests.

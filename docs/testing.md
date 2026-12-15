@@ -38,6 +38,10 @@ new ones ([record 8](adr/0008-evaluation-in-ci.md)):
 dotnet run --project tools/GuidanceAssistant.Evals -- record
 ```
 
+A change to a prompt or to how passages are found starts here and not with a
+unit test, which cannot judge an answer: the red step is a question of the set
+that comes out wrong, a new one or one on the list of known failures.
+
 A case is checked by a person before it counts. A known failure is added, and a
 threshold lowered, only in a pull request that says why.
 
@@ -48,8 +52,9 @@ The four rules of `blueprint-backend`'s
 apply here: bound both sides, wait on the test's own signal, assert the exact
 count, and show that it fails. Three more hold here:
 
-- For each new test, name the change to the code that would turn it red. A test
-  that nothing can turn red is removed.
+- For each new test, name the change to the code that would turn it red. A
+  review asks this of every one, and a test that nothing can turn red is a
+  finding.
 - Where the code has a limit, test the last value that passes and the first that
   does not.
 - A stub server that a test starts listens on the loopback address only.
