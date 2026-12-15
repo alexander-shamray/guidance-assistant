@@ -180,10 +180,10 @@ jobs:
           grep -F 'property "absent" is not defined' fixture.out
       - name: Lint every workflow
         run: ./actionlint
-      # gates.yml runs the suites of the gates it runs, and these three it does not.
+      # gates.yml runs the suites of the gates it runs, and these four it does not.
       - name: Test the gates this workflow runs
         run: |
-          for gate in issue-form-gate plan-size-gate output-gate; do
+          for gate in issue-form-gate plan-size-gate output-gate main-red-guard; do
             echo "::group::$gate"
             (cd ".github/$gate" && python -m unittest)
             echo "::endgroup::"
