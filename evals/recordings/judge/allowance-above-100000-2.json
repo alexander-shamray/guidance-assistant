@@ -1,0 +1,10 @@
+{
+  "request": "08a7d10fd9fde5668b8e6c3cb87045befb501835b9f9a917705b2be76c6a72b5",
+  "text": "<S0>Let's think step by step:\n1. The query asks what happens to the Personal Allowance if someone earns more than £100,000.\n2. The response explains the reduction mechanism: £1 reduced for every £2 of adjusted net income above £100,000.\n3. It provides the threshold where the allowance reaches zero (£125,140).\n4. It mentions the standard Personal Allowance amount (£12,570).\n5. It adds a note about tax bands not being specified in the passages.\n6. The response directly addresses the question with accurate information about how the Personal Allowance is affected.\n7. It includes additional context about the standard allowance and the point at which it reaches zero, which provides useful elaboration.\n8. The response appears complete and includes relevant insights about the implications of the reduction.</S0>\n\n<S1>The response fully addresses the question by explaining the reduction mechanism (£1 for every £2 above £100,000), provides the threshold where the allowance reaches zero (£125,140), mentions the standard allowance amount, and adds context about tax bands. This constitutes a comprehensive response with relevant insights that enhance understanding.</S1>\n\n<S2>5</S2>",
+  "model": "qwen4-35b",
+  "finishReason": "stop",
+  "inputTokens": 1082,
+  "outputTokens": 279,
+  "totalTokens": 1361,
+  "elapsedMilliseconds": 33356
+}

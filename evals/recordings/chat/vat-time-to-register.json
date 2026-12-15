@@ -1,0 +1,10 @@
+{
+  "request": "38e666430d1e6cab18de561353150e3cc36b2eaeefac629b01f979af4f31df2c",
+  "text": "{\"covered\": true, \"answer\": \"It depends on which way you went over. If your total taxable turnover for the last 12 months goes over £90,000, you must register within 30 days of the end of the month in which you crossed the threshold, and your registration takes effect on the first day of the second month after you went over. For example, if turnover first passed the threshold on 15 July, you register by 30 August and registration is effective 1 September. If instead you expect turnover to go over £90,000 in the next 30 days, you must register by the end of that 30-day period, and the effective date is the date you realised, not the date turnover went over. If you take over a business, you must register if the combined taxable turnover of the new and existing business is over the threshold. You must pay HMRC any VAT owed from the date they register you.\", \"confidence\": \"high\", \"citations\": [{\"documentId\": \"register-for-vat/when-register-for-vat\", \"quote\": \"You have to register within 30 days of the end of the month when you went over the threshold.\"}, {\"documentId\": \"register-for-vat/when-register-for-vat\", \"quote\": \"Your effective date of registration is the first day of the second month after you go over the threshold.\"}, {\"documentId\": \"register-for-vat/when-register-for-vat\", \"quote\": \"On 15 July your total taxable turnover for the last 12 months is £100,000.\"}, {\"documentId\": \"register-for-vat/when-register-for-vat\", \"quote\": \"You have to register by the end of that 30-day period.\"}, {\"documentId\": \"register-for-vat/when-register-for-vat\", \"quote\": \"Your effective date of registration is the date you realised, not the date your turnover went over the threshold.\"}]}",
+  "model": "qwen4-35b",
+  "finishReason": "stop",
+  "inputTokens": 1295,
+  "outputTokens": 426,
+  "totalTokens": 1721,
+  "elapsedMilliseconds": 22388
+}

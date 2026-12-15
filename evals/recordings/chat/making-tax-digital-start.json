@@ -1,0 +1,10 @@
+{
+  "request": "9d69866a6e16548eb2bc1e6993ce3bcf1eca7ecaca0a4ef6769be506ce3f88d1",
+  "text": "{\"covered\": true, \"answer\": \"Qualifying income of £35,000 is more than £30,000, so the 2025 to 2026 tax year row of the staged timetable applies and your start date is 6 April 2027. Qualifying income is your total turnover from self-employment and property income before expenses, based on the return you submitted. You only need to use Making Tax Digital for Income Tax if you are already registered for Self Assessment and have submitted a return, and you get income from self-employment as a sole trader or property as a landlord, or both. Before starting, you need to get compatible software ready, keep digital records, send quarterly updates every 3 months, and submit your return through the software.\", \"confidence\": \"high\", \"citations\": [{\"documentId\": \"guidance/use-making-tax-digital-for-income-tax/using-making-tax-digital-for-income-tax-for-the-first-time\", \"quote\": \"| 2025 to 2026 tax year | more than £30,000 | 6 April 2027 |\"}, {\"documentId\": \"guidance/use-making-tax-digital-for-income-tax/using-making-tax-digital-for-income-tax-for-the-first-time\", \"quote\": \"Qualifying income is your total turnover from self‑employment and property income.\"}, {\"documentId\": \"guidance/use-making-tax-digital-for-income-tax/using-making-tax-digital-for-income-tax-for-the-first-time\", \"quote\": \"You only need to use Making Tax Digital for Income Tax if you:\"}, {\"documentId\": \"guidance/use-making-tax-digital-for-income-tax/using-making-tax-digital-for-income-tax-for-the-first-time\", \"quote\": \"send quarterly updates every 3 months\"}, {\"documentId\": \"guidance/use-making-tax-digital-for-income-tax/using-making-tax-digital-for-income-tax-for-the-first-time\", \"quote\": \"Before you start using Making Tax Digital for Income Tax you’ll need to get your software ready.\"}]}",
+  "model": "qwen4-35b",
+  "finishReason": "stop",
+  "inputTokens": 1516,
+  "outputTokens": 438,
+  "totalTokens": 1954,
+  "elapsedMilliseconds": 15275
+}

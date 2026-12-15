@@ -1,0 +1,10 @@
+{
+  "request": "62a61c2dadd40652308989eea2647d26bc26e461c4b35e36027fdc4ca36ac044",
+  "text": "{\"covered\": true, \"answer\": \"It depends which registration you mean. For VAT, if your total taxable turnover for the last 12 months has gone over £90,000, you must register within 30 days of the end of the month in which you crossed the threshold, and your effective date of registration is the first day of the second month after you went over. If you realise your turnover will go over £90,000 in the next 30 days, you must register by the end of that 30-day period, and your effective date is the date you realised. For Self Assessment, you must tell HMRC by 5 October if you need to complete a tax return for the previous year and you have not sent a return before, or you registered before but did not need to send one for 2024 to 2025. I cannot advise on which applies to your situation.\", \"confidence\": \"medium\", \"citations\": [{\"documentId\": \"register-for-vat/when-register-for-vat\", \"quote\": \"You have to register within 30 days of the end of the month when you went over the threshold.\"}, {\"documentId\": \"register-for-vat/when-register-for-vat\", \"quote\": \"Your effective date of registration is the first day of the second month after you go over the threshold.\"}, {\"documentId\": \"register-for-vat/when-register-for-vat\", \"quote\": \"You have to register by the end of that 30-day period.\"}, {\"documentId\": \"register-for-vat/when-register-for-vat\", \"quote\": \"Your effective date of registration is the date you realised, not the date your turnover went over the threshold.\"}, {\"documentId\": \"self-assessment-tax-returns/registering\", \"quote\": \"You must tell HMRC by 5 October if you need to complete a tax return for the previous year\"}]}",
+  "model": "qwen4-35b",
+  "finishReason": "stop",
+  "inputTokens": 1188,
+  "outputTokens": 412,
+  "totalTokens": 1600,
+  "elapsedMilliseconds": 13818
+}

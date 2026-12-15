@@ -1,0 +1,10 @@
+{
+  "request": "368b139249ca2df23f75fd037bb12704c3b90b595e6df4d24b33e39698ee11eb",
+  "text": "{\"covered\": true, \"answer\": \"HMRC must receive your paper Self Assessment tax return by 11:59pm on 31 October 2026, or you'll get a late filing penalty. You can send it any time on or after 6 April 2026, as long as HMRC receives it by that deadline.\", \"confidence\": \"high\", \"citations\": [{\"documentId\": \"self-assessment-tax-returns/deadlines\", \"quote\": \"HMRC must receive your paper tax return by 11:59pm on 31 October 2026 or you\\u2019ll get a late filing penalty.\"}, {\"documentId\": \"self-assessment-tax-returns/deadlines\", \"quote\": \"You can send it any time on or after 6 April 2026 as long as HMRC receives it by the deadline.\"}]}",
+  "model": "qwen4-35b",
+  "finishReason": "stop",
+  "inputTokens": 1139,
+  "outputTokens": 197,
+  "totalTokens": 1336,
+  "elapsedMilliseconds": 8187
+}

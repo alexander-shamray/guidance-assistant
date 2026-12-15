@@ -1,0 +1,10 @@
+{
+  "request": "6015c294e14891a1011fd20804341993493944c338c645fd8ae9f14ef042730f",
+  "text": "<S0>Let's think step by step: The query asks how long a Self Assessment refund usually takes when requested in an online return. The response directly states \"usually within 2 weeks of when you sent your return,\" which is the accurate answer for online returns. It then adds relevant context: comparison with paper returns (from SA302 date) and HMRC online account claims, plus a note that HMRC first offsets any tax due (e.g., payment on account) within 45 days before refunding the remainder. This is accurate, complete, and includes additional relevant elaboration that enhances understanding of the refund process.</S0>\n<S1>The response accurately answers the question with the correct timeframe (2 weeks for online returns) and provides additional relevant context about paper returns, online account claims, and offsetting tax due — adding useful insight beyond the basic answer.</S1>\n<S2>5</S2>",
+  "model": "qwen4-35b",
+  "finishReason": "stop",
+  "inputTokens": 1093,
+  "outputTokens": 193,
+  "totalTokens": 1286,
+  "elapsedMilliseconds": 31229
+}

@@ -1,0 +1,10 @@
+{
+  "request": "38134e6ad97419422fb81e704f3c08ec24c2fee81b5e88d7f922b597c78a7470",
+  "text": "{\"covered\": true, \"answer\": \"The higher rate of Income Tax is 40%. For the current tax year (6 April 2026 to 5 April 2027), it applies to taxable income from £50,271 to £125,140, assuming the standard Personal Allowance of £12,570. Income tax bands differ if you live in Scotland. Note that the Personal Allowance is withdrawn by £1 for every £2 of adjusted net income above £100,000, and there is no Personal Allowance on taxable income over £125,140.\", \"confidence\": \"high\", \"citations\": [{\"documentId\": \"income-tax-rates/current-rates-and-allowances\", \"quote\": \"| Higher rate | £50,271 to £125,140 | 40% |\"}, {\"documentId\": \"income-tax-rates/current-rates-and-allowances\", \"quote\": \"The table shows the tax rates you pay in each band if you have a standard Personal Allowance of £12,570.\"}, {\"documentId\": \"income-tax-rates/current-rates-and-allowances\", \"quote\": \"Income tax bands are different if you live in Scotland.\"}, {\"documentId\": \"income-tax-rates/current-rates-and-allowances\", \"quote\": \"The current tax year is from 6 April 2026 to 5 April 2027.\"}, {\"documentId\": \"income-tax-rates/current-rates-and-allowances\", \"quote\": \"Your personal allowance goes down by £1 for every £2 that your adjusted net income is above £100,000.\"}]}",
+  "model": "qwen4-35b",
+  "finishReason": "stop",
+  "inputTokens": 1516,
+  "outputTokens": 379,
+  "totalTokens": 1895,
+  "elapsedMilliseconds": 14456
+}

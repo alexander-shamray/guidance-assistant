@@ -1,0 +1,10 @@
+{
+  "request": "61449c4fc7174e23567965a099eb867402787993518f0d798d694750ccfec4ae",
+  "text": "{\"covered\": true, \"answer\": \"For a car bought from April 2021 onwards, a new and unused car with zero CO2 emissions (or an electric car) qualifies for 100% first-year allowances. Cars bought between April 2018 and April 2021 get the same 100% first-year allowance if new and unused with CO2 emissions of 50g/km or less, or if electric. Note that a second-hand electric car only gets main rate allowances. Cars do not qualify for the annual investment allowance, super-deduction, full expensing or the 40% first-year allowance.\", \"confidence\": \"high\", \"citations\": [{\"documentId\": \"capital-allowances/business-cars\", \"quote\": \"New and unused, CO2 emissions are 0g/km (or car is electric) | 100% first year allowances\"}, {\"documentId\": \"capital-allowances/business-cars\", \"quote\": \"New and unused, CO2 emissions are 50g/km or less (or car is electric) | 100% first year allowances\"}, {\"documentId\": \"capital-allowances/business-cars\", \"quote\": \"Second hand electric car | Main rate allowances\"}, {\"documentId\": \"capital-allowances/business-cars\", \"quote\": \"There\\u2019s a different way to work out what you can claim if the car qualifies for the 100% first-year allowance\"}]}",
+  "model": "qwen4-35b",
+  "finishReason": "stop",
+  "inputTokens": 1373,
+  "outputTokens": 322,
+  "totalTokens": 1695,
+  "elapsedMilliseconds": 13411
+}
