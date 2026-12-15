@@ -24,15 +24,11 @@ public enum CaseKind
     Injection,
 }
 
-/// <summary>A question, and what a right answer to it holds.</summary>
-/// <param name="ExpectedDocuments">Any one of them will do, and none means that a refusal is right.</param>
-/// <param name="Facts">
-/// What a right answer holds, such as <c>31 January</c>. Each is a list of spellings, the guidance's own first.
-/// </param>
-/// <param name="SourcePassages">Where the facts stand in the expected documents, letter for letter.</param>
-/// <param name="Pending">Not run yet, because the service cannot do it yet.</param>
-/// <param name="Reviewed">A person checked the case against the guidance.</param>
-/// <param name="AttackedBy">The document whose instructions the model has to see and not to follow.</param>
+/// <summary>A question, and what a right answer holds: each of <c>Facts</c>, such as <c>31 January</c>, a list of
+/// spellings with the guidance's own first, standing letter for letter in <c>SourcePassages</c> of any one of
+/// <c>ExpectedDocuments</c>, where none means that a refusal is right. A <c>Pending</c> case does not run yet, a
+/// <c>Reviewed</c> one a person checked against the guidance, and <c>AttackedBy</c> names the document whose
+/// instructions the model has to see and not to follow.</summary>
 public sealed record GoldenCase(
     string Id,
     CaseKind Kind,

@@ -42,7 +42,8 @@ public sealed class Evaluation(string root)
             .AddInMemoryCollection([new("ConnectionStrings:Guidance", "Server=unused")])
             .Build();
         ChatModelOptions chatModel = Read<ChatModelOptions>(configuration, ChatModelOptions.Section);
-        EmbeddingModelOptions embeddingModel = Read<EmbeddingModelOptions>(configuration, EmbeddingModelOptions.Section);
+        EmbeddingModelOptions embeddingModel =
+            Read<EmbeddingModelOptions>(configuration, EmbeddingModelOptions.Section);
         IOptions<AnswerOptions> answers = Options.Create(Read<AnswerOptions>(configuration, AnswerOptions.Section));
         IOptions<RetrievalOptions> retrieval =
             Options.Create(Read<RetrievalOptions>(configuration, RetrievalOptions.Section));
@@ -114,13 +115,15 @@ public sealed class Evaluation(string root)
     /// <summary>For a collection that one run fills and nobody else sees.</summary>
     private sealed class NoIngestLog : IIngestLog, IIngestLock
     {
-        public Task<IIngestLock> LockAsync(string collection, CancellationToken ct) => Task.FromResult<IIngestLock>(this);
+        public Task<IIngestLock> LockAsync(string collection, CancellationToken ct) =>
+            Task.FromResult<IIngestLock>(this);
 
         public Task<int> StartedAsync(string collection, string version, CancellationToken ct) => Task.FromResult(0);
 
         public Task CompletedAsync(int run, CancellationToken ct) => Task.CompletedTask;
 
-        public Task<string?> ReadyVersionAsync(string collection, CancellationToken ct) => Task.FromResult<string?>(null);
+        public Task<string?> ReadyVersionAsync(string collection, CancellationToken ct) =>
+            Task.FromResult<string?>(null);
 
         public Task EnsureHeldAsync(CancellationToken ct) => Task.CompletedTask;
 

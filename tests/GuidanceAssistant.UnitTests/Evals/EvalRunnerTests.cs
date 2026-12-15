@@ -73,7 +73,9 @@ public sealed class EvalRunnerTests : IDisposable
             new Judge(judge));
 
         IReadOnlyList<CaseResult> results = await runner.RunAsync(
-            [Case("answered", CaseKind.Answerable), Case("refused", CaseKind.Answerable)], new DateOnly(2026, 12, 14), Ct);
+            [Case("answered", CaseKind.Answerable), Case("refused", CaseKind.Answerable)],
+            new DateOnly(2026, 12, 14),
+            Ct);
 
         results.Select(result => result.Case.Id).ShouldBe(["answered", "refused"]);
         results.Select(result => result.Outcome.Kind).ShouldBe([AnswerKind.Answered, AnswerKind.NotCovered]);

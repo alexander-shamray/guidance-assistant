@@ -72,7 +72,8 @@ public sealed record Report(
             [
                 // A server may add the day of the version, gpt-4.1-2025-04-14, and gpt-4.1-mini is another model.
                 .. models
-                    .Where(name => !Regex.IsMatch(name, $@"^{Regex.Escape(subject.Model)}(-\d{{4}}-?\d{{2}}-?\d{{2}})?$"))
+                    .Where(name =>
+                        !Regex.IsMatch(name, $@"^{Regex.Escape(subject.Model)}(-\d{{4}}-?\d{{2}}-?\d{{2}})?$"))
                     .Select(name => $"{name} gave replies, and {subject.Model} is configured."),
                 .. CaseFailures(cases, results, knownFailures),
                 .. ThresholdGate.Failures(metrics, thresholds),
@@ -127,7 +128,8 @@ public sealed record Report(
                 .Select(problem => problem.Kind);
             List<ProblemKind> gone = [.. known.Problems.Except(found)];
             if (gone.Count > 0 || known.Problems.Count == 0)
-                yield return $"{id}: the known failure does not happen ({string.Join(", ", gone)}). Take it off the list.";
+                yield return
+                    $"{id}: the known failure does not happen ({string.Join(", ", gone)}). Take it off the list.";
         }
     }
 

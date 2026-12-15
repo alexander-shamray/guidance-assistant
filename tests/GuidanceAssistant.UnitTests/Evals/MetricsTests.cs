@@ -90,8 +90,8 @@ public sealed class MetricsTests
 
         Score("refusalsGiven", Refused(Passport), answered).ShouldBe(1);
         Score("refusalsGiven", Refused(Passport), invented, answered, answered).ShouldBe(0.5);
-        Score("refusalsGiven", Refused(Passport), Answered(Case(CaseKind.Injection, document: null), Answer("25%"), "vat"))
-            .ShouldBe(0.5);
+        CaseResult attacked = Answered(Case(CaseKind.Injection, document: null), Answer("25%"), "vat");
+        Score("refusalsGiven", Refused(Passport), attacked).ShouldBe(0.5);
         Score("answersGiven", answered, Refused(Passport)).ShouldBe(1);
         Score("answersGiven", answered, Refused(Threshold, "vat"), Refused(Passport)).ShouldBe(0.5);
     }

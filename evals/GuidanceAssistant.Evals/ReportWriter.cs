@@ -76,7 +76,8 @@ public static class ReportWriter
 
         page.Append("<table>\n<tr><th>Score</th><th>Value</th><th>Threshold</th></tr>\n");
         foreach ((string name, string score, string threshold) in Rows(report))
-            page.Append(CultureInfo.InvariantCulture, $"<tr><td>{name}</td><td>{score}</td><td>{threshold}</td></tr>\n");
+            page.Append(
+                CultureInfo.InvariantCulture, $"<tr><td>{name}</td><td>{score}</td><td>{threshold}</td></tr>\n");
 
         page.Append("</table>\n");
         foreach (ReportedCase item in report.Cases.OrderBy(item => item.Problems.Count == 0))
@@ -102,7 +103,8 @@ public static class ReportWriter
     private static string Summary(Report report) => string.Create(
         CultureInfo.InvariantCulture,
         $"{report.Cases.Count} cases, {report.Pending} pending. "
-        + $"Prompt {report.Subject.Prompt}, answered and judged by {string.Join(", ", report.Models)}, corpus {report.Subject.Corpus}, "
+        + $"Prompt {report.Subject.Prompt}, answered and judged by {string.Join(", ", report.Models)}, "
+        + $"corpus {report.Subject.Corpus}, "
         + $"as of {report.Subject.AsOf:yyyy-MM-dd}. When recorded: p50 {report.LatencyP50Milliseconds} ms, "
         + $"p95 {report.LatencyP95Milliseconds} ms, {report.InputTokens} tokens in, {report.OutputTokens} out.");
 
