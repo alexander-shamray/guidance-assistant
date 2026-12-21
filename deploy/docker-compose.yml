@@ -71,7 +71,7 @@ services:
       ingest: { condition: service_completed_successfully }
 
   ollama:
-    image: ollama/ollama:0.40.22
+    image: ollama/ollama:0.40.24
     profiles: [ ollama ]
     environment:
       # Its default for a small graphics card is 4096, and a longer prompt would lose its beginning in silence.
@@ -86,7 +86,7 @@ services:
 
   # Downloads the two models unless they are here, so that a later start needs no network, and ends.
   models:
-    image: ollama/ollama:0.40.22
+    image: ollama/ollama:0.40.24
     profiles: [ ollama ]
     entrypoint:
       - sh
