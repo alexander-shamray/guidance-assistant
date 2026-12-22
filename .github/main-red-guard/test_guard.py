@@ -198,6 +198,12 @@ class MergeRef(unittest.TestCase):
             with self.subTest(bad=bad), contextlib.redirect_stderr(io.StringIO()) as err:
                 self.assertEqual(1, guard.main(["--merge", bad], self.root))
                 self.assertIn("::error::", err.getvalue())
+        # `main` moves on after the merge was built, which only the command's own reading of HEAD can see.
+        self.causes([])
+        self.commit("main moved on")
+        with contextlib.redirect_stderr(io.StringIO()) as err:
+            self.assertEqual(1, guard.main(["--merge", merge], self.root))
+        self.assertIn("rebase the branch onto main", err.getvalue())
 
     def test_the_layout_holds_the_data_files_alone(self) -> None:
         self.merge(lambda: self.write(HOOK, "new\n"))
