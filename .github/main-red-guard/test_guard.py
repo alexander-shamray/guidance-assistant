@@ -115,6 +115,21 @@ class MergeRef(unittest.TestCase):
         self.assertTrue(guard.legs.should_test("pull_request", self.root))
         self.assertTrue(guard.decide(self.root)["legs"])
 
+    def test_a_rule_or_cause_main_changed_after_the_merge_was_built_asks_for_a_rebase(self) -> None:
+        self.merge(self.mail)
+        for n, (path, stale) in enumerate((("other.md", False), (".claude/scripts/harness-legs.py", True),
+                                           (guard.CAUSES, True))):
+            with self.subTest(path=path):
+                self.git("switch", "-q", "-c", f"newer{n}", "main^1")
+                self.write(path, "later\n")
+                newest = self.commit("main moved on")
+                self.git("switch", "-q", "main")
+                if stale:
+                    with self.assertRaisesRegex(guard.GuardError, "rebase the branch onto main"):
+                        guard.decide(self.root, newest=newest)
+                else:
+                    self.assertTrue(guard.decide(self.root, newest=newest)["legs"])
+
     def test_the_rule_is_all_harness_legs_can_load_and_the_workflow(self) -> None:
         scripts = guard.ROOT / ".claude" / "scripts"
         loaded, queue = set(), ["harness-legs"]
