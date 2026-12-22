@@ -58,6 +58,8 @@ ROUND_KINDS = ("full", "recheck")
 RESULT_KEYS = ("group", "issues", "outcome", "pr", "title", "merge_oid", "rounds", "review_end", "filed",
                "reason", "workspace", "decisions")
 RESULT_CAP = 1 << 20
+# A `filed` entry of another repository's, as gh-issue-sibling.sh prints it: its name and the issue's number.
+SIBLING_ISSUE = re.compile(r"[A-Za-z0-9][\w.-]*#[1-9][0-9]{0,6}", re.ASCII)
 OID = re.compile(r"[0-9a-f]{40}")
 SESSION_ID = re.compile(r"[A-Za-z0-9-]{1,80}")
 # A group holds an executor slot while it runs or waits to run again; a week's limit ends the night until it resets,
@@ -332,7 +334,7 @@ def _asks(row):
 def answered(root, tasks, bodies, listed):
     """The Remaining rows a human wait holds whose issue's `## Owner decisions` settle it, as `tasks lift` frees them,
     and a line for each answered row a hand-back still holds. A freed issue is open, with neither `question` nor
-    `paused` on GitHub, and holds a decision its last hand-back did not: a row `unanswered` names stays held."""
+    `paused` on GitHub, and holds a decision its last hand-back, or the last merge to leave it open, did not."""
     held = [row for row in tasks.remaining if row.number in listed and row.number in bodies and _asks(row)]
     answers = [row.number for row in held
                if listed.labels.get(row.number) is not None and not listed.labels[row.number] & {"question", "paused"}
@@ -371,9 +373,9 @@ def _settled(root, state, tasks, bodies, listed):
 def _given_back(root, waiting, bodies, strict=False):
     """`unanswered`'s line for each issue of `waiting` whose last hand-back no decision has reached since.
 
-    `strict`, as `tasks lift` reads it, also holds an issue a run from before `decided` gave back, unless a decision is
-    dated after that run's day, and, from a run whose state.json cannot be read, every issue no newer run accounts for.
-    """
+    `strict`, as `tasks lift` reads it, also holds an issue a merge left open, whatever held its rest; one a run from
+    before `decided` gave back, unless a decision is dated after that run's day; and, from a run whose state.json cannot
+    be read, every issue no newer run accounts for."""
     waiting = set(waiting)
     base, out = Path(root) / "artifacts" / "dispatch", {}
     for path in sorted((p for p in base.iterdir() if RUN_NAME.fullmatch(p.name)), reverse=True):
@@ -397,11 +399,17 @@ def _given_back(root, waiting, bodies, strict=False):
                         out[number] = (f"held #{number}: given back by run {path.name}, which kept no record of its "
                                        f"decisions, and no decision is dated after it")
                     continue
+                if collections.Counter(_decisions(bodies[number])) - collections.Counter(known):
+                    continue
                 why = _held_why(groups, entry, number)
-                # With nothing on record holding it, its OWNER is a placement's, which no give-back of this run says.
-                if why and not collections.Counter(_decisions(bodies[number])) - collections.Counter(known):
+                if why:
                     out[number] = (f"unanswered #{number}: given back by run {path.name}, with no owner's decision "
                                    f"since: {why}")
+                # With nothing on record holding it, its OWNER is a placement's, made after the merge deleted its row,
+                # so no decision that merge had answers it; and no give-back says why, so it is not `unanswered`.
+                elif strict and entry.get("status") == "done":
+                    out[number] = (f"held #{number}: a merge of run {path.name} left it open, and no owner's decision "
+                                   "is recorded since")
     return out
 
 
@@ -2271,7 +2279,7 @@ class Result:
     merge_oid: str | None
     rounds: tuple[dict, ...]
     review_end: str | None
-    filed: tuple[int, ...]
+    filed: tuple[int | str, ...]
     reason: str | None
     workspace: dict
     decisions: tuple[str, ...]
@@ -2284,6 +2292,11 @@ class Invalid:
 
 def _count(value):
     return isinstance(value, int) and not isinstance(value, bool) and value >= 0
+
+
+def _filed(value):
+    """Whether `value` is an entry of a result's `filed`: this repository's issue by number, or `<repo>#<n>`."""
+    return _number(value) or isinstance(value, str) and SIBLING_ISSUE.fullmatch(value) is not None
 
 
 def _oid(value):
@@ -2328,8 +2341,8 @@ def _result_problem(data, group, issues):
         if not (isinstance(item, dict) and sorted(item) == sorted(ROUND_KEYS) and item["kind"] in ROUND_KINDS
                 and all(_count(item[key]) for key in ROUND_KEYS[1:])):
             return f"round {n} is not full or recheck with raised, fixed and refused counts"
-    if not isinstance(data["filed"], list) or not all(_number(n) for n in data["filed"]):
-        return "filed is not a list of issue numbers"
+    if not isinstance(data["filed"], list) or not all(_filed(n) for n in data["filed"]):
+        return "filed is not a list of issue numbers and <repo>#<n>"
     space = data["workspace"]
     if not (isinstance(space, dict) and sorted(space) == ["removed", "worktree"]
             and isinstance(space["worktree"], str) and isinstance(space["removed"], bool)):
@@ -3735,7 +3748,8 @@ OWNER_DECISION = "owner's decision:"
 
 
 def _issues_text(numbers):
-    return ", ".join(f"#{n}" for n in numbers if _number(n)) if isinstance(numbers, list) and numbers else "none"
+    return ", ".join(n if isinstance(n, str) else f"#{n}" for n in numbers if _filed(n)) \
+        if isinstance(numbers, list) and numbers else "none"
 
 
 def _pr_text(entry):
@@ -3893,8 +3907,8 @@ def _took_owners(entry):
 
 
 def _filed_overnight(state, entries):
-    filed = [n for entry in entries.values() for n in (entry.get("filed") or []) if _number(n)]
-    return list(dict.fromkeys(filed + [n for n in state.get("placed") or [] if _number(n)]))
+    filed = [n for entry in entries.values() for n in (entry.get("filed") or []) if _filed(n)]
+    return list(dict.fromkeys(filed + [n for n in state.get("placed") or [] if _filed(n)]))
 
 
 def filing_holds(state, open_issues):
