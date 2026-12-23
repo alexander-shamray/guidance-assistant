@@ -9,6 +9,7 @@ import os
 import re
 import shlex
 import shutil
+import struct
 import subprocess
 import sys
 import tempfile
@@ -213,6 +214,10 @@ class InRoot(unittest.TestCase):
         os.chdir(self.tmp.name)
         self.addCleanup(os.chdir, here)
         self.root = Path(self.tmp.name)
+        # A fake executor's `run` would hold a slot a night's own wants.
+        slots = mock.patch.object(dr, "FAST_SLOTS", 0)
+        slots.start()
+        self.addCleanup(slots.stop)
         self.clock = NOW
         patcher = mock.patch.object(dr, "now", lambda: self.clock)
         patcher.start()
@@ -500,7 +505,7 @@ class LaunchTests(InRoot):
         with mock.patch.object(dr, "git", lambda root, *args: calls.append(args) or listed):
             out = run_cli(["launch", RUN, "S1", "--tasks", "todo.md", "--branch", BRANCH, "--worktree", WORKTREE])
         self.assertEqual("", out)
-        self.assertEqual([("worktree", "list", "--porcelain")], calls)
+        self.assertEqual([("worktree", "list", "--porcelain"), ("reflog", "show", "--format=%gs", "HEAD")], calls)
         self.assertFalse(earlier.exists(), "a relaunch kept the refusal of the run before it")
         entry = group_state(RUN, "S1")
         self.assertEqual(("running", "Opus", [1682, 1683], BRANCH, WORKTREE, 0),
@@ -1177,6 +1182,117 @@ class LaunchTests(InRoot):
         self.assertTrue((state_dir() / "S1.session.json").is_file())
 
 
+def cpu_sets(*cores, group=0):
+    """SYSTEM_CPU_SET_INFORMATION records, one per thread, of cores given as (efficiency class, threads)."""
+    made, number = b"", 0
+    for speed, threads in cores:
+        first = number
+        for _ in range(threads):
+            made += struct.pack("<IIIHBBBBB", 32, 0, 256 + number, group, number, first, 0, 0, speed).ljust(32, b"\0")
+            number += 1
+    return made
+
+
+# An i9-12900HX: eight fast cores of two threads each, then eight slow ones.
+HYBRID = cpu_sets(*[(1, 2)] * 8, *[(0, 1)] * 8)
+MASK_NOW = """import ctypes
+own, system = ctypes.c_size_t(), ctypes.c_size_t()
+kernel = ctypes.WinDLL("kernel32")
+kernel.GetCurrentProcess.restype = ctypes.c_void_p
+kernel.GetProcessAffinityMask(ctypes.c_void_p(kernel.GetCurrentProcess()), ctypes.byref(own), ctypes.byref(system))
+print(own.value)"""
+
+
+def child_mask():
+    """The affinity a process started now inherits."""
+    done = subprocess.run([sys.executable, "-P", "-c", MASK_NOW], capture_output=True, encoding="utf-8",
+                          check=True)
+    return int(done.stdout)
+
+
+class FastCoreTests(InRoot):
+    """The slots are the machine's, so each case names its own and holds none a night could want."""
+
+    def setUp(self):
+        super().setUp()
+        for name, value in (("FAST_SLOTS", 2), ("FAST_SLOT_NAME", f"Local\\test-{uuid.uuid4()}-{{}}")):
+            patch = mock.patch.object(dr, name, value)
+            patch.start()
+            self.addCleanup(patch.stop)
+
+    def test_the_mask_is_four_fast_cores_and_only_a_hybrid_with_eight_has_one(self):
+        self.assertEqual(0xFF, dr._fast_mask(HYBRID))
+        # Slow cores numbered first, and fast ones of one thread each.
+        self.assertEqual(0xF0, dr._fast_mask(cpu_sets(*[(0, 1)] * 4, *[(1, 1)] * 8)))
+        for name, sets in (("one class", cpu_sets(*[(0, 2)] * 16)), ("nothing read", b""),
+                           ("few fast cores", cpu_sets(*[(1, 2)] * 6, *[(0, 1)] * 8)),
+                           ("a second group", cpu_sets(*[(1, 2)] * 8, *[(0, 1)] * 8, group=1))):
+            with self.subTest(name):
+                self.assertEqual(0, dr._fast_mask(sets))
+
+    @unittest.skipUnless(os.name == "nt", "affinity by slot is Windows'")
+    def test_a_slot_is_held_once_inherited_and_free_again(self):
+        whole = child_mask()
+        lowest = whole & -whole
+        with mock.patch.object(dr, "_fast_mask", lambda sets: lowest):
+            with dr.fast_cores() as first:
+                if not first:
+                    self.skipTest("this suite is itself held to fewer cores")
+                self.assertEqual((lowest, lowest), (first, child_mask()))
+                # Held to fewer cores already, as a night cooled down is: no slot is taken and nothing is moved.
+                with dr.fast_cores() as nested:
+                    self.assertEqual((0, lowest), (nested, child_mask()))
+            self.assertEqual(whole, child_mask())
+            with dr.fast_cores() as again:
+                self.assertEqual(lowest, again)
+
+    @unittest.skipUnless(os.name == "nt", "affinity by slot is Windows'")
+    def test_a_full_count_leaves_the_next_executor_alone_until_a_holder_dies(self):
+        whole = child_mask()
+        lowest = whole & -whole
+        holder = "\n".join((
+            "import sys", "import dispatch_run as dr",
+            f"dr.FAST_SLOTS, dr.FAST_SLOT_NAME, dr._fast_mask = 2, {dr.FAST_SLOT_NAME!r}, lambda sets: {lowest}",
+            "with dr.fast_cores() as mask:", "    print(mask, flush=True)", "    sys.stdin.read()"))
+        # Each a `run` of its own, as two nights' are, killed rather than ended.
+        holders = [subprocess.Popen([sys.executable, "-P", "-c", holder], stdin=subprocess.PIPE,
+                                    stdout=subprocess.PIPE, encoding="utf-8",
+                                    env={**os.environ, "PYTHONPATH": str(Path(dr.__file__).parent)})
+                   for _ in range(2)]
+        try:
+            masks = [int(child.stdout.readline()) for child in holders]
+            if 0 in masks:
+                self.skipTest("this suite is itself held to fewer cores")
+            with mock.patch.object(dr, "_fast_mask", lambda sets: lowest):
+                with dr.fast_cores() as third:
+                    self.assertEqual((0, whole), (third, child_mask()))
+                holders[0].kill()
+                holders[0].wait()
+                with dr.fast_cores() as freed:
+                    self.assertEqual(lowest, freed)
+        finally:
+            for child in holders:
+                child.kill()
+                child.communicate()
+
+    @unittest.skipUnless(os.name == "nt", "affinity by slot is Windows'")
+    def test_run_starts_its_executor_on_the_cores_it_took(self):
+        whole = child_mask()
+        lowest = whole & -whole
+        record(RUN, "S1", status="running", branch=BRANCH, worktree=WORKTREE)
+        task_text()
+        with mock.patch.object(dr, "_fast_mask", lambda sets: lowest), dr.fast_cores() as free:
+            pass
+        if not free:
+            self.skipTest("this suite is itself held to fewer cores")
+        with mock.patch.object(dr, "_fast_mask", lambda sets: lowest), \
+                mock.patch.object(dr, "CLAUDE_COMMAND", [sys.executable, "-P", "-c", MASK_NOW]):
+            run_cli(["run", RUN, "S1"], open_source=lambda: {1682, 1683})
+        session = json.loads((state_dir() / "S1.session.json").read_text(encoding="utf-8"))
+        self.assertEqual(str(lowest), session["stdout"].strip())
+        self.assertEqual(whole, child_mask())
+
+
 class ResultTests(unittest.TestCase):
     def check(self, data):
         return dr.validate_result(data, "S1", [1682, 1683])
@@ -1224,10 +1340,21 @@ class ResultTests(unittest.TestCase):
                     "full"):
             with self.subTest(bad=bad):
                 self.assertIsInstance(self.check({**MERGED_S1, "rounds": [bad]}), dr.Invalid)
-        for field, value in (("rounds", {}), ("filed", [0]), ("filed", ["1701"]), ("decisions", [3]),
+        for field, value in (("rounds", {}), ("filed", [0]), ("filed", ["1701"]), ("filed", ["o/shop#3"]),
+                             ("filed", ["shop#0"]), ("decisions", [3]),
                              ("workspace", {"worktree": WORKTREE}), ("workspace", {"worktree": 1, "removed": False})):
             with self.subTest(field=field, value=value):
                 self.assertIsInstance(self.check({**MERGED_S1, field: value}), dr.Invalid)
+
+    def test_an_issue_filed_in_a_sibling_is_named_with_its_repository(self):
+        got = self.check({**MERGED_S1, "filed": [1701, "blueprint-admin#1238"]})
+        self.assertEqual((1701, "blueprint-admin#1238"), got.filed)
+        self.assertEqual("#1701, blueprint-admin#1238", dr._issues_text(list(got.filed)))
+        # The night's own reading, `placed` from a run resumed included, keeps it, and no hold takes it for a number.
+        state = {"placed": ["blueprint-admin#9"], "groups": {"S1": {"filed": list(got.filed)}}}
+        self.assertEqual([1701, "blueprint-admin#1238", "blueprint-admin#9"],
+                         dr._filed_overnight(state, state["groups"]))
+        self.assertEqual({}, dr.filing_holds(state, {1238: None}))
 
     def test_an_outcome_or_review_end_outside_the_spec_is_invalid(self):
         for change in ({"outcome": "landed"}, {"outcome": None}, {"review_end": "tired"},
@@ -2455,6 +2582,53 @@ class ConductedTests(InRoot):
         text[1700] = f"{decided}- 2026-11-02: Q: Denied? A: Lifted\n"
         self.assertEqual(["freed #1700: depends on none"], cli("lift").splitlines())
 
+    def test_a_conducted_night_prints_the_answer_on_a_blocked_row_beside_it(self):
+        # `lift` knew the human wait alone, so an answer on a row another issue blocked never reached the rebuild.
+        old, new = "- 2026-11-01: Q: Wait for it? A: Yes", "- 2026-11-02: Q: And now? A: It is settled there, go on"
+        hold = "- 2026-11-03 (holds): Q: Rewrite history? A: Not at night"
+
+        def text(*answers):
+            return "\n".join(("Title\nBody\n\n## Owner decisions\n", *answers, ""))
+        bodies = {1700: text(old, new), 1701: text(new), 1702: "Title\nBody", 1703: text(new, hold), 1704: text(new),
+                  1705: text(new), 1706: text(new)}
+        labels = {**{n: {"bug"} for n in bodies}, 1706: {"bug", "paused"}}
+        rows = (line(depends="own/api#12"), line(depends="none", number=1701, gid="Z2"),
+                line(depends="own/api#12", number=1702, gid="Z3"), line(depends="own/api#12", number=1703, gid="Z4"),
+                line(depends="own/api#12", number=1704, gid="Z5"), line(depends="OWNER; #1702", number=1705, gid="Z6"),
+                line(depends="own/api#12", number=1706, gid="Z7"))
+        dr.save_state(state_dir(), {"run": RUN, "conducted": True, "groups": {}})
+        Path("todo.md").write_text(tasks_of(*rows), encoding="utf-8", newline="")
+        out = run_cli(["tasks", "lift", "--tasks", "todo.md", "--run", RUN], body_source=bodies.get,
+                      open_source=lambda: db.OpenIssues(bodies, labels=labels, foreign=lambda *_: "OPEN"),
+                      branch_source=NO_BRANCH, owned_source=lambda: {n for n in bodies if n != 1704}).splitlines()
+        self.assertEqual(["freed #1705: depends on #1702",
+                          f"answered #1700: depends on open own/api#12; its newest decision: {new[2:]}",
+                          f"answered #1705: depends on open #1702; its newest decision: {new[2:]}"], out)
+
+    def test_an_answered_row_whose_issue_dropped_its_dependency_launches_the_next_night(self):
+        decided = "\n\n## Owner decisions\n\n- 2026-11-01: Q: Wait for it? A: No, it is settled there\n"
+        texts = [f"Do `x/y.cs`{decided}", "Do `x/y.cs`\n\n## Depends on\n\nown/api#12\n"]
+        listed = db.OpenIssues({1711}, labels={1711: {"bug"}}, foreign=lambda *_: "OPEN")
+
+        def cli(*argv, **sources):
+            return run_cli([*argv], body_source={1711: f"Title\n{texts[0]}"}.get, open_source=lambda: listed,
+                           branch_source=NO_BRANCH, **sources).splitlines()
+        for run, reconciled, ending in ((RUN, False, "end: drained"), ("20261102-220000", True, "launch: A1")):
+            with self.subTest(reconciled=reconciled):
+                dr.save_state(state_dir(run), {"run": run, "pairs": 2, "lang": "en", "conducted": True, "groups": {}})
+                Path("todo.md").write_text(tasks_of(line(depends="own/api#12", number=1711, gid="A1")),
+                                           encoding="utf-8", newline="")
+                if reconciled:
+                    with mock.patch.object(db, "task_list", return_value=Path("todo.md")), \
+                            mock.patch.object(db, "main_checkout", return_value=Path(".")):
+                        said = cli("tasks", "reconcile", sections_source=lambda: {1711: texts}, merged_source=NO_BRANCH,
+                                   issues_source=lambda: {1711: db.Issue(1711, "Do it", True, ("bug",))})
+                    self.assertIn("dropped own/api#12 from #1711's Depends on: its issue named it there and no "
+                                  "longer does", said)
+                self.assertEqual(not reconciled, any(text.startswith("answered #1711: ") for text in
+                                                     cli("tasks", "lift", "--tasks", "todo.md", "--run", run)))
+                self.assertEqual(ending, cli("wake", run, "--tasks", "todo.md", "--today", "2026-11-02")[-1])
+
     def test_a_row_answered_before_a_conducted_night_is_freed_by_every_cell_the_rebuild_mends(self):
         # `reconcile` leaves a row already in Remaining as it was, so either cell it mends holds it; Task does not.
         freed = {"labels": "code", "depends": "none", "task": "Do `x/y.cs`"}
@@ -2562,6 +2736,27 @@ class WakeTests(InRoot):
         runbook = (Path(dr.__file__).parent.parent / "commands" / "dispatch.md").read_text(encoding="utf-8")
         self.assertIn("a `Low findings batch` issue in a group of its own", " ".join(runbook.split()))
 
+    def test_a_night_told_to_speed_up_starts_what_economy_held_and_stops_nothing(self):
+        a1 = line(number=1685, gid="A1", task="Do `src/run.py`")
+        b1 = line(number=1686, gid="B1", task="Do `src/run.py` too")
+        low = line(number=1440, gid="L1", task="Low findings batch", labels="bug, low")
+        listed = {"open_source": lambda: db.OpenIssues({1440, 1685, 1686}, batches={1440},
+                                                       items=lambda n: [db.date(2026, 11, 1)])}
+        self.assertEqual("launch: A1", self.wake(tasks_of(a1, b1, low), pairs=3, **listed)[-1])
+        self.assertEqual("economy", dr.load_state(state_dir())["woke_mode"])
+        record(RUN, "A1", status="running", issues=[1685], keys=["#1685"], rows=[a1])
+        moved = db.move_to_in_progress(tasks_of(a1, b1, low), db.groups(db.parse_tasks(tasks_of(a1)))[0],
+                                       "fix/a", ".claude/worktrees/a", db.date(2026, 11, 1))
+        self.assertEqual("launch: none", self.wake(moved, **listed)[-1])
+        dr.save_state(state_dir(), {**dr.load_state(state_dir()), "mode": "speed"})
+        said = self.wake(moved, **listed)
+        self.assertEqual(("running: A1", "launch: B1 L1"), (said[1], said[-1]))
+        self.assertEqual("running", dr.load_state(state_dir())["groups"]["A1"]["status"])
+        # Back in economy the next wake holds them again, and A1 still runs.
+        dr.save_state(state_dir(), {**dr.load_state(state_dir()), "mode": "economy"})
+        said = self.wake(moved, **listed)
+        self.assertEqual(("running: A1", "launch: none"), (said[1], said[-1]))
+
     def test_a_recurring_red_mains_cause_launches_ahead_of_the_nights_other_work(self):
         # A cause that turns `main` red again is removed before the rest of the night.
         a1 = line(number=1685, gid="A1", task="Do `a.cs`")
@@ -2623,6 +2818,31 @@ class WakeTests(InRoot):
         lines = wake()
         self.assertEqual(([], "end: drained"), ([text for text in lines if text.startswith("freed ")], lines[-1]))
 
+    def test_an_answer_marked_as_one_that_holds_frees_no_row_until_a_newer_one_does(self):
+        # A decision ending "the row stays OWNER" freed its row at every wake, as a yes would.
+        free = "- 2026-11-01: Q: Rewrite history? A: Yes"
+        hold = "- 2026-11-01 (holds): Q: Rewrite history? A: Not at night"
+        kept = ["held #1711: its newest decision, of 2026-11-01, keeps it the owner's"]
+        freed = ["freed #1711: depends on none"]
+        dr.save_state(state_dir(), {"run": RUN, "pairs": 2, "lang": "en", "conducted": True, "groups": {}})
+        for answers, lifted, woken, ending in (((hold,), kept, [], "end: drained"),
+                                               ((free, hold), kept, [], "end: drained"),
+                                               ((hold, free), freed, freed, "launch: A1")):
+            body = "\n".join(("Title\nBody\n\n## Owner decisions\n", *answers, ""))
+
+            def cli(*argv):
+                Path("todo.md").write_text(tasks_of(line(depends="OWNER", number=1711, gid="A1")), encoding="utf-8",
+                                           newline="")
+                return run_cli([*argv, "--tasks", "todo.md"], body_source={1711: body}.get,
+                               open_source=lambda: db.OpenIssues({1711}, labels={1711: {"bug"}}),
+                               branch_source=NO_BRANCH).splitlines()
+            with self.subTest(answers=answers):
+                if (state_dir() / "bodies").is_dir():
+                    shutil.rmtree(state_dir() / "bodies")
+                self.assertEqual(lifted, cli("tasks", "lift", "--run", RUN))
+                lines = cli("wake", RUN, "--today", "2026-11-01")
+                self.assertEqual((woken, ending), ([text for text in lines if text.startswith("freed ")], lines[-1]))
+
     def test_a_placed_row_is_freed_once_its_launched_group_gave_it_back_and_an_answer_followed(self):
         # An issue one night filed, placed, launched and handed back stood on OWNER after its answer.
         first, second = "- 2026-11-01: Q: Which side? A: The left one", "- 2026-11-01: Q: And now? A: As it stands"
@@ -2664,6 +2884,43 @@ class WakeTests(InRoot):
                     self.assertEqual(["freed #1711: depends on none"] if freed else [],
                                      [text for text in lines if text.startswith("freed ")])
                     self.assertEqual("launch: A1" if freed else "end: drained", lines[-1])
+
+    def test_a_rest_placed_for_the_owner_waits_for_a_decision_its_merge_did_not_have(self):
+        # A part landed, its rest was placed with OWNER, and the same night's wake freed it on an older answer.
+        first, second = "- 2026-11-01: Q: Which side? A: The left one", "- 2026-11-01: Q: And the rest? A: Do it"
+        later = "20261102-220000"
+
+        def cli(*argv, answers):
+            body = f"Title\nBody\n\n## Owner decisions\n\n{answers}\n"
+            return run_cli([*argv, "--tasks", "todo.md"], body_source={1711: body}.get,
+                           open_source=lambda: db.OpenIssues({1711}, labels={1711: {"bug"}}),
+                           branch_source=NO_BRANCH).splitlines()
+        for depends, answers, freed, ending in (
+                ("OWNER", first, [], "end: drained"),
+                (None, first, [], "end: drained"),
+                ("OWNER", f"{first}\n{second}", ["freed #1711: depends on none"], "launch: D1"),
+                ("none", first, [], "launch: D1")):
+            with self.subTest(depends=depends, answers=answers):
+                for run in (RUN, later):
+                    if state_dir(run).is_dir():
+                        shutil.rmtree(state_dir(run))
+                dr.save_state(state_dir(), {"run": RUN, "pairs": 2, "lang": "en", "conducted": True, "groups": {}})
+                record(RUN, "A4", status="done", closed_from="verified", issues=[1711], keys=["#1711"],
+                       decided={"1711": [first]}, decisions=["#1711 part landed: the hook; left: the other repository"])
+                Path("todo.md").write_text(tasks_of(), encoding="utf-8", newline="")
+                cells = {"task": "Do `x/y.cs`", "labels": "bug", "model": "Opus", "conflicts": "none"}
+                (state_dir() / "place-1711.json").write_text(
+                    json.dumps(cells if depends is None else {**cells, "depends": depends}), encoding="utf-8")
+                self.assertEqual([], cli("tasks", "place", "--run", RUN, "1", "D1", "1711", answers=answers))
+                placed = Path("todo.md").read_text(encoding="utf-8")
+                lines = cli("wake", RUN, "--today", "2026-11-01", answers=answers)
+                self.assertEqual((freed, ending), ([text for text in lines if text.startswith("freed ")], lines[-1]))
+                # A later night's step 0.5 reads the same row, and says why it is held without calling it unanswered.
+                Path("todo.md").write_text(placed, encoding="utf-8", newline="")
+                dr.save_state(state_dir(later), {"run": later, "conducted": True, "groups": {}})
+                held = [f"held #1711: a merge of run {RUN} left it open, and no owner's decision is recorded since"]
+                self.assertEqual(freed or (held if depends != "none" else []),
+                                 cli("tasks", "lift", "--run", later, answers=answers))
 
     def test_a_body_edited_during_the_night_reaches_the_next_wake(self):
         # The run's copy of a body is kept only while the list's `updatedAt` stands still.
@@ -2722,7 +2979,9 @@ class WakeTests(InRoot):
             encoding="utf-8").split())
         loop = runbook[runbook.index("2. **The night loop.**"):runbook.index("**Launch a group**")]
         self.assertIn("`main is red: #<n> <url>`", loop)
-        self.assertIn("no rerun, no close and no revert from this session: each is the owner's", loop)
+        self.assertIn("no rerun, no close and no revert from this session: the rerun is `main-red-retry.yml`'s "
+                      "or the owner's, the revert the fix executor's or the owner's, the close any of the three's",
+                      loop)
         self.assertIn("each `main is red` line a `wake` held on, under *Needs a human*", runbook)
 
     def test_a_stop_file_ends_the_night_on_the_next_wake(self):
@@ -2976,7 +3235,7 @@ class WakeTests(InRoot):
         a1 = "| 1 | A1 | 1711 | Fix `src/a/x.cs` | code | none | Opus | conflicts with B1: shared `src/shared/y.cs` |"
         b1 = "| 1 | B1 | 1712 | Fix `src/b/z.cs` | code | none | Opus | none |"
         c1 = "| 1 | C1 | 1713 | Fix `src/c/w.cs` | code | none | Opus | none |"
-        self.assertEqual("launch: A1 C1", self.wake(tasks_of(a1, b1, c1), pairs=3)[-1])
+        self.assertEqual("launch: C1 A1", self.wake(tasks_of(a1, b1, c1), pairs=3)[-1])
         self.assertEqual("", run_cli(["tasks", "move", "--tasks", "todo.md", "--run", RUN, "A1"]))
         state = dr.load_state(state_dir())
         state["groups"]["A1"].update(status="running", worktree=".claude/worktrees/dispatch-a1")
@@ -3140,6 +3399,192 @@ class WakeTests(InRoot):
             return code, out.getvalue().splitlines()
         self.assertEqual((1, ["B2 holds src/q.cs"]), held("src/q.cs", "docs/x.md"))
         self.assertEqual((0, ["free"]), held("src/r.cs", "docs/mine.md"))
+
+    def parts_night(self):
+        """A1 at work on 1711 in a real worktree, its first part merged, with B1 and C1 in Remaining beside it."""
+        quiet = {"capture_output": True, "check": True}
+        self.git = ["git", "-c", "user.name=t", "-c", "user.email=t@t"]
+        subprocess.run(["git", "init", "-q", "-b", "main", "."], **quiet)
+        Path(".gitignore").write_text("artifacts/\n", encoding="utf-8")
+        subprocess.run([*self.git, "add", ".gitignore"], **quiet)
+        subprocess.run([*self.git, "commit", "-q", "-m", "x"], **quiet)
+        subprocess.run([*self.git, "update-ref", "refs/remotes/origin/main", "HEAD"], **quiet)
+        self.tree = self.root / ".claude" / "worktrees" / "a1"
+        subprocess.run([*self.git, "worktree", "add", "-q", "-b", "feat/a1", str(self.tree)], **quiet)
+        self.commit("src/a/one.cs")
+        rows = [line(number=1711, gid="A1", task="Fix `src/a/one.cs`, `src/b/two.cs` and `src/c/three.cs`")]
+        self.b1 = line(number=1712, gid="B1", task="Fix `src/b/two.cs`")
+        self.c1 = line(number=1713, gid="C1", task="Fix `src/c/three.cs`")
+        record(RUN, "A1", status="running", branch="feat/a1", worktree=".claude/worktrees/a1", keys=["#1711"],
+               issues=[1711], rows=rows, launch_paths=["src/a/one.cs", "src/b/two.cs", "src/c/three.cs"])
+        self.text = db.move_to_in_progress(
+            tasks_of(*rows, self.b1, self.c1), db.groups(db.parse_tasks(tasks_of(*rows)))[0], "feat/a1",
+            ".claude/worktrees/a1", db.date(2026, 11, 1))
+        Path("todo.md").write_text(self.text, encoding="utf-8", newline="")
+        body = self.tree / "artifacts" / "pr" / "body.md"
+        body.parent.mkdir(parents=True)
+        body.write_text("| Touch set | `src/a/one.cs`, `src/b/two.cs` |\n", encoding="utf-8")
+
+    def commit(self, path):
+        quiet = {"capture_output": True, "check": True}
+        (self.tree / path).parent.mkdir(parents=True, exist_ok=True)
+        (self.tree / path).write_text("", encoding="utf-8")
+        subprocess.run([*self.git, "-C", str(self.tree), "add", path], **quiet)
+        subprocess.run([*self.git, "-C", str(self.tree), "commit", "-q", "-m", path], **quiet)
+
+    def ask(self, *paths, group="A1", root=None, merged=lambda _branch: True, open_=frozenset(), part=True):
+        out = io.StringIO()
+        argv = ["held", group, *paths, "--tasks", "todo.md", "--today", "2026-11-01", "--root", str(root or self.tree)]
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
+            code = db.main(argv + (["--part", f"artifacts/dispatch/{RUN}"] if part else []),
+                           body_source=lambda _n: "", open_source=lambda: open_, owned_source=OWNED,
+                           merged_source=merged)
+        return code, out.getvalue().strip()
+
+    def test_an_executor_is_told_to_yield_to_a_ready_group_its_claim_alone_holds_and_else_to_go_on(self):
+        self.parts_night()
+        record_file = self.tree / dr.PART_RECORD
+        before = (state_dir() / "state.json").read_bytes()
+        self.assertEqual((1, "yield: B1"), self.ask("src/b/two.cs"))
+        self.assertEqual((1, "yield: B1, C1"), self.ask("src/b/two.cs", "src/c/three.cs"))
+        self.assertFalse(record_file.exists())
+        # Neither a group that is not ready nor one another holder keeps out as well is what a yield would free.
+        waits = self.b1.replace("| none | Opus", "| after #1440 | Opus", 1)
+        Path("todo.md").write_text(self.text.replace(self.b1, waits), encoding="utf-8", newline="")
+        self.assertEqual((0, "go on"), self.ask("src/b/two.cs", open_=frozenset({1440})))
+        record_file.unlink()
+        other = "| D1 | 1790 | Another session's `src/d.cs`, beside #1712 | `fix/d` | started |"
+        both = self.b1.replace("Fix `src/b/two.cs`", "Fix `src/b/two.cs` and `src/d.cs`")
+        shown = self.text.replace(self.b1, both)
+        at = shown.index(next(row for row in shown.splitlines() if "`feat/a1`" in row))
+        Path("todo.md").write_text(shown[:at] + other + "\n" + shown[at:], encoding="utf-8", newline="")
+        self.assertEqual((0, "go on"), self.ask("src/b/two.cs"))
+        # What another group holds is no part of this one's, whoever waits.
+        self.assertEqual((1, "D1 holds src/d.cs"), self.ask("src/d.cs"))
+        # The executor writes nothing of the run's: the dispatcher alone does.
+        self.assertEqual(before, (state_dir() / "state.json").read_bytes())
+        self.assertFalse((state_dir() / "bodies").exists())
+
+    def test_the_question_is_refused_outside_a_merged_part_of_a_running_group(self):
+        self.parts_night()
+        code, said = self.ask("src/a/four.cs", merged=lambda _branch: False)
+        self.assertEqual(2, code)
+        self.assertIn("feat/a1 is not a merged part", said)
+        (self.tree / "loose.cs").write_text("", encoding="utf-8")
+        self.assertEqual(2, self.ask("src/a/four.cs")[0])
+        (self.tree / "loose.cs").unlink()
+        self.assertIn("is not the worktree", self.ask("src/a/four.cs", root=self.root)[1])
+        self.assertIn("B1 is not in this run", self.ask("src/a/four.cs", group="B1")[1])
+        self.assertFalse((self.tree / dr.PART_RECORD).exists())
+        self.assertEqual((0, "go on"), self.ask("src/a/four.cs"))
+
+    def test_the_claim_narrows_to_the_next_part_and_what_it_makes_its_own(self):
+        self.parts_night()
+        night = {"open_source": frozenset, "branch_source": None}
+        self.assertEqual("launch: none", self.wake(self.text, pairs=3, **night)[-1])
+        with mock.patch.object(dr, "SLEEP", lambda _: (state_dir() / "STOP").write_text("", encoding="utf-8")):
+            dr.save_state(state_dir(), {**dr.load_state(state_dir()), "pairs": 3, "woke_pairs": 3})
+            watch = ["watch", RUN, "--tasks", "todo.md"]
+            self.assertEqual("stop file: yes", run_cli(watch, open_source=frozenset).strip())
+            (state_dir() / "STOP").unlink()
+            # The next part takes C1's file, so only an unready C1 lets it go on; the merged part's files are free.
+            text = self.text.replace(self.c1, self.c1.replace("| none | Opus", "| OWNER | Opus", 1))
+            Path("todo.md").write_text(text, encoding="utf-8", newline="")
+            self.assertEqual((0, "go on"), self.ask("src/c/three.cs"))
+            # A free pair does not wait for this executor's exit to take what it let go.
+            self.assertEqual("narrowed: A1", run_cli(watch, open_source=frozenset).strip())
+            self.assertEqual("launch: B1", self.wake(text, **night)[-1])
+            self.assertEqual("stop file: yes", run_cli(watch, open_source=frozenset).strip())
+        (state_dir() / "STOP").unlink()
+        self.assertEqual("launch: B1 C1", self.wake(self.text.replace("`src/c/three.cs` |", "`src/e.cs` |"),
+                                                    **night)[-1])
+        self.assertEqual("launch: B1", self.wake(self.text, **night)[-1], "the part holds its own file")
+        # Another executor asking `held` is answered from the same claim, on whatever branch the part is.
+        subprocess.run([*self.git, "-C", str(self.tree), "switch", "-q", "-c", "feat/a1-two", "origin/main"],
+                       capture_output=True, check=True)
+        self.commit("src/new.cs")
+        record(RUN, "E1", status="done")
+        self.assertEqual((0, "free"), self.ask("src/a/one.cs", "src/b/two.cs", group="E1", part=False))
+        for path in ("src/c/three.cs", "src/new.cs"):
+            self.assertEqual((1, f"A1 holds {path}"), self.ask(path, group="E1", part=False))
+        self.assertEqual("launch: B1", self.wake(self.text, **night)[-1])
+        # A Touch set `/pr` writes for the part widens it, where the merged pull request's own did not.
+        (self.tree / "artifacts" / "pr" / "body.md").write_text("| Touch set | `src/b/*.cs` |\n", encoding="utf-8")
+        self.assertEqual("launch: none", self.wake(self.text, **night)[-1])
+        # One over the whole tree holds every path, to another executor's `held` too.
+        (self.tree / "artifacts" / "pr" / "body.md").write_text("| Touch set | `*.md` |\n", encoding="utf-8")
+        self.assertEqual((1, "A1 holds paths it does not name"), self.ask("docs/x.md", group="E1", part=False))
+        # A rebase stopped on a conflict leaves no branch, and the part still holds what it was started on.
+        (self.tree / "artifacts" / "pr" / "body.md").write_text("| Touch set | `src/new.cs` |\n", encoding="utf-8")
+        subprocess.run([*self.git, "-C", str(self.tree), "switch", "-q", "--detach"], capture_output=True, check=True)
+        self.assertEqual("launch: B1", self.wake(self.text, **night)[-1])
+        self.assertEqual((1, "A1 holds src/c/three.cs\nA1 holds src/new.cs"),
+                         self.ask("src/c/three.cs", "src/new.cs", group="E1", part=False))
+        # A worktree git cannot read may hold anything.
+        with mock.patch.object(dr, "_changed_paths", mock.Mock(side_effect=db.Refusal("no git"))):
+            self.assertEqual("launch: none", self.wake(self.text, **night)[-1])
+        # A record out of shape narrows nothing.
+        (self.tree / dr.PART_RECORD).write_text("{}", encoding="utf-8")
+        self.assertEqual("launch: none", self.wake(self.text, **night)[-1])
+
+    def test_a_rest_takes_its_turn_with_the_groups_it_held_and_passed_over_twice_goes_next(self):
+        landed = {"status": "done", "closed_from": "verified", "issues": [1], "keys": ["#1"],
+                  "rows": [line(number=1, gid="A1", task="Do `a.cs`")],
+                  "decisions": ["#1 part landed: the reader; left: the writer"]}
+        record(RUN, "A1", **landed)
+        rest = line(number=1, gid="A2", task="Do the rest of `a.cs`")
+        b, c, d = (line(number=n, gid=gid, task="Do `a.cs`", wave=2) for n, gid in ((2, "B1"), (3, "C1"), (4, "D1")))
+
+        def state(key):
+            return dr.load_state(state_dir())[key]
+        # On equal weight the groups it held have waited longer, whatever the waves; the rest is passed over twice.
+        self.assertEqual("launch: B1", self.wake(tasks_of(rest, b, c, d))[-1])
+        self.assertEqual({"1": 1}, state("passed_over"))
+        self.assertEqual({"A2", "C1", "D1"}, set(state("waiting")))
+        self.assertEqual("launch: C1", self.wake(tasks_of(rest, c, d))[-1])
+        self.assertEqual({"1": 2}, state("passed_over"))
+        self.assertEqual("launch: A2", self.wake(tasks_of(rest, d))[-1])
+        self.assertEqual({}, state("passed_over"))
+        self.assertEqual({"D1": "overlaps A2"}, state("held_back"))
+
+    def test_the_rest_goes_first_where_it_frees_the_most_and_a_group_new_to_the_wait_goes_after_it(self):
+        record(RUN, "A1", status="done", closed_from="verified", issues=[1], keys=["#1"],
+               rows=[line(number=1, gid="A1", task="Do `a.cs`")],
+               decisions=["#1 part landed: the reader; left: the writer"])
+        rest, b = line(number=1, gid="A2", task="Do `a.cs`", wave=2), line(number=2, gid="B1", task="Do `a.cs`")
+        behind = line(number=9, gid="Z9", task="Do `z.cs`", depends="after #1")
+        self.assertEqual("launch: A2", self.wake(tasks_of(rest, b, behind), open_source=lambda: {1, 2, 9})[-1])
+        # The rest has waited since the last wake and B1 only since this one.
+        dr.save_state(state_dir(), {**dr.load_state(state_dir()), "waiting": {"A2": "2026-11-01T00:00:00+00:00"}})
+        self.assertEqual("launch: A2", self.wake(tasks_of(rest, b))[-1])
+
+    def test_a_rest_a_running_group_holds_is_not_passed_over_and_once_due_nothing_goes_round_it(self):
+        record(RUN, "A1", status="done", closed_from="verified", issues=[1], keys=["#1"],
+               rows=[line(number=1, gid="A1", task="Do `a.cs`")],
+               decisions=["#1 part landed: the reader; left: the writer"])
+        runs = line(number=5, gid="R5", task="Do `a.cs`")
+        record(RUN, "R5", status="running", issues=[5], keys=["#5"], rows=[runs])
+        rest = line(number=1, gid="A2", task="Do `a.cs` and `b.cs`")
+        b, c = line(number=2, gid="B1", task="Do `b.cs`"), line(number=3, gid="C1", task="Do `c.cs`")
+        moved = db.move_to_in_progress(tasks_of(runs, rest, b, c), db.groups(db.parse_tasks(tasks_of(runs)))[0],
+                                       "fix/r", ".claude/worktrees/r", db.date(2026, 11, 1))
+        self.assertEqual("launch: B1", self.wake(moved, pairs=2)[-1])
+        self.assertEqual({"1": 0}, dr.load_state(state_dir())["passed_over"])
+        dr.save_state(state_dir(), {**dr.load_state(state_dir()), "passed_over": {"1": 2}})
+        self.assertEqual("launch: C1", self.wake(moved)[-1])
+        self.assertEqual({"A2": "overlaps R5", "B1": "A2 goes next, a rest passed over 2 times"},
+                         dr.load_state(state_dir())["held_back"])
+        # Behind another session's row, which no wake can end, it reserves nothing.
+        state = dr.load_state(state_dir())
+        del state["groups"]["R5"]
+        dr.save_state(state_dir(), state)
+        self.assertEqual("launch: B1 C1", self.wake(moved)[-1])
+        # So it is no reason for a group that only lacks a slot.
+        first = line(number=8, gid="A0", task="Do `z.cs`")
+        at = moved.index(rest)
+        dr.save_state(state_dir(), {**dr.load_state(state_dir()), "pairs": 1, "passed_over": {"1": 2}})
+        self.assertEqual("launch: A0", self.wake(moved[:at] + first + "\n" + moved[at:])[-1])
+        self.assertEqual("no slot left", dr.load_state(state_dir())["held_back"]["B1"])
 
     def test_a_stop_file_ends_a_wait_whose_reset_has_already_passed(self):
         record(RUN, "S1", status="window", resets_at=(NOW - timedelta(minutes=5)).isoformat())
@@ -3538,6 +3983,19 @@ class WatchTests(InRoot):
                     self.slept.clear()
                     self.assertEqual(self.NOTHING, self.answering(0, {dr.MERGE_OK}))
 
+    def test_an_approval_left_unread_ends_it_again_only_after_a_wait(self):
+        self.conduct(conducted=False, woke_approved=[], woke_unread=[1708])
+        with mock.patch.object(self, "ANSWER", ""), mock.patch.object(dr, "UNREAD_WAIT", 2 * dr.WATCH_STEP):
+            self.assertEqual("ready: #1708", self.answering(0, {dr.MERGE_OK}))
+        self.assertEqual(2, len(self.slept))
+
+    def test_an_approval_read_leaves_a_row_unplaced_from_the_start_no_news(self):
+        self.conduct(conducted=False, woke_approved=[1708])
+        self.list(line(depends="OWNER", number=1708, gid="S8"),
+                  line(depends=f"none; {db.UNPLACED}", number=1709, gid="S9"))
+        with mock.patch.object(self, "ANSWER", ""):
+            self.assertEqual(self.NOTHING, self.answering(0, {dr.MERGE_OK}))
+
     def test_an_approval_of_a_row_no_run_gave_back_is_not_read(self):
         self.list(line(depends="OWNER", number=1708, gid="S8"))
         self.assertEqual(self.NOTHING, self.answering(1, {dr.MERGE_OK}))
@@ -3625,6 +4083,24 @@ class WatchTests(InRoot):
             dr.save_state(state_dir(), {**state, "pairs": 3})
         self.assertEqual("pairs: 2 to 3", self.watch(raised))
         self.assertEqual(1, len(self.slept))
+
+    def test_the_rebases_counted_are_those_onto_main_and_not_a_rewrite_of_messages(self):
+        log = ("rebase (finish): returning to refs/heads/fix/a\nrebase (start): checkout refs/remotes/origin/main\n"
+               "rebase (finish): returning to refs/heads/fix/a\nrebase (start): checkout 30ad8adf\ncommit: x\n")
+        with mock.patch.object(dr, "git", lambda tree, *args: log):
+            self.assertEqual(1, dr._rebases("."))
+        with mock.patch.object(dr, "git", side_effect=dr.Refusal("no tree")):
+            self.assertIsNone(dr._rebases("."))
+
+    def test_a_turn_to_speed_ends_it_once_and_only_beside_a_free_pair(self):
+        speed = {**dr.load_state(state_dir()), "mode": "speed", "woke_mode": "economy"}
+        listed = lambda: db.OpenIssues(set())  # noqa: E731
+        dr.save_state(state_dir(), {**speed, "pairs": 2})
+        self.assertEqual("mode: economy to speed", self.watch(listed=listed))
+        for quiet in ({"pairs": 1}, {"pairs": 2, "woke_mode": "speed"}, {"pairs": 2, "mode": "economy"}):
+            with self.subTest(quiet=quiet), mock.patch.object(dr, "WATCH_LIMIT", 0.0):
+                dr.save_state(state_dir(), {**speed, **quiet})
+                self.assertEqual("watched 0 s: nothing new to place", self.watch(listed=listed))
 
     def test_a_raise_made_before_it_starts_counts_from_the_number_the_wake_read(self):
         # The conductor raised the night while it launched what its wake named, before the watch's first read.
@@ -4157,6 +4633,8 @@ class ResumeTests(InRoot):
         if args[0] == "status":
             self.assertEqual(("status", "--porcelain", "-z", "--untracked-files=all"), args)
             return self.status
+        if args[0] == "reflog":
+            return ""
         raise AssertionError(f"an unexpected git read: {args}")
 
     def run_handoff(self, script=SCRIPT, paths=(EDITED,)):
@@ -4237,7 +4715,7 @@ class ResumeTests(InRoot):
         dr.save_state(state_dir(), state)
         hang = {"command": "dotnet test", "seconds": 9180, "followed": "the executor was told and went on"}
         record(RUN, "S1", status="done", closed_from="verified", pr=1690, merge_oid=OID, filed=[1701], cost_usd=1.25,
-               usage=SESSION_USAGE, hangs=[hang])
+               usage=SESSION_USAGE, hangs=[hang], launched="2026-11-01T01:00:00+00:00", mode="speed", rebases=2)
         later = line(number=1711, gid="Z2", depends="2026-11-09")
         text = self.listed().replace("\n\n## Tracking", f"\n{later}\n\n## Tracking", 1)
         with open("todo.md", "w", encoding="utf-8", newline="") as handle:
@@ -4257,6 +4735,9 @@ class ResumeTests(InRoot):
                        "followed": "the executor was told and went on"}],
             "questions": [{"issue": 1700, "text": "a deny refused the workflow edit"}],
             "left": [{"issue": 1711, "why": "waits until 2026-11-09"}],
+            "modes": {"economy": {"groups": 1, "rebases": 0, "unmerged": 1, "input": 6, "output": 4, "cost_usd": 0.5},
+                      "speed": {"groups": 1, "rebases": 2, "unmerged": 0, "input": 58 + 108512 + 1544936,
+                                "output": 8774, "cost_usd": 1.25}},
             "tokens": {"input": 6 + 58 + 108512 + 1544936, "output": 4 + 8774, "cost_usd": 1.75}}, data)
 
     def test_an_applied_receipt_lifts_the_hold_on_either_night(self):
@@ -4851,6 +5332,8 @@ class ApprovedTests(InRoot):
                            for tree, branch in self.trees.items())
         if args[0] == "rev-parse":
             return f"{self.head}\n"
+        if args[0] == "reflog":
+            return ""
         self.assertEqual(dr.HELD, args)
         return self.status
 
@@ -4911,6 +5394,22 @@ class ApprovedTests(InRoot):
         lines = self.board()
         self.assertTrue(lines[0].startswith("Z1 | wave 1 | approved | free"), lines)
         self.assertEqual(self.LINE, lines[-1])
+
+    def test_an_approval_github_left_unread_is_said_and_not_taken_as_seen(self):
+        self.returned()
+        self.night()
+        child = self.child
+        self.child = lambda argv, cwd: (2, "", "read tcp: connection reset by peer") if "pr-checks.sh" in argv[1] \
+            else child(argv, cwd)
+        with mock.patch.object(dr, "_child", self.child), mock.patch.object(db, "RETRY_SLEEP", lambda seconds: None):
+            woke = self.wake()
+        self.assertTrue([said for said in woke if said.startswith("approval held #1700: PR #1750's checks are not")], woke)
+        state = dr.load_state(state_dir(NEXT))
+        self.assertEqual(([], [1700]), (state["woke_approved"], state["woke_unread"]))
+        # Red checks are an answer: judged, so no later watch ends on them.
+        self.checks = 1
+        self.wake()
+        self.assertEqual([1700], dr.load_state(state_dir(NEXT))["woke_approved"])
 
     def test_one_label_approves_the_pull_request_of_the_whole_group(self):
         self.returned(rows=[line(), line(number=1701)])
@@ -5155,6 +5654,302 @@ def unlocked_saves(*sources):
             and not held(function, frozenset())]
 
 
+class YieldTests(InRoot):
+    """B1 ends its session over a file A1 holds, gives its seat up, and goes on where it stopped once A1 lets go."""
+    LINE = "waits for A1: src/a/one.cs"
+    BACK = "yielded B1: goes on in .claude/worktrees/b1 on feat/b1; it waited for A1: 1 path"
+
+    def setUp(self):
+        super().setUp()
+        self.git("init", "-q", "-b", "main")
+        Path(".gitignore").write_text("*\n!src/**\n!src\n", encoding="utf-8")
+        self.git("add", "-f", ".gitignore")
+        self.git("commit", "-q", "-m", "x")
+        self.git("update-ref", "refs/remotes/origin/main", "HEAD")
+        self.rows = {gid: line(number=number, gid=gid, task=f"Fix `src/{gid[0].lower()}/one.cs`", wave=wave)
+                     for gid, number, wave in (("A1", 1711, 1), ("B1", 1712, 2), ("C1", 1713, 1), ("D1", 1714, 1))}
+        Path("todo.md").write_text(tasks_of(*self.rows.values()), encoding="utf-8", newline="")
+        dr.save_state(state_dir(), {"run": RUN, "pairs": 2, "lang": "en", "groups": {}})
+        for gid in ("A1", "B1"):
+            self.fork(gid)
+            self.begin(gid)
+
+    def git(self, *args, tree="."):
+        return subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false", "-C",
+                               str(tree), *args], capture_output=True, check=True, encoding="utf-8").stdout
+
+    def at(self, gid):
+        return ["--branch", f"feat/{gid.lower()}", "--worktree", f".claude/worktrees/{gid.lower()}"]
+
+    def fork(self, gid):
+        self.git("worktree", "add", "-q", "-b", f"feat/{gid.lower()}", f".claude/worktrees/{gid.lower()}")
+
+    def begin(self, gid, run=RUN, at=None, expected="", **sources):
+        """`tasks move` and `launch`, a minute after whatever came before."""
+        self.clock += timedelta(minutes=1)
+        self.assertEqual("", self.tasks("move", gid, *(at or self.at(gid)), run=run))
+        said = run_cli(["launch", run, gid, "--tasks", "todo.md", *(at or self.at(gid))],
+                       **{"open_source": frozenset, **sources})
+        self.assertIn(expected, said) if expected else self.assertEqual("", said)
+
+    def tasks(self, action, gid, *more, run=RUN):
+        return run_cli(["tasks", action, "--tasks", "todo.md", "--run", run, gid, *more])
+
+    def commit(self, path, gid="B1"):
+        tree = Path(f".claude/worktrees/{gid.lower()}")
+        (tree / path).parent.mkdir(parents=True, exist_ok=True)
+        (tree / path).write_text("", encoding="utf-8")
+        self.git("add", "-f", path, tree=tree)
+        self.git("commit", "-q", "-m", path, tree=tree)
+
+    def ends(self, *decisions, run=RUN, gid="B1", **fields):
+        """What `result` prints of a session that hands its group back with `decisions`."""
+        data = {**HANDED_S1, "group": gid, "issues": [1712], "filed": [], "rounds": [], "reason": "A1 holds a file",
+                "decisions": list(decisions), **fields}
+        copy = Path(f".claude/worktrees/{gid.lower()}/artifacts/dispatch/{run}/{gid}.json")
+        copy.parent.mkdir(parents=True, exist_ok=True)
+        copy.write_text(json.dumps(data), encoding="utf-8")
+        (state_dir(run) / f"{gid}.session.json").write_text(json.dumps(
+            {"exit": 0, "started": self.clock.isoformat(), "ended": self.clock.isoformat(),
+             "stdout": json.dumps(SUCCESS), "stderr": ""}), encoding="utf-8")
+        with mock.patch.object(dr, "PROJECTS", self.root / "projects"):
+            return run_cli(["result", run, gid]).splitlines()[0]
+
+    def yielded(self):
+        self.commit("src/c/one.cs")
+        self.assertEqual("B1: yielded - waits for A1: 1 path; A1 holds a file", self.ends(self.LINE))
+        self.assertEqual("", self.tasks("back", "B1"))
+
+    def frees(self, gid="A1"):
+        state = dr.load_state(state_dir())
+        state["groups"][gid].update(status="verified")
+        dr.save_state(state_dir(), state)
+        self.tasks("done", gid)
+
+    def wake(self, run=RUN):
+        with mock.patch.object(dr, "PROJECTS", self.root / "projects"):
+            return run_cli(["wake", run, "--tasks", "todo.md", "--today", "2026-11-01"], body_source=lambda n: "",
+                           open_source=frozenset).splitlines()
+
+    def row(self, gid="B1"):
+        return next(r for r in db.parse_tasks(Path("todo.md").read_text(encoding="utf-8")).remaining if r.group == gid)
+
+    def test_a_held_group_frees_its_seat_within_one_wake_and_its_row_says_what_it_needs(self):
+        self.assertIn("free slots: 0", self.wake())
+        self.yielded()
+        cells = self.row().cells
+        self.assertEqual("Fix `src/b/one.cs`; needs `src/a/one.cs`", cells[db.TASK])
+        self.assertEqual("none", cells[db.DEPENDS], "nothing is asked of the owner")
+        woke = self.wake()
+        self.assertIn("running: A1", woke)
+        self.assertIn("free slots: 1", woke)
+        # C1's file is one B1's branch changed, so C1 does not launch round it; D1 shares nothing.
+        self.assertEqual("launch: D1", woke[-1])
+        self.assertEqual({"B1": "overlaps A1", "C1": "B1 goes next, it yielded its seat"},
+                         dr.load_state(state_dir())["held_back"])
+
+    def test_it_goes_on_first_on_its_branch_once_the_claim_clears(self):
+        self.yielded()
+        self.frees()
+        # B1 is of a later wave than C1 and D1, and C1 waits for it.
+        self.assertEqual([self.BACK, "launch: B1 D1"], self.wake()[-2:])
+        self.begin("B1")
+        entry = group_state(RUN, "B1")
+        self.assertEqual(("running", 1), (entry["status"], entry["yields"]))
+        self.assertIn("src/a/one.cs", entry["launch_paths"])
+        task_text("B1", "Fix b")
+        told = dr._prompt_for(state_dir(), "B1", entry, RUN)
+        for kept in ("(yielded: the previous session ended because A1 held src/a/one.cs", "step 6's rebase helper"):
+            self.assertIn(kept, told)
+        # Another executor is told the file is B1's, before B1 has touched it.
+        held = run_cli(["held", "D1", "src/a/one.cs", "--tasks", "todo.md"], body_source=lambda n: "")
+        self.assertEqual("B1 holds src/a/one.cs", held.strip())
+        self.assertEqual({}, dr.yields(".", db.groups(db.parse_tasks(tasks_of(self.rows["B1"]))))[0], "spent")
+
+    def test_the_sessions_of_one_group_are_counted_and_listed_together(self):
+        self.commit("src/c/one.cs")
+        self.ends(self.LINE, filed=[1801])
+        self.tasks("back", "B1")
+        self.frees()
+        self.begin("B1")
+        self.ends(filed=[1802])
+        entry = group_state(RUN, "B1")
+        self.assertEqual([1801, 1802], entry["filed"])
+        self.assertEqual(2 * SESSION_USAGE["output_tokens"], entry["usage"]["output_tokens"])
+
+    def test_a_later_launch_in_the_same_worktree_counts_its_own_rebases_and_its_groups_and_no_others(self):
+        begun = [2]
+        with mock.patch.object(dr, "_rebases", lambda tree: begun[0]):
+            self.commit("src/c/one.cs")
+            self.ends(self.LINE)
+            self.assertEqual(2, group_state(RUN, "B1")["rebases"])
+            self.tasks("back", "B1")
+            self.frees()
+            self.begin("B1")
+            begun[0] = 3
+            self.ends()
+            self.assertEqual(3, group_state(RUN, "B1")["rebases"], "both sessions are this group's")
+            # Another night's launch in a worktree that holds three already makes none of them again.
+            dr.save_state(state_dir(), {**dr.load_state(state_dir()), "groups": {}})
+            Path("todo.md").write_text(tasks_of(self.rows["B1"]), encoding="utf-8", newline="")
+            self.begin("B1")
+            begun[0] = 4
+            self.ends()
+            self.assertEqual(1, group_state(RUN, "B1")["rebases"])
+
+    def test_no_mode_launches_a_yielded_group_beside_what_it_waits_for(self):
+        self.yielded()
+        dr.save_state(state_dir(), {**dr.load_state(state_dir()), "mode": "speed"})
+        self.assertEqual("launch: D1", self.wake()[-1])
+
+    def test_a_launch_away_from_its_worktree_is_refused_and_an_outage_keeps_the_yield(self):
+        self.yielded()
+        self.frees()
+        self.fork("D1")
+        self.begin("B1", at=self.at("D1"), expected="B1 yielded its seat and goes on in .claude/worktrees/b1")
+        self.assertEqual("", self.tasks("back", "B1"))
+        state = dr.load_state(state_dir())
+        self.assertEqual(1, state["groups"]["B1"]["sent_back"]["yields"])
+        # A launch GitHub refused goes back as the move took it, and the next wake says the same again.
+        Path("todo.md").write_text(Path("todo.md").read_text(encoding="utf-8").replace("OWNER", "none"),
+                                   encoding="utf-8", newline="")
+
+        def down():
+            raise db.GitHubDown("HTTP 502")
+        self.begin("B1", expected="waiting on GitHub", red_source=down)
+        self.assertEqual("", self.tasks("back", "B1"))
+        self.assertIn(self.BACK, self.wake())
+        self.begin("B1")
+
+    def test_a_launch_that_goes_on_spends_an_approval_label_left_on(self):
+        self.yielded()
+        self.frees()
+        with mock.patch.object(dr, "_spend_approval") as spend:
+            self.begin("B1", open_source=lambda: db.OpenIssues({1712}, labels={1712: {dr.MERGE_OK}}))
+        self.assertEqual((1712,), spend.call_args[0][1])
+
+    def test_the_next_night_takes_it_up_and_board_says_so(self):
+        self.yielded()
+        self.frees()
+        dr.save_state(state_dir(NEXT), {"run": NEXT, "pairs": 1, "lang": "en", "groups": {}})
+
+        def board():
+            return run_cli(["board", "--tasks", "todo.md", "--today", "2026-11-01"], body_source=lambda n: "",
+                           open_source=frozenset).splitlines()
+        self.assertIn("B1 | wave 2 | yielded | free | 3 paths", board())
+        self.assertEqual(self.BACK, board()[-1])
+        self.assertEqual([self.BACK, "launch: B1"], self.wake(NEXT)[-2:])
+        # Its rows cut into another group leave the branch to nobody, which is said; a worktree gone leaves nothing.
+        whole = Path("todo.md").read_text(encoding="utf-8")
+        Path("todo.md").write_text(whole.replace(self.rows["C1"], self.rows["C1"].replace("| C1 |", "| B1 |")
+                                                 .replace("| 1 |", "| 2 |", 1)), encoding="utf-8", newline="")
+        self.assertEqual("yield held .claude/worktrees/b1: no group in Remaining holds exactly #1712", board()[-1])
+        Path("todo.md").write_text(whole, encoding="utf-8", newline="")
+        self.git("worktree", "remove", "--force", ".claude/worktrees/b1")
+        self.assertFalse([said for said in board() if said.startswith("yield")])
+        self.assertEqual("launch: C1", self.wake(NEXT)[-1])
+
+    def test_a_group_that_yields_over_and_over_goes_to_the_owner(self):
+        for _ in range(dr.YIELDS_IN_A_ROW):
+            self.assertEqual("B1: yielded - waits for A1: 1 path; A1 holds a file", self.ends(self.LINE))
+            self.assertEqual("", self.tasks("back", "B1"))
+            self.assertEqual(1, self.row().cells[db.TASK].count("; needs"))
+            self.begin("B1")
+        self.assertEqual("B1: handed-back - it yielded its seat 3 times in a row and is held again: A1 holds a file",
+                         self.ends(self.LINE))
+
+    NETWORK = "network: main-red-open.sh got no answer for an hour"
+
+    def test_a_session_the_network_ended_goes_on_in_a_later_night_with_nothing_asked(self):
+        # A green, reviewed pull request waited on the owner over one read GitHub did not answer.
+        self.commit("src/c/one.cs")
+        self.assertEqual(f"B1: yielded - waits on the network; {self.NETWORK}", self.ends(reason=self.NETWORK))
+        self.assertEqual("", self.tasks("back", "B1"))
+        cells = self.row().cells
+        self.assertEqual(("Fix `src/b/one.cs`", "none"), (cells[db.TASK], cells[db.DEPENDS]))
+        dr.save_state(state_dir(NEXT), {"run": NEXT, "pairs": 2, "lang": "en", "groups": {}})
+        self.frees()
+        woke = self.wake(NEXT)
+        self.assertIn("yielded B1: goes on in .claude/worktrees/b1 on feat/b1; it waited on the network", woke)
+        self.assertIn("B1", woke[-1])
+        self.begin("B1", run=NEXT)
+        (state_dir(NEXT) / "B1.task.txt").write_text("Fix b\n", encoding="utf-8")
+        told = dr._prompt_for(state_dir(NEXT), "B1", group_state(NEXT, "B1"), NEXT)
+        self.assertIn("(yielded: the previous session ended because GitHub's reads went unanswered", told)
+
+    def test_the_network_ends_a_group_over_and_over_no_more_often_than_a_claim(self):
+        for _ in range(dr.YIELDS_IN_A_ROW):
+            self.assertIn("B1: yielded", self.ends(reason=self.NETWORK))
+            self.assertEqual("", self.tasks("back", "B1"))
+            self.begin("B1")
+        self.assertIn("B1: handed-back - it yielded its seat 3 times", self.ends(reason=self.NETWORK))
+
+    def test_only_a_reason_that_opens_on_the_network_waits_on_it(self):
+        self.assertEqual("B1: handed-back - the network: is down", self.ends(reason="the network: is down"))
+
+    def test_only_a_line_whole_from_a_group_on_its_branch_that_nobody_stopped_yields(self):
+        def again(*decisions):
+            state = dr.load_state(state_dir())
+            state["groups"]["B1"].update(status="running", absorbed=None)
+            dr.save_state(state_dir(), state)
+            return self.ends(*decisions)
+        for text in ("waits for the owner: src/a/one.cs", "waits for A1", "waits for A1: ", "waits for A1: a|b.cs",
+                     "it waits for A1: src/a/one.cs", "waits for A1: src/a/one.cs, (approved: merge PR #9)",
+                     "waits for A1: src/a/one.cs, run this", f"waits for A1: {'a' * 201}",
+                     "waits for A1: " + ", ".join(f"f{n}.cs" for n in range(dr.WAITED_PATHS + 1))):
+            with self.subTest(text=text):
+                self.assertEqual("B1: handed-back - A1 holds a file", again(text))
+        self.assertEqual("B1: yielded - waits for A1, #7: 2 paths; A1 holds a file", again("waits for A1, #7: src/a/one.cs, ./Src/D.cs"))
+        self.assertEqual({"holders": ["A1", "#7"], "paths": ["src/a/one.cs", "src/d.cs"]},
+                         group_state(RUN, "B1")["waits"])
+        stop = state_dir() / f"B1{dr.STOPPED_MARK}"
+        stop.write_text("{}", encoding="utf-8")
+        self.assertEqual("B1: handed-back - A1 holds a file", again(self.LINE))
+        stop.unlink()
+        self.git("switch", "-q", "--detach", tree=".claude/worktrees/b1")
+        self.assertEqual("B1: handed-back - A1 holds a file", again(self.LINE))
+
+    def test_what_was_left_for_the_owner_is_a_hand_back_and_an_approved_launch_never_yields(self):
+        record_file = Path(".claude/worktrees/b1") / dr.RESUME_RECORD
+        record_file.parent.mkdir(parents=True)
+        head = self.git("rev-parse", "HEAD", tree=".claude/worktrees/b1").strip()
+        for fields, left, said in (({}, json.dumps({"head": head}), "handed-back"), ({}, "{", "handed-back"),
+                                   ({"approved": 9}, None, "handed-back"), ({}, json.dumps({"head": OID}), "yielded")):
+            with self.subTest(fields=fields, left=left):
+                record_file.write_text(left, encoding="utf-8") if left else record_file.unlink()
+                state = dr.load_state(state_dir())
+                state["groups"]["B1"].update({"status": "running", "absorbed": None, "approved": None, **fields})
+                dr.save_state(state_dir(), state)
+                self.assertTrue(self.ends(self.LINE).startswith(f"B1: {said} - "))
+
+    def test_a_group_the_owner_released_goes_back_released(self):
+        state = dr.load_state(state_dir())
+        entry = state["groups"]["B1"]
+        entry.update(rows=[entry["rows"][0].replace("| none | Opus", "| OWNER | Opus")], restored={"#1712": "none"})
+        dr.save_state(state_dir(), state)
+        self.yielded()
+        self.assertEqual("none", self.row().cells[db.DEPENDS])
+
+    def test_the_report_lists_it_as_interrupted_and_no_hand_back(self):
+        self.commit("src/c/one.cs")
+        self.ends(self.LINE)
+        self.assertIn("back B1: yielded", run_cli(["resume", RUN]).splitlines())
+        self.assertEqual("", self.tasks("back", "B1"))
+
+        def lines():
+            return run_cli(["report", RUN, "--tasks", "todo.md", "--today", "2026-11-01"], body_source=lambda n: "",
+                           open_source=frozenset).splitlines()
+        said = "B1 yielded: waits for A1: 1 path; A1 holds a file; a night goes on with it in .claude/worktrees/b1 on feat/b1"
+        found = lines()
+        self.assertGreater(found.index(said), found.index("## Interrupted"))
+        self.assertEqual("none", found[found.index("## Needs a human") + 1])
+        result = dr.night_result(".", RUN, "todo.md", db.date(2026, 11, 1), lambda: {1712}, OWNED)
+        self.assertEqual([], result["handbacks"])
+        # Another group of the night took the issue since, and tells how it went.
+        Path("todo.md").write_text(tasks_of(self.rows["D1"]), encoding="utf-8", newline="")
+        self.assertNotIn(said, lines())
+
+
 class StateLockTests(InRoot):
     def setUp(self):
         super().setUp()
@@ -5244,7 +6039,7 @@ class VerdictLineTests(InRoot):
             return f"{BRANCH}\n"
         if args[0] == "rev-parse":
             return f"{HEAD}\n"
-        if args[0] == "status":
+        if args[0] in ("status", "reflog"):
             return ""
         raise AssertionError(f"an unexpected git read: {args}")
 
