@@ -587,19 +587,42 @@ class TheHostsHooksNeverRunInAReplay(unittest.TestCase):
         self.assertGreaterEqual(export, 0, "the hooks path is not set")
         self.assertIn("core.hooksPath", text)
         self.assertRegex(text, r"mktemp\s+-d", "the path is an empty directory made for the run")
-        for command in ("git fetch origin", "git rebase", "git push"):
+        for command in ("git_read fetch origin", "git rebase", "git push"):
             with self.subTest(command=command):
                 self.assertIn(command, text)
                 self.assertLess(export, text.find(command))
 
 
-class AConflictIsTheCaseRebaseIsHereFor(unittest.TestCase):
-    """The resolution belongs in the replayed commit, not in a merge commit.
+class TwoBranchesThatAddARowToOneIndexBothLand(unittest.TestCase):
+    """What lets `/dispatch` leave a shared document out of every claim (docs/commands/dispatch.md, *Shared documents*):
+    the second branch to land stops here, and its resolution keeps both rows under two numbers."""
 
-    So `start` leaves a conflicted rebase in progress: backing out would send
-    the caller to the merge this repository stopped making.
-    """
+    def test_the_second_keeps_both_rows_and_takes_the_next_number(self):
+        work = copy_template(self, template()) + "/work"
 
+        def at(script):
+            return run_bash('cd "$W" && ' + script, W=work, H=str(HELPER))
+        built = at("""set -e
+            git checkout -q main && printf '| ADR-1 | base |\\n' > adrs.md
+            git add adrs.md && git commit -qm "an index" && git push -q origin main
+            git checkout -q feat/x && git rebase -q main
+            printf '| ADR-2 | ours |\\n' >> adrs.md && git commit -qam "our row" && git push -q --force origin feat/x
+            git checkout -q main
+            printf '| ADR-2 | theirs |\\n' >> adrs.md && git commit -qam "their row, which lands first"
+            git push -q origin main && git checkout -q feat/x""")
+        self.assertEqual(0, built.returncode, built.stderr)
+        started = at('bash "$H" feat/x start')
+        self.assertEqual(8, started.returncode, started.stderr)
+        self.assertIn("which is the point:\nadrs.md", started.stderr)
+        resolved = at("""sed -i.bak -e '/^[<=>]/d' -e 's/ADR-2 | ours/ADR-3 | ours/' adrs.md && rm adrs.md.bak &&
+            git add adrs.md && bash "$H" feat/x continue""")
+        self.assertEqual(0, resolved.returncode, resolved.stderr)
+        self.assertEqual(["| ADR-1 | base |", "| ADR-2 | theirs |", "| ADR-3 | ours |"],
+                         at("git show refs/remotes/origin/feat/x:adrs.md").stdout.splitlines())
+        self.assertEqual("0", at("git rev-list --count feat/x..origin/main").stdout.strip(), "it is not on main's tip")
+
+
+class AReplayStoppedOnAConflict(unittest.TestCase):
     def setUp(self):
         self.root = copy_template(self, template())
         self.work = self.root + "/work"
@@ -614,6 +637,14 @@ class AConflictIsTheCaseRebaseIsHereFor(unittest.TestCase):
 
     def rebase_running(self):
         return self.at(REBASE_RUNNING).stdout.strip()
+
+
+class AConflictIsTheCaseRebaseIsHereFor(AReplayStoppedOnAConflict):
+    """The resolution belongs in the replayed commit, not in a merge commit.
+
+    So `start` leaves a conflicted rebase in progress: backing out would send
+    the caller to the merge this repository stopped making.
+    """
 
     def test_a_conflict_leaves_the_rebase_in_progress_and_names_the_paths(self):
         result = self.helper("start")
@@ -686,6 +717,10 @@ class AConflictIsTheCaseRebaseIsHereFor(unittest.TestCase):
         result = self.helper("continue")
         self.assertEqual(9, result.returncode, result.stderr)
         self.assertIn("'abort' the replay", result.stderr)
+
+
+class AStoppedReplayGoesOnOnlyAsItStopped(AReplayStoppedOnAConflict):
+    """`continue` reads the stop it was left at, and `abort` puts the branch back."""
 
     def test_continue_refuses_a_todo_edited_since_the_stop(self):
         # Every other guard reads HEAD, the marker and the remote, and a hand
@@ -928,8 +963,7 @@ class ALegacyMergeForwardIsNotSilentlyDropped(unittest.TestCase):
                          "the merge is gone and the branch is a line")
 
 
-class TheHelperPublishesWhatItRebased(unittest.TestCase):
-
+class AReplayToPublish(unittest.TestCase):
     def setUp(self):
         self.root = copy_template(self, template())
         self.work = self.root + "/work"
@@ -960,6 +994,8 @@ class TheHelperPublishesWhatItRebased(unittest.TestCase):
         self.assertEqual(0, moved.returncode, moved.stderr)
         self.assertEqual(stale, self.remote_tip(), "the tracking ref must still be stale")
 
+
+class TheHelperPublishesWhatItRebased(AReplayToPublish):
     def test_a_clean_update_is_replayed_and_published(self):
         before = self.at("git rev-parse HEAD").stdout.strip()
         result = self.helper()
@@ -1128,6 +1164,10 @@ class TheHelperPublishesWhatItRebased(unittest.TestCase):
         self.assertEqual(before, self.at("git rev-parse marker").stdout.strip(),
                          "rebase.updateRefs force-moved a branch this helper does not own")
 
+
+class AReplayWhosePushFailedIsPublishedLater(AReplayToPublish):
+    """`publish` finishes a replay whose push failed, and only that one."""
+
     def test_a_push_that_fails_leaves_a_retry_that_works(self):
         # The replay finishes and the push does not, taking the rebase state
         # with it: without the record nothing can reach the branch again.
@@ -1273,6 +1313,10 @@ class TheHelperPublishesWhatItRebased(unittest.TestCase):
         result = self.helper("publish")
         self.assertEqual(4, result.returncode, result.stderr)
         self.assertIn("on a detached HEAD, not feat/x", result.stderr)
+
+
+class ARecordOfAReplayIsReadOrGivenUp(AReplayToPublish):
+    """`abort` gives a waiting replay up, and no record it cannot read is acted on."""
 
     def test_an_unreadable_waiting_record_is_refused(self):
         # Refused with a message and an assigned code, in the path that exists

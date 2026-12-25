@@ -10,14 +10,13 @@ import subprocess
 import unittest
 from pathlib import Path
 
-from review_helpers import BASH, SCRIPTS, setUpModule, temp_root  # noqa: F401
+from review_helpers import BASH, GH_STUB, SCRIPTS, setUpModule, temp_root  # noqa: F401
 from test_dependabot_own import OID, OTHER, commit, view
 
 REFUSAL = "Resource not accessible by personal access token"
 SHA = "c" * 40
 
-STUB = """#!/usr/bin/env bash
-echo "$*" >> "$STUB_CALLS"
+STUB = GH_STUB + """echo "$*" >> "$STUB_CALLS"
 open() { [ -n "${STUB_OPEN-}" ] && cat "$STUB_DIR/$1.json" && exit 0; }
 refuse() { echo "${STUB_FAILURE-GraphQL: $STUB_REFUSAL (repository.pullRequest.statusCheckRollup)}" >&2; exit 1; }
 case "$1 $2" in
@@ -87,7 +86,7 @@ class APrivateRepository(unittest.TestCase):
     def helper(self, name, *args, **more):
         env = {**os.environ, "PATH": str(self.bin) + os.pathsep + os.environ["PATH"], "STUB_DIR": self.bin.as_posix(),
                "STUB_CALLS": self.calls.as_posix(), "STUB_LOG": self.log.as_posix(), "STUB_SHA": SHA,
-               "STUB_REFUSAL": REFUSAL, "PR_CHECKS_REREAD_SECONDS": "0", **more}
+               "STUB_REFUSAL": REFUSAL, "PR_CHECKS_REREAD_SECONDS": "0", "GH_READ_PAUSES": "", **more}
         return subprocess.run([BASH, str(SCRIPTS / name), *args], capture_output=True, text=True, encoding="utf-8",
                               env=env)
 
@@ -157,6 +156,23 @@ class TheOpenDependabotPullRequests(APrivateRepository):
                            "headRefOid": OID, "isCrossRepository": False, "mergeable": "MERGEABLE",
                            "mergeStateStatus": "CLEAN", "checks": [{"name": "build", "state": "success"}]}],
                          json.loads(r.stdout))
+
+    def test_a_cancelled_duplicate_is_left_out_though_it_started_last(self):
+        self.put("ROWS", [row(1, OID)])
+        run = {"workflow_id": 10, "event": "pull_request", "status": "completed", "name": "CI"}
+        self.put("JOBS.1", {"total_count": 1, "jobs": [job("build")]})
+        self.put("JOBS.2", {"total_count": 1, "jobs": [job("build", conclusion="cancelled")]})
+        self.put(f"RUNS.{OID}", {"total_count": 2, "workflow_runs": [
+            {**run, "id": 1, "run_number": 1, "conclusion": "success"},
+            {**run, "id": 2, "run_number": 2, "conclusion": "cancelled"}]})
+        r = self.helper("pr-dependabot-list.sh")
+        self.assertEqual([{"name": "build", "state": "success"}], json.loads(r.stdout)[0]["checks"], r.stderr)
+        # A job that failed before its run was cancelled is no part of the duplicate.
+        self.put("JOBS.2", {"total_count": 2, "jobs": [job("build", conclusion="cancelled"),
+                                                       job("lint", conclusion="failure")]})
+        r = self.helper("pr-dependabot-list.sh")
+        self.assertEqual([{"name": "build", "state": "success"}, {"name": "lint", "state": "failure"}],
+                         json.loads(r.stdout)[0]["checks"], r.stderr)
 
     def test_a_head_with_no_run_has_no_checks(self):
         self.put("ROWS", [row(1, OID)])
@@ -278,9 +294,7 @@ def rolled(one, **more):
             "detailsUrl": f"https://github.com/acme/widgets/actions/runs/1/job/{one['id']}", **more}
 
 
-class AJobGitHubLeftUnfinished(APrivateRepository):
-    """Each read settles it by its conclusion, as pr-checks.sh does, whether the token may read check runs or not."""
-
+class AnUnfinishedJob(APrivateRepository):
     def setUp(self):
         super().setUp()
         self.put("VIEW", view())
@@ -307,7 +321,12 @@ class AJobGitHubLeftUnfinished(APrivateRepository):
         return self.helper("gh-pr-merge-dependabot.sh", "7", OID, **more)
 
     ROUTES = ({"STUB_OPEN": "1"}, {})
+
     READS = ("pr-dependabot-list.sh", "pr-main-checks.sh")
+
+
+class AJobGitHubLeftUnfinished(AnUnfinishedJob):
+    """Each read settles it by its conclusion, as pr-checks.sh does, whether the token may read check runs or not."""
 
     def test_one_that_passed_is_green_to_every_read(self):
         for route in self.ROUTES:
@@ -328,6 +347,10 @@ class AJobGitHubLeftUnfinished(APrivateRepository):
                     self.assertEqual("failure", self.states(helper, **route)["e2e"], helper)
                 self.assertIn("check e2e ended FAILURE", self.merge(**route).stderr)
                 self.assertFalse(self.log.exists())
+
+
+class AnUnfinishedJobNothingSettlesYet(AnUnfinishedJob):
+    """Its run goes on, its reads ran out, or a newer run stands in for it."""
 
     def test_one_whose_run_goes_on_is_still_pending(self):
         for route in self.ROUTES:
