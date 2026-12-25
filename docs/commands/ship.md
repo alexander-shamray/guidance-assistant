@@ -128,7 +128,17 @@ diffs under `artifacts/review/`, neither of which a later session can trust
 as a verdict on the current head; a full pass over a clean branch finds
 nothing and costs one round, and a re-run is proof where an inference would
 be a guess. A plan PR is no exception, and *A plan is reviewed once, for
-contradiction* says what its re-run costs.
+contradiction* says what its re-run costs. One case is no inference: the
+launcher's `(checks green: …)` clause names a head the dispatcher recorded as
+reviewed, with the review ended clean and a check alone in the way
+(`docs/commands/dispatch.md`, *A stop for a check alone*).
+
+**A closed pull request stops the run because nothing later would.** The
+open-PR read does not see it, so the *clean and pushed* row would send the run
+to `/pr`, which refuses only an open one: the chain would open a replacement and
+merge it over somebody's decision, with no human in the loop. The merged row is
+read before any review, since a round on a merged pull request reads a branch
+nobody can change.
 
 **One call to `pr-for-branch.sh`, four outcomes, and it exits 0 for every one
 of them.** Empty means no PR into `main` other than earlier
@@ -213,8 +223,31 @@ dotted module name cannot be formed from `.claude/` or `.github/comment-gate/`.
 `sync_pr.py run-local-suites <n> --head <oid>` runs each of them so, and the
 frontmatter's grant on `sync_pr.py` is what names it, since a dispatched run's
 reads must be named by its own grants; it takes no path, since a grant on
-`discover` itself ran a file written anywhere (`docs/harness-boundaries.md`). A
-failing suite has no ending of its own, since step
+`discover` itself ran a file written anywhere (`docs/harness-boundaries.md`).
+
+**What CI passed at this very head is not run again.** `local_suites` in
+`.harness/config.json` names under `ci`, by a job's name as GitHub shows it, the
+globs of the suites that job runs, and `test_ci_suites.py` holds each to the
+job's own `run:` lines, so a suite taken out of the job is not taken as passed.
+`run-local-suites` reads that job in its workflow's newest pull request or push
+run at exactly `<oid>`, never by the branch or by time. Passed, its suites are
+skipped, each named with the run; still running, it is waited for, half an hour
+at most, after the other suites; red, it is the finding, and the job's log says
+which suite. Anything else, a cancelled job, a read that failed or a head no run
+has judged, leaves its suites to run here, as does a target that names no job.
+The merge-time guard's runs are not read: they are listed under a commit of
+`main` and test another. A skipped suite passed on CI's Linux and not on this
+machine, and with the head merged into `main` as it stood when the run began,
+which is what the pull request's own required checks rest on too.
+
+**The rest runs four at a time**, or one while `heavy_work.py` reads the machine
+as overloaded; a suite that cannot stand beside another is named by a glob under
+`local_suites`' `alone` and runs last, by itself. Each prints whole as it ends,
+under its path and with its seconds, so a slow run is not a silent one. The
+split is by file and not by class, as `shard-harness-suite.py`'s is: that runner
+reads one directory, and these suites lie in several.
+
+A failing suite has no ending of its own, since step
 2 otherwise says to fix what the checks find and a sync branch is never
 committed to: it is a target-local finding, filed in the target, and the sync
 ends unmerged or is handed back with no round run, because the code under test
@@ -243,19 +276,21 @@ file this session composed would not be that proof. Step 5's opening synchronise
 is skipped, because the branch tracks `origin` and the pull fast-forwards: a
 push after the proof would move `HEAD` and `review-diff` would then run the
 unproved head's script. A finding is filed in the repository whose code it is
-about, citing the sync, or from a private target `a private target's sync`,
-since the harness is public, with the severity map the reviewer's words need
-for the filing helper, which takes `critical|high|medium|low`: a `bug` as
+about, citing the sync, or from a private target ``a private target's sync
+`#<n>` ``, since the harness is public: the number is what `gh-issue-batch.sh`
+asks of an item, and its backticks keep GitHub from linking the harness's own
+pull request of that number. It goes with the severity map the reviewer's words
+need for the filing helper, which takes `critical|high|medium|low`: a `bug` as
 `high`, a `medium` as itself. The sync then ends unmerged or is handed back. A
 payload finding is the harness's, so the fix's own sync supersedes this one. A
 target-local one, such as a local file citing a path the sync deletes, is fixed
 in the target, and this sync is taken again once that merges. The harness is not
 the checkout's repository, so a payload finding is filed with
-`gh-issue-harness.sh`, whose repository is a literal and which only `/ship`
-holds: a route or repository word to `gh-issue-create.sh` would be declared by
-the caller, which is why no command is granted that helper. A `low` goes where
-its code is, as the user-level filing rule sends it: a payload one on the
-harness's one open `Low findings batch`, and a target-local one on the
+`gh-issue-harness.sh`, whose repository is a literal and which no command but
+`/ship` holds: a route or repository word to `gh-issue-create.sh` would be
+declared by the caller, which is why no command is granted that helper. A `low`
+goes where its code is, as the user-level filing rule sends it: a payload one on
+the harness's one open `Low findings batch`, and a target-local one on the
 target's own, each a checklist item `gh-issue-batch.sh` adds, with `harness`
 or `here` for the repository; the merge goes on, and a `nit` is not filed.
 The batch replaced an issue per sync, titled `Low findings left by
@@ -834,6 +869,64 @@ reason, the reason goes in the PR body and in the report — `/pr` requires the
 body to state whether they ran, and a body that says they did is false
 otherwise.
 
+## Step 2: a whole stack
+
+On 2026-12-24 an executor on a low findings batch raised a whole platform, 29
+containers, to place one order before and after its change, beside six other
+executors and two CI runners. The processor stood at 91 to 100 %, the first
+pass ended with an unhealthy container and the second with a service that
+exited 139, so half an hour showed nothing, and every other night's suites ran
+on the same machine (blueprint-harness#1358). An executor was one seat whether
+it edited a document or ran a stack, and nothing asked before it started one.
+
+**When it is worth it.** Where the change cannot be shown by a test of the
+service with the containers it needs. Such a test starts two or three
+containers and names what failed; a whole stack starts everything and fails
+for reasons of its own. A low finding seldom needs one, and its pull request
+says what was not tried, so a reviewer knows what no run has shown.
+
+**One lock for the machine.** `heavy_work.py take` holds it for one session at
+a time, over every repository, in `~/.claude/heavy-work/state.json`, outside
+every checkout. It asks every 30 seconds and takes the lock only while it is
+free and the machine is under the limits a conductor starts nothing past
+(`overload` in that script; only Windows is read, and with no reading no limit
+holds it). After an hour it exits 3 with nothing taken, and the run goes on
+without the check: an executor that waited all night would hold a seat for
+nothing. Each wait is a line of its `status`, as is the holder, and of the
+conductor's own `status`. The wait is one background command, which the hang
+watch knows by name (`docs/commands/dispatch.md`, *A hung command*).
+
+**It counts as two more seats while it is held**, beside the one its executor
+has. A night with its own `--pairs` launches that many fewer, never under one;
+a conducted night leaves it to the pool, which counts it once over every
+night. Nothing that runs is stopped: what ends is not replaced. Two is a
+choice and not a measurement, since a stack's load is its repository's.
+Released, the seats are free at the next wake or watch, so `release` follows
+the check at once and not the session's end.
+
+**The lock names the stack, and only that name is ever taken down.** `take
+stack` makes a project name no one else can hold, `harness-heavy-` and twelve
+random hex digits, and every take-down is `docker compose -p <that name> down
+--volumes --remove-orphans`, refused for a name of any other shape. It runs
+with no Compose file in reach, so Compose goes by the project's label alone and
+a volume some file names is not touched. A stack the owner raised carries
+another name, so nothing here reaches it; and one an executor raises under a
+name of its own is not known here either, which is why the runbook allows only
+the one `take` printed.
+
+**A stack goes when its session does, however that ended.** `release` takes it
+down; `dispatch_run.py run`, which stands beside the executor, does so once
+the session has exited, a crash and a hang's end included; and where `run`
+died too, as when the machine restarts, the next `take` or the next night's
+`wake` finds the session's process gone, by its pid and its start time, and
+does it. A process that lives and cannot be read keeps its stack. A take-down
+that fails, as with Docker stopped, keeps the lock and is said, since the
+stack may still stand; the next one tries again. An attended session's stack
+has no `run` beside it, so it waits for that `take` or `wake`.
+
+Residual: the lock is asked for and not enforced. A `docker compose up` that
+never took it runs as it always did.
+
 ## Step 3: /commit
 
 Do not collapse the split to save a step. The commits are what `/pr` writes
@@ -1258,6 +1351,12 @@ one of those two, with the `bug` label the read filters on. Exit 3 names every
 open one and is the CI-not-green stop; 2 is a listing it could not take, cut or
 read, and a read that cannot say `main` is green has not said so.
 
+**Under `--dispatched` exit 3 is a hand-back that asks nobody.** The change is
+reviewed and green, and what stands in its way is an issue somebody else closes.
+Its `reason` is the helper's lines and nothing before them, by which the
+dispatcher tells it from a human's decision and launches the group again once
+they close (`docs/commands/dispatch.md`, *A session a red main held*).
+
 It runs after the checks wait rather than before it, because that wait lasts
 minutes and `main` can turn red inside it. Two residues are accepted: the
 seconds between this read and the merge, and the signal's own lag, since the
@@ -1279,7 +1378,7 @@ dispatched run whose leading tag holds that number and no other is that
 argument too: `/dispatch` launches a group on a red `main` only when the one
 open issue is all it holds, so its tag is the issue's own number given by the
 code that chose it, and no row beside it lands under the exemption
-(`docs/commands/dispatch.md`, *A red main*). Any other dispatched run stops.
+(`docs/commands/dispatch.md`, *A red main*). Any other dispatched run hands back.
 
 **`MERGEABLE` is GitHub's answer about a merge commit, and the step below asks
 for a rebase**, which replays each commit and can conflict where merging the
@@ -1311,6 +1410,9 @@ git's own status, not one the helper assigns, which is why that row names no
 number. Exit 12 (origin could not be asked) and 14 (a replay stopped with
 nothing unmerged, or its marker unwritable) are stops that leave the replay or
 its record where it is: only 8 and a failed push have a recommended next move.
+A 12 with a `network:` line is no stop: a `start` it ended replayed nothing and
+is run again from the top of the step, and a `publish` it ended is run again as
+`publish`, since `start` refuses a finished replay not yet published.
 Exit 7 is the diverged remote, refused before the replay for the reason *Step
 5* gives for the pull.
 
@@ -1448,8 +1550,9 @@ the watch exits 7 and names each with its job and its run. So does a head all
 green here whose merge state stays `BLOCKED`, where a conclusion was counted:
 the server then holds the merge on that check. Ten and not three, since a run
 may list its next jobs late, and all it lists is over until it does. Exit 7 is
-the CI-not-green stop, and its line is the result's `reason`; what is left for
-a human is `gh run rerun --job <job>`, which gives the job a new record.
+the CI-not-green stop, and its line is the result's `reason`, after `checks: `
+(`docs/commands/dispatch.md`, *A stop for a check alone*); what is left for a
+human is `gh run rerun --job <job>`, which gives the job a new record.
 
 **A wait ended from outside is read once more, not started again.** A night's
 `run` ends a background wait that outlives every run of its pull request
@@ -1509,10 +1612,112 @@ on every pull request there (#51). A *Ship checks* naming no required check
 fails the wait rather than passing it, because an empty list is exactly the
 `CONFLICTING` case above: nothing to look for reads as nothing failing.
 
-**The task only waits.** It decides nothing: a red check is this session's to
-answer, repaired or the stop as *Step 6: the gates* says, and a verdict it
-cannot reach — no exit in the task's result — is the gate not having run, which
-stops the chain like any helper that did not.
+**The task only waits.** The runner's red aside, which it answers itself (*Step
+6: the runner*), it decides nothing: a red check is this session's to answer,
+repaired or the stop as *Step 6: the gates* says, and a verdict it cannot
+reach — no exit in the task's result — is the gate not having run, which stops
+the chain like any helper that did not.
+
+## Step 6: the network
+
+**A read GitHub never answered says nothing about the change, so it stops
+nothing.** On 2026-12-23, over a connection that dropped now and then, three
+nights in two repositories merged nothing though every check was green and every
+review clean: one TLS timeout in the checks wait, a guard whose runner could not
+download an action, and one TLS timeout in `main-red-open.sh`. Each cost a
+second launch and one to two hours (#1307). Every helper of the step read GitHub
+once and exited where it did not answer, and any such exit was a stop.
+
+**The tries are in one place, `gh-read-bound.sh`.** Its `gh_read` and `git_read`
+make a read again after 10, 30, 60 and 120 seconds, and only where what `gh` or
+`git` printed is a connection that failed, a 5xx or the read's own bound. A red
+check, a missing pull request and a refused token are answers and are never
+asked for again. The two loops that wait on a run, `pr-checks.sh --watch` and
+the guard's, make each read once, since their next pass is the next try.
+`test_step6_reads.py` names every helper the step runs, so one added without
+the tries fails there.
+
+**A write is never made twice blind.** `gh_write` makes its call once and says
+whether the answer was lost. `gh-pr-merge.sh` then reads the pull request: one
+`MERGED` at the head it was given is done, one still `OPEN` there is merged
+again, three times at most, and anything else stops. The guard looks for the run
+its nonce names before it starts another. `gh-pr-body.sh` only says so, and the
+top of the step reads the closure gate again.
+
+**Past the tries the helper prints a line opening `network:`**, only where that
+is why it exits, and the run goes on from the top of the step instead of
+stopping, whatever the step's rows say of that exit. Two are run again
+themselves: `git-push-force.sh` and the rebase helper's `publish`, since each
+publishes commits already rewritten here, which the top of the step would find
+unpushed and diverged. The rule ends where `MERGED` is read: the teardown's own
+rows say what each of its exits means, and a branch drop the network stopped is
+reported as any other is. Each round of tries takes minutes, so nothing sleeps
+between them. An hour is the most, a choice and not a
+measurement: an executor holds a seat other work could use. Past it the
+hand-back's `reason` opens `network: `, by which the dispatcher tells it from a
+human's decision (`docs/commands/dispatch.md`, *A session the network ended*).
+
+## Step 6: the runner
+
+**A check the runner or the network failed says nothing about the change, so it
+is run again and not handed over.** On 2026-12-24 a night on a self-hosted
+runner had five groups standing as stopped with 1 to 2 hours in each, none of
+them by its own change: two on a check cancelled at its limit while it
+downloaded its tools (blueprint-harness#1382). Each waited until a person read
+it. So the step's wait is `pr-checks.sh <n> --rerun`: the same watch, which
+answers such a red itself and reads on, one background task from first to last.
+
+**GitHub's record of the job's steps decides, never a log's words.** A log can
+hold any text, a test's own among it. A red job is the runner's where the first
+step that did not pass is one that tests nothing of the change, and no other
+step failed. GitHub's own *Set up job* and *Initialize containers* are such
+steps, and so is each the target names under `runner_steps` in
+`.harness/config.json`: a step that only downloads, that posts a verdict, or
+that reads only the other jobs' results. An entry is a step's name as the job's
+page shows it, or its opening and one last `*`, since `Run actions/checkout@…`
+carries a commit. The list is read from `origin/main`, so a pull request
+cannot name a step for itself. **A step not named counts as the change's.** What
+follows a cancelled step never ran, so it says nothing; a job no runner took has
+no steps and is the runner's.
+
+**One red of the change's own leaves the whole head alone.** It stays red
+whatever else is rerun, and a rerun would only delay the answer. So a red test
+beside a cancelled download is an exit 1 at once, as are a red status or
+another app's check, a run that never started, and any red of a workflow the
+pull request edits, whose steps are then the change's to answer for. A test that
+fails because a service crashed under it is a red test here: the steps cannot
+tell the two apart, and a red check rerun on a guess is how a flaky test is
+hidden. That one is the stop for a check alone (`docs/commands/dispatch.md`),
+which a conductor over several repositories may read and rerun.
+
+**Two reruns a head, whoever asks.** The count is GitHub's own: each run's
+attempts past its first, those that started within four minutes of each other
+being one try. The conductor's reruns and a person's are in it, so nobody spends
+the same tries twice, and no file of this checkout has to be shared. The first
+waits five minutes past the end of the failed runs and the second ten, since an
+outage is rarely over in one. More would meet the fifteen minutes at which a
+night ends a wait whose runs are all over (`docs/commands/dispatch.md`, *A hung
+command*). Before a try the head and the runs are read again, so one started
+meanwhile is not doubled. Each is a comment on the flaky tests tracker, where
+one is open.
+
+**A cause met three times in a day is an issue of its own.** The cause is the
+step the jobs ended at, and the count is the tracker's own rerun comments of the
+last 24 hours, over every pull request, the repository owner's alone. One head
+has two reruns, so a third needs a second head, and one group's bad half hour
+files nothing. The helper files it itself, a `bug` at `high` titled `A runner's
+failure recurs: <the step>`, with each failure's run, and prints `filed #<n>`,
+which a dispatched run puts in its result's `filed` so that the night places it;
+the night takes it ahead of new work (`docs/commands/dispatch.md`, *A recurring
+cause*). While it is open no second is filed, and once it closes only later
+reruns count. A count that cannot be read costs the wait nothing.
+
+**Past them the exit is 9**, with a stderr line opening `runner:`, which ends
+`; its cause is #<n>` where that issue is open, and the
+session hands back with that line as its `reason`. Nobody is asked anything: the
+dispatcher takes the group up again (`docs/commands/dispatch.md`, *A session the
+runner ended*). The guard's 6 is the same ending: a second run whose runner
+failed before any step of its own.
 
 ## Step 6: the guard
 
@@ -1558,6 +1763,15 @@ to the top of the step as any moved head does; 5 is the guard refusing to
 judge, below. One failed read while it looks for the run or waits on it is not
 a 2, since the run goes on without it: several in a row are (#1216).
 
+**A guard whose runner failed is started once more.** Three times one pull
+request was stopped by a run cancelled in `Set up job`, the runner unable to
+download `actions/checkout` (#1307). So where no job that kept the run from
+passing, `verdict` aside, got past its set-up, the helper says that the runner
+failed and not the change, and starts a second run, within the bound the first
+began. A job that reached a step of its own is red whatever its neighbours did,
+and the second run's verdict stands whatever it is. Where the runner failed that
+one too, the exit is 6 and the group waits on the runner (*Step 6: the runner*).
+
 **A guard that refuses a merge built on an older `main` is answered by a
 rebase, not a stop.** GitHub builds a pull request's merge again on a push, on
 a new merge base or after twelve hours, and not when `main` moves
@@ -1572,10 +1786,11 @@ every testing job needs, and that job's log raises an error saying `rebase the
 branch onto main`, it exits 5, and step 6 takes the route a `CONFLICTING` read
 takes: the rebase, the recheck, the top of the step. A target's guard asks for
 one by those two job names and those words. Every other red stays 3, a
-`decide` that fails for another reason and a job or log that cannot be read
-included. The text of the refusal decides and not the age of the merge, since
-a red test on an older merge is a red test. What is left of the stop is 5 again
-on a head that already holds the `origin/main` still current.
+`decide` that fails for another reason and a job or log GitHub refuses
+included; one the network dropped is a 2 with a `network:` line, since the red
+is then unread. The text of the refusal decides and not the age of the merge,
+since a red test on an older merge is a red test. What is left of the stop is 5
+again on a head that already holds the `origin/main` still current.
 
 **It is not a required check**: a ruleset requiring it would hold every pull
 request a session did not start it on, and a ruleset is the owner's to change.
@@ -1853,6 +2068,28 @@ A failed tick comes after the merge, beside a filed issue or over a fix already
 on `main`, so nothing is lost and it is no stop; the result says the batch was
 left open and why, and the owner sees the row.
 
+## A sibling's defect is filed in the sibling
+
+An executor could file in the
+harness alone, so a defect in any other sibling was filed where the executor
+stood, marked as the owner's, and the conductor then filed a second issue where
+the code is: on 2026-12-22 two defects became four issues of the thirteen a
+run opened in two hours, each first one open until its second closed, and each
+asking for the owner's word twice (blueprint-harness#1264).
+`gh-issue-sibling.sh` files it once, there. It takes the file and the symbol as
+arguments because they are what tells one defect from another when two sessions
+word it differently: the owner's open issue there that names both, or has the
+same title, takes the text as a comment, and a text that leaves either out is
+refused, since no later search would find it. The issue's row is not placed
+from here: the sibling's list has its own writer, whose next `tasks reconcile`
+adds it. The result's `filed` holds `<repo>#<n>`, so the report and a conductor
+read which repository it is in, where a bare number had to be guessed from what
+changed during the night. An issue here is only for work that is left here, and
+it waits on the sibling's by a reference the board reads
+(`docs/harness/task-list.md`, *Placing a row in Remaining*), so no one has to
+answer it. The helper's refusals stop nothing: the change the run was started
+for does not depend on where a finding beside it is written down.
+
 ## Dispatched: the one token /dispatch passes
 
 `/dispatch` forks a worktree per task-list group and starts `/ship` in it as
@@ -1885,6 +2122,17 @@ and they are the questions `/ship` has no recommended option for:
   issue's `## Owner decisions` settles it: that section is where the
   dispatcher's interview records each answer, so a decision missing from it
   is one the owner was not asked.
+
+Five more hand it back and put no question to the owner, each stated by its own
+rule: a stop for a check alone, once that check has passed
+(`docs/commands/dispatch.md`, *A stop for a check alone*), a yield, whose
+`reason` names the holder (`docs/commands/dispatch.md`, *When a held group
+yields*), and a session that the network ended (*Step 6: the network*), the
+runner did (*Step 6: the runner*) or a red `main` held (*Step 6: the gates*). A
+`held` that
+could not say, its exit 2, where the change needs the path, is a plain
+hand-back: it names no holder to wait for, so its row is marked `OWNER` like any
+other.
 
 **The owner's approval of the pull request answers both.** A group handed back
 with its pull request open can be launched again on the owner's
@@ -1928,7 +2176,11 @@ request, for the reasons *Draining the low findings batch* gives.
 **An issue too large for one pull request lands in parts**, and the result says
 so, since the dispatcher cannot tell from a merge whether the issue it left open
 met an obstacle or has work left that needs nobody
-(`docs/commands/dispatch.md`, *An issue landed in parts*). The part stands alone
+(`docs/commands/dispatch.md`, *An issue landed in parts*). The session goes on
+to another part only where `dispatch_board.py held --part` says `go on`: with a
+ready group waiting on its files alone it ends instead, and the next `wake`
+orders the rest against that group (`docs/commands/dispatch.md`, *When a session
+goes on to another part*). The part stands alone
 on `main` because nothing promises the next one lands that night.
 
 **`--berserk` lifts the second of those, for one run.** A run the owner started
@@ -2117,14 +2369,18 @@ design's §6.2, and the suite pins the list. Two grants go beyond it: the
 hand-back record's helper, `dispatch_board.py handoff`, since a record
 typed with `Write` named a receipt the dispatcher never found, and
 `dispatch_board.py held`, which step 5.2's widening asks before it adds a
-path another executor of the night may hold.
+path another executor of the night may hold, and, with `--part`, a session
+before it starts another part of its issue.
 
 The same helper is asked before the first edit to a path outside the
 group's claim. Once its executor has a branch, `wake` holds a running group
 to what that branch and worktree hold and what its texts now name, not to
 every text the run ever read of its issues (`docs/commands/dispatch.md`,
 *Ready and free*). A group that path frees may launch while this one works,
-so the executor asks first rather than taking the path by editing it, and a
+so the executor asks first rather than taking the path by editing it, and asks
+as it plans the change, every such path in one call: an executor that asked
+only after its edits had them finished and nowhere to put them
+(blueprint-harness#1292). A
 refusal leaves the path alone: the change goes without it, or hands back. A
 file under a top-level directory is asked about even where the issue's text
 or title names that directory, if they also name a path that may lie under it,
