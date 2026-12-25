@@ -39,10 +39,14 @@ caught where it is made and not at the next sync.
 - a `.harness/config.json` that apply would refuse: an unknown key, a
   `repo` or `task_list` that is missing or not a string, a `local` or
   `exclude` that is not a list of strings, a glob with a backslash or a
-  leading slash, or a
+  leading slash, a
   `deps_hold` that is not a list of one-word names, the ones the `/deps`
   night matches against a pull request's title, or an `own_words` that is
-  not a list of sha256 digests. Its
+  not a list of sha256 digests, or a `shared_documents` that is not a list
+  of relative POSIX file paths, a glob refused, the documents
+  `dispatch_board.py` leaves out of every claim, or a `runner_steps` that is
+  not a list of step names, each whole or its opening and one last `*`, the
+  steps `pr-checks.sh --rerun` counts as the runner's. Its
   `settings` are refused by the renderer, as apply's are;
 - a manifest, config, base or renderer that cannot be read, a renderer that
   refuses the config, a manifest path that is not a canonical relative POSIX
@@ -81,7 +85,11 @@ delete the line. Three things guard against that, each a different part:
   alone proves nothing) and is the base manifest's commit or a descendant of
   it, so a pull request cannot roll a target back to a weaker real release.
   `--payload` makes the gate compare the manifest with it. A failed fetch
-  fails the check. A pull request cannot change that repository.
+  fails the check. A pull request cannot change that repository. The fetch
+  and those refusals are two steps: *Fetch the harness payload* is red only
+  for a download that failed, so a target may name it under `runner_steps`,
+  and *The manifest names a commit of the harness's main* holds every
+  refusal, so its red is the change's and no target names it there.
 - **The repository ruleset and review** are the backstop for what is left.
   `pull_request` runs the head's copy of `gates.yml`, so a pull
   request can edit the workflow itself, and the ruleset requiring this check
