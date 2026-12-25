@@ -25,8 +25,7 @@ def rollup(*checks, merge_state="CLEAN", oid=OID):
     return {"headRefOid": oid, "mergeStateStatus": merge_state, "statusCheckRollup": list(checks)}
 
 
-class TheDependabotMerge(StubbedGh, unittest.TestCase):
-
+class ADependabotMerge(StubbedGh, unittest.TestCase):
     def setUp(self):
         self.stub_gh()
 
@@ -34,6 +33,8 @@ class TheDependabotMerge(StubbedGh, unittest.TestCase):
         args = args or ("7", OID)
         return self.run_helper(HELPER, *args, rollup=rollup(run()) if checks is None else checks, **more)
 
+
+class TheDependabotMerge(ADependabotMerge):
     def test_a_green_own_pull_request_merges(self):
         # The positive control: without it every refusal below passes on a helper that can no longer merge.
         result = self.merge()
@@ -102,35 +103,6 @@ class TheDependabotMerge(StubbedGh, unittest.TestCase):
         self.assertEqual(0, result.returncode, result.stderr)
         self.assertEqual(1, len(self.writes()))
 
-    # Gates' concurrency group cancels the run on `opened` once `labeled` starts another, and the rollup keeps both
-    # runs' check runs; read raw, the cancelled one held every Dependabot bump short of green.
-    OLDER, NEWER = "2026-12-10T01:00:00Z", "2026-12-10T01:00:05Z"
-
-    @staticmethod
-    def started(at, workflow="Gates", **kw):
-        return {**run("gates", **kw), "workflowName": workflow, "startedAt": at}
-
-    def test_a_check_superseded_on_the_same_head_is_read_at_its_newest_run(self):
-        result = self.merge(checks=rollup(run(), self.started(self.OLDER, conclusion="CANCELLED"),
-                                          self.started(self.NEWER)))
-        self.assertEqual(0, result.returncode, result.stderr)
-        self.assertEqual(1, len(self.writes()))
-
-    def test_a_newest_run_that_failed_refuses_over_an_older_pass(self):
-        checks = rollup(run(), self.started(self.OLDER), self.started(self.NEWER, conclusion="FAILURE"))
-        self.assert_refused(self.merge(checks=checks), "check gates ended FAILURE")
-
-    def test_a_newer_run_not_yet_started_is_unsettled(self):
-        # Before GitHub has started it, it is not settled, rather than the older run's verdict.
-        queued = {**run("gates", status="QUEUED", conclusion=None), "workflowName": "Gates", "startedAt": None}
-        self.assert_refused(self.merge(checks=rollup(run(), self.started(self.OLDER), queued)),
-                            "check gates is not settled")
-
-    def test_a_check_of_that_name_in_another_workflow_is_another_check(self):
-        other = self.started(self.NEWER, workflow="ci", conclusion="FAILURE")
-        self.assert_refused(self.merge(checks=rollup(run(), self.started(self.OLDER), other)),
-                            "check gates ended FAILURE")
-
     def test_no_checks_at_all_refuses(self):
         self.assert_refused(self.merge(checks=rollup()), "no check has run on this head")
 
@@ -176,6 +148,88 @@ class TheDependabotMerge(StubbedGh, unittest.TestCase):
             with self.subTest(args=args):
                 self.assert_refused(self.merge(*args), message, code=2)
         self.assertFalse(self.calls.exists(), "a bad argument still asked GitHub something")
+
+
+class ACheckWithMoreThanOneRunIsReadAtItsNewest(ADependabotMerge):
+    """A rollup keeps each run's checks, a cancelled duplicate's among them."""
+
+    # Gates' concurrency group cancels the run on `opened` once `labeled` starts another, and the rollup keeps both
+    # runs' check runs; read raw, the cancelled one held every Dependabot bump short of green.
+    OLDER, NEWER = "2026-12-10T01:00:00Z", "2026-12-10T01:00:05Z"
+
+    @staticmethod
+    def started(at, workflow="Gates", **kw):
+        return {**run("gates", **kw), "workflowName": workflow, "startedAt": at}
+
+    def test_a_check_superseded_on_the_same_head_is_read_at_its_newest_run(self):
+        result = self.merge(checks=rollup(run(), self.started(self.OLDER, conclusion="CANCELLED"),
+                                          self.started(self.NEWER)))
+        self.assertEqual(0, result.returncode, result.stderr)
+        self.assertEqual(1, len(self.writes()))
+
+    @staticmethod
+    def of(run_id, name="gates", conclusion="SUCCESS", **more):
+        """A check of one run of Gates, which started later the higher its id."""
+        return {**run(name, conclusion=conclusion), "workflowName": "Gates", "startedAt": f"2026-12-10T01:00:{run_id}Z",
+                "detailsUrl": f"https://github.com/acme/widgets/actions/runs/{run_id}/job/{run_id}1", **more}
+
+    def test_a_clean_head_with_a_cancelled_duplicate_merges_whichever_started_last(self):
+        for finished, cancelled in ((12, 11), (11, 12)):
+            with self.subTest(finished=finished):
+                self.stub_gh()
+                # The job the cancelled run never expanded has a name no finished run gives.
+                result = self.merge(checks=rollup(self.of(finished), self.of(cancelled, conclusion="CANCELLED"),
+                                                  self.of(cancelled, "suite ${{ matrix.os }}", "CANCELLED")))
+                self.assertEqual(0, result.returncode, result.stderr)
+                self.assertEqual(1, len(self.writes()))
+
+    def test_a_cancelled_duplicate_s_other_checks_hide_no_failure(self):
+        # Its skipped or passed job is the newer check of that name, and the run it belongs to counts for nothing.
+        for word in ("SKIPPED", "SUCCESS"):
+            with self.subTest(word=word):
+                checks = rollup(self.of(11, "build", "FAILURE"), self.of(11), self.of(12, "build", word),
+                                self.of(12, conclusion="CANCELLED"))
+                self.assert_refused(self.merge(checks=checks), "check build ended FAILURE")
+
+    def test_a_run_that_failed_and_cancelled_its_own_jobs_is_no_duplicate(self):
+        checks = rollup(self.of(11), self.of(12, conclusion="CANCELLED"), self.of(12, "build", "FAILURE"))
+        self.assert_refused(self.merge(checks=checks), "check build ended FAILURE")
+
+    def test_a_cancelled_run_with_no_other_of_its_workflow_refuses(self):
+        other = {**self.of(12), "workflowName": "ci"}
+        self.assert_refused(self.merge(checks=rollup(other, self.of(11, conclusion="CANCELLED"))),
+                            "check gates ended CANCELLED")
+
+    def test_a_cancelled_check_the_other_run_has_none_of_refuses(self):
+        # Two workflows may share a display name, and two events of one workflow may run other jobs.
+        checks = rollup(self.of(11), self.of(12, conclusion="CANCELLED"), self.of(12, "e2e", "CANCELLED"))
+        self.assert_refused(self.merge(checks=checks), "check e2e ended CANCELLED")
+
+    def test_a_cancelled_job_is_covered_by_the_ones_it_would_have_become(self):
+        # A matrix and a called workflow are one check until they start.
+        checks = rollup(self.of(11, "suite (ubuntu)"), self.of(11, "ci / build"), self.of(12, "suite", "CANCELLED"),
+                        self.of(12, "ci", "CANCELLED"))
+        result = self.merge(checks=checks)
+        self.assertEqual(0, result.returncode, result.stderr)
+
+    def test_of_runs_all_cancelled_the_last_refuses(self):
+        checks = rollup(run(), self.of(11, conclusion="CANCELLED"), self.of(12, conclusion="CANCELLED"))
+        self.assert_refused(self.merge(checks=checks), "check gates ended CANCELLED")
+
+    def test_a_newest_run_that_failed_refuses_over_an_older_pass(self):
+        checks = rollup(run(), self.started(self.OLDER), self.started(self.NEWER, conclusion="FAILURE"))
+        self.assert_refused(self.merge(checks=checks), "check gates ended FAILURE")
+
+    def test_a_newer_run_not_yet_started_is_unsettled(self):
+        # Before GitHub has started it, it is not settled, rather than the older run's verdict.
+        queued = {**run("gates", status="QUEUED", conclusion=None), "workflowName": "Gates", "startedAt": None}
+        self.assert_refused(self.merge(checks=rollup(run(), self.started(self.OLDER), queued)),
+                            "check gates is not settled")
+
+    def test_a_check_of_that_name_in_another_workflow_is_another_check(self):
+        other = self.started(self.NEWER, workflow="ci", conclusion="FAILURE")
+        self.assert_refused(self.merge(checks=rollup(run(), self.started(self.OLDER), other)),
+                            "check gates ended FAILURE")
 
 
 if __name__ == "__main__":
