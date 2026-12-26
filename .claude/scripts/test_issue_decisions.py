@@ -88,6 +88,10 @@ class StubGh(unittest.TestCase):
         sync = mock.patch.object(ID, "sync_row", lambda number: self.synced.append(number) or self.sync_fails)
         sync.start()
         self.addCleanup(sync.stop)
+        # Its own `gh` runs under bash, which finds no gh.cmd; test_private_names.py judges over one bash does find.
+        names = mock.patch("issue_sibling._refuse_private_names")
+        names.start()
+        self.addCleanup(names.stop)
         self.run_path = self.dir / "artifacts" / "dispatch" / RUN
         self.run_path.mkdir(parents=True)
         (self.run_path / "state.json").write_text('{"run": "%s", "groups": {}}\n' % RUN, encoding="utf-8")
@@ -122,6 +126,15 @@ class Shapes(unittest.TestCase):
             ID.entry(date(2026, 11, 1), "Lift the pause on 1677?", "Yes, after 1671."),
             "- 2026-11-01: Q: Lift the pause on 1677? A: Yes, after 1671.",
         )
+
+    def test_only_the_mark_before_the_question_makes_an_entry_one_that_holds(self):
+        day = date(2026, 11, 1)
+        marked = ID.entry(day, "Rewrite history?", "Not at night", holds=True)
+        self.assertEqual("- 2026-11-01 (holds): Q: Rewrite history? A: Not at night", marked)
+        plain = [ID.entry(day, "Rewrite history?", "Yes"), ID.entry(day, "(holds): Q: x", "It (holds)")]
+        body = "\n".join((ID.HEADING, "", marked, *plain, "- 2026-11-01 (held): Q: q A: a"))
+        self.assertEqual([marked, *plain], ID.entries(body))
+        self.assertEqual([True, False, False], [ID.holds(line) for line in ID.entries(body)])
 
     def test_a_multiline_empty_or_heading_part_is_refused(self):
         for question, answer in (
@@ -258,6 +271,14 @@ class Cli(StubGh):
             "Original.\n\n## Owner decisions\n\n- 2026-11-01: Q: Lift the pause on 1677? A: Yes, after 1671.\n",
         )
 
+    def test_record_marks_an_answer_that_holds(self):
+        (self.stub / "body.txt").write_bytes(b"## Owner decisions\n\n- 2026-10-31: Q: a A: b\n")
+        self.assertEqual((0, ""), self.record("1677", self.write("q.txt", "Rewrite history?"),
+                                              self.write("a.txt", "Not at night"), "--date", "2026-11-01", "--holds"))
+        self.assertEqual("## Owner decisions\n\n- 2026-10-31: Q: a A: b\n"
+                         "- 2026-11-01 (holds): Q: Rewrite history? A: Not at night\n",
+                         (self.stub / "written.bin").read_text(encoding="utf-8"))
+
     def test_a_russian_answer_with_an_em_dash_reaches_the_body_byte_for_byte(self):
         (self.stub / "body.txt").write_bytes("Текст.\n".encode("utf-8"))
         question = self.write("q.txt", "Снять паузу — после 1671?\n")
@@ -300,6 +321,12 @@ class Cli(StubGh):
         self.assertEqual(
             calls[2], ["issue", "close", "9", "--repo", "acme/widgets", "--reason", "not planned"]
         )
+
+    def test_an_issue_whose_work_landed_closes_as_completed(self):
+        comment = self.write("interview/9-close.txt", "Every part landed.\n")
+        self.assertEqual(self.run_main(["close", "9", "--done", "--comment-file", comment, "--run", RUN]), (0, ""))
+        self.assertEqual("completed", self.calls()[2][-1])
+        self.assertEqual(2, self.run_main(["comment", "9", "--done", "--comment-file", comment, "--run", RUN])[0])
 
     def test_unblock_and_close_move_the_row_and_record_and_comment_do_not(self):
         self.assertEqual(0, self.run_main(["unblock", "1677", "paused"])[0])
@@ -542,7 +569,7 @@ class SyncRowChild(unittest.TestCase):
 
 
 class PathWhichParity(unittest.TestCase):
-    # issue_decisions keeps its own copy so it imports nothing of the dispatcher's; the two must answer alike.
+    # issue_decisions keeps its own copy, since it loads the dispatcher only to judge a text's names.
     def test_both_copies_bound_a_child_alike(self):
         import dispatch_board
         self.assertEqual(dispatch_board.CHILD_TIMEOUT, ID.CHILD_TIMEOUT)

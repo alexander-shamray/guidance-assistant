@@ -5,6 +5,7 @@
 # `docs/harness-boundaries.md`'s, *Grant inventory and push helpers*.
 set -euo pipefail
 LC_ALL=C  # A bracket range in =~ follows the locale (docs/harness/pitfalls.md).
+. "$(dirname "${BASH_SOURCE[0]}")/gh-read-bound.sh"
 
 [ "$#" -eq 1 ] || { echo "usage: git-branch-drop.sh <branch>" >&2; exit 2; }
 branch="$1"
@@ -41,7 +42,9 @@ tip=$(git rev-parse -q --verify "refs/heads/$branch^{commit}") ||
 # compared with the tip read above: a commit added after the merge is work no
 # merge holds, and a branch merged into anything but `main` has not landed.
 rows=$(bash "$(dirname "${BASH_SOURCE[0]}")/pr-for-branch.sh" "$branch") ||
-  { echo "cannot read the pull requests for $branch, so whether it landed is unknown; it is kept" >&2; exit 12; }
+  { # GitHub's hourly limit keeps its own code, which the child's trap has cleared the mark of.
+    [ "$?" -ne 75 ] || exit 75
+    echo "cannot read the pull requests for $branch, so whether it landed is unknown; it is kept" >&2; exit 12; }
 landed=$(printf '%s' "$rows" | jq --arg tip "$tip" \
   '[ .[] | select(.state == "MERGED" and .baseRefName == "main" and .headRefOid == $tip) ] | length') ||
   { echo "cannot read pr-for-branch.sh's answer for $branch, so whether it landed is unknown; it is kept" >&2
@@ -63,7 +66,7 @@ if ! { [[ "$landed" =~ ^[0-9]+$ ]] && [ "$landed" -gt 0 ]; }; then
     { echo "$branch has not landed, nor is every pull request for it closed with one at its tip $tip; it is kept" >&2
       exit 7; }
   # Read from origin: a remote-tracking ref outlives the branch until a prune.
-  held=$(git ls-remote --heads origin "refs/heads/$branch") ||
+  held=$(git_read ls-remote --heads origin "refs/heads/$branch") ||
     { echo "cannot ask origin whether it still has $branch; it is kept" >&2; exit 12; }
   [ -z "$held" ] ||
     { echo "$branch is still on origin, so its pull request can be reopened; it is kept" >&2; exit 7; }
