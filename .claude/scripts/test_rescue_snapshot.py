@@ -11,6 +11,7 @@ import os
 import stat
 import subprocess
 import sys
+import tempfile
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
@@ -94,6 +95,35 @@ class TheWorkingTreeClasses(Fixture):
             ("git clean -fdx", "clean"),
             ("git checkout -- tracked.txt", "checkout"),
             ("git checkout .", "checkout"),
+            ("git checkout tracked.txt", "checkout"),
+            ("git checkout HEAD tracked.txt", "checkout"),
+            ("git checkout ./tracked.txt && git status --short", "checkout"),
+            ("git checkout '*.txt'", "checkout"),
+            ("git checkout {tracked,other}.txt", "checkout"),
+            ("git checkout :/", "checkout"),
+            ("git checkout --pathspec-from-file=list", "checkout"),
+            ('for f in tracked.txt; do git checkout "$f"; done', "checkout"),
+            ("git diff --name-only | xargs git checkout --", "checkout"),
+            ("git diff --name-only | xargs -n 1 git checkout", "checkout"),
+            ("git checkout -f", "checkout"),
+            ("git checkout -qf main", "checkout"),
+            ("git checkout --force main", "checkout"),
+            ("git checkout --ours gone.txt", "checkout"),
+            ("git checkout --theirs gone.txt", "checkout"),
+            ("git checkout -2 gone.txt", "checkout"),
+            ("git switch -f main", "switch"),
+            ("git switch --force main", "switch"),
+            ("git switch --discard-changes main", "switch"),
+            ("git rm -f tracked.txt", "rm"),
+            ("git rm -rf .", "rm"),
+            ("git rm --force tracked.txt", "rm"),
+            ("git reset --merge", "reset-merge"),
+            # git takes a long option by any unambiguous prefix.
+            ("git reset --har", "reset-hard"),
+            ("git reset --mer", "reset-merge"),
+            ("git checkout --forc main", "checkout"),
+            ("git switch --discard main", "switch"),
+            ("git rm --forc tracked.txt", "rm"),
             ("git restore tracked.txt", "restore"),
             ("git restore --staged --worktree tracked.txt", "restore"),
         ):
@@ -129,6 +159,11 @@ class TheWorkingTreeClasses(Fixture):
         self.dirty()
         for command in ("git status", "git reset --soft HEAD", "git reset", "git clean -n", "git clean --dry-run -fd",
                         "git restore --staged tracked.txt", "git checkout main", "git stash list",
+                        "git checkout @{-1}", "git checkout -b fix", "git checkout -b tracked.txt",
+                        "git checkout -bfix", "git checkout -Bfix main", "git switch main", "git switch -c fix",
+                        "git switch -cfix", "git switch --force-create fix", "git rm tracked.txt",
+                        "git rm -f --cached tracked.txt", "git rm -nf tracked.txt",
+                        "git rm --dry-run -f tracked.txt", "git reset --keep HEAD",
                         "git branch -v", "git push origin feature", "echo git reset --hard",
                         "git log --grep reset"):
             with self.subTest(command=command):
@@ -161,6 +196,33 @@ class TheWorkingTreeClasses(Fixture):
                 name, oid = self.only_rescue("reset-hard")
                 self.assertIn("untracked.txt", self.files_in(oid))
                 git(self.root, "update-ref", "-d", name)
+
+    def test_a_checkout_path_is_looked_for_where_git_looks_for_it(self):
+        (self.root / "sub").mkdir()
+        (self.root / "sub" / "inner.txt").write_text("inner\n", encoding="utf-8")
+        root = self.root.as_posix()
+        for command, cwd in (
+            ("git checkout sub/", self.root),
+            ("cd sub && git checkout inner.txt", self.root),
+            ("git -C sub checkout inner.txt", self.root),
+            (f"git --git-dir={root}/.git --work-tree={root} checkout tracked.txt", self.root.parent),
+        ):
+            with self.subTest(command=command):
+                self.dirty()
+                self.fire(command, cwd=cwd)
+                name, _ = self.only_rescue("checkout")
+                git(self.root, "update-ref", "-d", name)
+        # `inner.txt` is no path from the root, so there git reads it as a branch.
+        self.fire("git checkout inner.txt")
+        self.assertEqual({}, self.rescues())
+
+    def test_a_checkout_operand_on_another_machine_is_never_looked_for(self):
+        hook = load_hook()
+        guard = hook.guard_body()
+        guard.EVENT_CWD = str(self.root)
+        with mock.patch.object(guard.GRAMMAR, "WINDOWS", True), \
+                mock.patch.object(hook.os.path, "lexists", side_effect=AssertionError("opened")):
+            self.assertEqual([], hook.read_jobs(guard, "git checkout //host/share/f", (str(self.root),)))
 
     def test_a_directory_that_is_no_repository_is_not_its_business(self):
         outside = self.root.parent / "plain"
@@ -209,6 +271,16 @@ class TheWorkingTreeClasses(Fixture):
         local = f"git -C {self.root.as_posix()} reset --hard"
         self.assertEqual(["reset-hard"], [job[1] for job in hook.read_jobs(guard, local, (str(self.root),))])
 
+    def test_a_quote_in_a_heredoc_message_hides_no_reset_behind_it(self):
+        # `git_argv_guard.py` read the message's quote as the end of the word the heredoc stands in.
+        hook = load_hook()
+        guard = hook.guard_body()
+        guard.EVENT_CWD = str(self.root)
+        for text in ('a 5" disk', 'a "quoted" word', "it's one", "it's two's"):
+            command = f"git commit -m \"$(cat <<'EOS'\n{text}\nEOS\n)\"\ngit reset --hard"
+            with self.subTest(command=command):
+                self.assertEqual(["reset-hard"], [job[1] for job in hook.read_jobs(guard, command, (str(self.root),))])
+
     def test_a_snapshot_past_its_budget_is_refused_not_cut_short(self):
         self.dirty()
         hook = load_hook()
@@ -235,9 +307,107 @@ class TheWorktreeClass(Fixture):
         self.assertEqual({".gitignore", "tracked.txt", "untracked.txt"}, self.files_in(oid))
         self.assertIn(name, git(linked, "for-each-ref", "--format=%(refname)", "refs/rescue/"))
 
+    @unittest.skipUnless(os.name == "nt", "`/tmp` is a mount of Git Bash's on Windows alone")
+    def test_a_worktree_spelled_by_git_bashs_tmp_is_saved(self):
+        # Made below the mount itself, since a runner may move its own temp directory to another drive.
+        holder = tempfile.TemporaryDirectory(dir=load_hook().guard_body().git_bash_tmp())
+        self.addCleanup(holder.cleanup)
+        linked = Path(holder.name) / "wt"
+        git(self.root, "worktree", "add", "-q", "-b", "x", str(linked))
+        spelled = f"/tmp/{os.path.basename(holder.name)}/wt"
+        for command, klass in ((f"git worktree remove --force {spelled}", "worktree-remove"),
+                               (f"git -C {spelled} reset --hard", "reset-hard")):
+            with self.subTest(command=command):
+                self.dirty(linked)
+                self.fire(command)
+                name, oid = self.only_rescue(klass)
+                self.assertEqual({".gitignore", "tracked.txt", "untracked.txt"}, self.files_in(oid))
+                git(self.root, "update-ref", "-d", name)
+
     def test_a_worktree_path_that_is_gone_writes_no_ref(self):
         stdout, _ = self.fire("git worktree remove .claude/worktrees/gone")
         self.assertEqual("", stdout)
+        self.assertEqual({}, self.rescues())
+
+    def linked(self, *names):
+        """A linked worktree for each of `names`, under `.claude/worktrees/`."""
+        places = [self.root / ".claude" / "worktrees" / name for name in names]
+        for name, place in zip(names, places):
+            git(self.root, "worktree", "add", "-q", "-b", name, str(place))
+        return places
+
+    def test_a_path_the_line_does_not_spell_saves_every_worktree_that_is_not_clean(self):
+        first, second, _ = self.linked("a", "b", "clean")
+        self.dirty()
+        self.dirty(first)
+        self.dirty(second)
+        (second / "second.txt").write_text("b\n", encoding="utf-8")
+        both = [{".gitignore", "tracked.txt", "untracked.txt"},
+                {".gitignore", "second.txt", "tracked.txt", "untracked.txt"}]
+        for command in ('for w in a b; do git worktree remove --force "$w"; done',
+                        # A `cd` leaves two directories the removal may run from, and each worktree is saved once.
+                        'cd .claude; for w in a b; do git worktree remove --force "$w"; done',
+                        "echo wt | xargs git worktree remove --force",
+                        "echo wt | xargs -I% git worktree remove --force %",
+                        'git worktree remove --force -- "$w"',
+                        "git worktree remove --force $(cat list)",
+                        "git worktree remove --force .claude/worktrees/?",
+                        # git takes a worktree's last path components for its path.
+                        "git worktree remove --force a"):
+            with self.subTest(command=command):
+                stdout, stderr = self.fire(command)
+                self.assertEqual("", stdout)
+                refs = self.rescues()
+                self.assertTrue(all("worktree-remove" in name for name in refs), refs)
+                self.assertEqual(both, sorted((self.files_in(oid) for oid in refs.values()), key=len))
+                self.assertNotIn("clean is saved as", stderr)
+                for name in refs:
+                    self.assertIn(name, stderr)
+                    git(self.root, "update-ref", "-d", name)
+
+    def test_a_worktree_the_line_names_is_saved_alone(self):
+        for place in self.linked("a", "b"):
+            self.dirty(place)
+        for command in ("git worktree remove --force .claude/worktrees/a",
+                        "git worktree remove --force -- .claude/worktrees/a"):
+            with self.subTest(command=command):
+                _, stderr = self.fire(command)
+                name, _ = self.only_rescue("worktree-remove")
+                self.assertRegex(stderr, r"worktrees[\\/]a is saved as")
+                git(self.root, "update-ref", "-d", name)
+
+    def test_a_worktree_registered_on_another_machine_is_never_opened(self):
+        place, = self.linked("a")
+        hook = load_hook()
+        guard = mock.Mock(elsewhere=mock.Mock(return_value=False))
+        common = str(self.root / ".git")
+        # git registers the resolved path, which macOS's temp directory is not.
+        self.assertEqual([os.path.realpath(place)],
+                         [os.path.realpath(path) for path in hook.linked_worktrees(guard, common)])
+        guard.elsewhere.return_value = True
+        with mock.patch.object(hook.os.path, "isdir", side_effect=[True]):
+            self.assertEqual([], hook.linked_worktrees(guard, common))
+
+    def test_an_unspelled_path_that_cannot_be_saved_is_refused_and_asked_for_by_name(self):
+        self.dirty(self.linked("a")[0])
+        for path, asked in (('"$w"', True), (".claude/worktrees/?", True), ("a", True),
+                            (".claude/worktrees/a", False)):
+            for failure in ("SnapshotError", "TimeoutExpired"):
+                with self.subTest(path=path, failure=failure):
+                    hook = load_hook()
+                    raised = hook.SnapshotError("past its time") if failure == "SnapshotError" else (
+                        subprocess.TimeoutExpired("git", 1))
+                    event = {"tool_name": "Bash", "cwd": str(self.root),
+                             "tool_input": {"command": f"git worktree remove --force {path}"}}
+                    stdin, out = mock.Mock(buffer=io.BytesIO(json.dumps(event).encode("utf-8"))), io.StringIO()
+                    with mock.patch.dict(os.environ, {"CLAUDE_PROJECT_DIR": str(self.root)}), \
+                            mock.patch.object(hook, "tree_commit", side_effect=raised), \
+                            mock.patch.object(hook.sys, "stdin", stdin), redirect_stdout(out):
+                        self.assertEqual(0, hook.main())
+                    decision = json.loads(out.getvalue())["hookSpecificOutput"]
+                    self.assertEqual("deny", decision["permissionDecision"])
+                    said = "name the one to remove by its path" in decision["permissionDecisionReason"]
+                    self.assertEqual(asked, said, decision["permissionDecisionReason"])
         self.assertEqual({}, self.rescues())
 
 
@@ -277,6 +447,59 @@ class TheRefClasses(Fixture):
                 for name in refs:
                     self.assertIn(name, stderr)
                     git(self.root, "update-ref", "-d", name)
+
+    def test_a_branch_the_line_does_not_spell_saves_every_branch_but_the_one_checked_out(self):
+        for command, klass in (
+            ("git branch --merged | xargs git branch -D", "branch-delete"),
+            ("echo feature | xargs -I% git branch -D %", "branch-delete"),
+            ("echo other | xargs -I% git branch -f % main", "branch-force"),
+            ('for b in feature; do git branch -D "$b"; done', "branch-delete"),
+            ("git branch -D $(git branch --merged)", "branch-delete"),
+            ("git branch -D {feature,other}", "branch-delete"),
+            ("git branch -D @{-1}", "branch-delete"),
+            ('git branch -D other "$b"', "branch-delete"),
+            ('git branch -f "$b" main', "branch-force"),
+            ('git branch -C feature "$b"', "branch-copy"),
+        ):
+            with self.subTest(command=command):
+                stdout, stderr = self.fire(command)
+                self.assertEqual("", stdout)
+                refs = self.rescues()
+                self.assertTrue(all(klass in name for name in refs), refs)
+                self.assertEqual(sorted([self.tip, self.base]), sorted(refs.values()))
+                for branch in ("feature", "other"):
+                    self.assertIn(f"refs/heads/{branch} is saved as", stderr)
+                for name in refs:
+                    git(self.root, "update-ref", "-d", name)
+
+    def test_the_branch_checked_out_is_saved_too_where_the_line_may_leave_it(self):
+        git(self.root, "checkout", "-q", "feature")
+        for command in ('b=$(git branch --show-current); git switch main; git branch -D "$b"',
+                        'git checkout main && git branch -D "$b"'):
+            with self.subTest(command=command):
+                _, stderr = self.fire(command)
+                self.assertIn("refs/heads/feature is saved as", stderr)
+
+    def test_a_branch_the_line_assigns_itself_saves_that_tip_alone(self):
+        self.fire('B=other; git branch -D "$B"')
+        _, oid = self.only_rescue("branch-delete")
+        self.assertEqual(self.base, oid)
+
+    def test_an_unread_start_point_saves_only_the_branch_it_moves(self):
+        self.fire('git branch -f other "$start"')
+        _, oid = self.only_rescue("branch-force")
+        self.assertEqual(self.base, oid)
+
+    def test_a_run_that_saves_every_branch_pushes_no_earlier_work_out(self):
+        # More branches than the 200 runs the hook keeps, and one ref of an earlier run.
+        names = [f"refs/heads/many-{n}" for n in range(205)]
+        old = "refs/rescue/20200101T000000.000000Z-clean"
+        subprocess.run(["git", "-C", str(self.root), "update-ref", "--stdin"], check=True, timeout=TIMEOUT,
+                       input="".join(f"create {name} {self.base}\n" for name in [*names, old]).encode("utf-8"))
+        self.fire('git branch -D "$b"')
+        refs = self.rescues()
+        self.assertEqual(208, len(refs))
+        self.assertIn(old, refs)
 
     def test_each_push_form_saves_the_remote_tracking_tip_it_replaces(self):
         git(self.root, "remote", "add", "origin", str(self.root.parent / "nowhere.git"))
@@ -325,6 +548,10 @@ class TheRefClasses(Fixture):
             ("git stash drop stash@{1}", "stash-drop", [entries[1]]),
             ("git stash drop 1", "stash-drop", [entries[1]]),
             ("git stash clear", "stash-clear", entries),
+            # An entry the line does not spell may be any of them.
+            ('git stash drop "$s"', "stash-drop", entries),
+            ("echo 1 | xargs git stash drop", "stash-drop", entries),
+            ("git stash drop stash@{$n}", "stash-drop", entries),
         ):
             with self.subTest(command=command):
                 self.fire(command)

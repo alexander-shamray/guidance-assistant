@@ -48,7 +48,8 @@ INDEX_GRANTS = ("Bash(bash .claude/skills/codebase-index/scripts/cbx search:*)",
 # run's own grants, since an ungranted command is the auto classifier's to refuse. The shard runner sits among them
 # for its place in the frontmatter: it serves a target's *Ship checks*, not the sync.
 SYNC_GRANTS = ("Bash(py -3.12 .claude/scripts/sync_pr.py:*)", "Bash(bash .claude/scripts/git-worktree-sync.sh:*)",
-               "Bash(bash .claude/scripts/gh-issue-harness.sh:*)", "Bash(bash .claude/scripts/gh-issue-batch.sh:*)",
+               "Bash(bash .claude/scripts/gh-issue-harness.sh:*)", "Bash(bash .claude/scripts/gh-issue-sibling.sh:*)",
+               "Bash(bash .claude/scripts/gh-issue-batch.sh:*)",
                "Bash(py -3.12 .claude/scripts/shard-harness-suite.py)",
                "Bash(py -3.12 .claude/scripts/shard-harness-suite.py --selective)",
                "Bash(bash .claude/scripts/gh-issue-list.sh)", "Bash(bash .claude/scripts/gh-issue-suppresses.sh:*)")
@@ -74,6 +75,10 @@ REPAIR_GRANTS = tuple(f"Bash(bash .claude/scripts/{name}.sh:*)"
                       for name in ("commit-form", "git-reword-pr", "gh-pr-body", "pr-closure-input"))
 # Step 5's check of the paths a round's brief names, before the reviewer is spawned (test_review_brief.py).
 BRIEF_GRANTS = ("Bash(py -3.12 .claude/scripts/review_brief.py:*)",)
+# Step 2's one lock for the machine's heavy work (test_heavy_work.py).
+HEAVY_GRANTS = ("Bash(py -3.12 .claude/scripts/heavy_work.py:*)",)
+# The wait for GitHub's hourly limit (test_gh_limit.py).
+LIMIT_GRANTS = ("Bash(py -3.12 .claude/scripts/gh_limit.py:*)",)
 
 SKIP_WRITE = "Under --dispatched, skip this write"
 WHY = "(why: docs/commands/ship.md, *Dispatched: the one token /dispatch passes*)"
@@ -291,7 +296,8 @@ class TheDispatchedTokenChangesOnlyWhatTheSpecLists(unittest.TestCase):
 
     def test_the_grants_did_not_change(self):
         self.assertEqual(grants(SHIP), GRANTS_BEFORE + SYNC_GRANTS + DROP_GRANTS + MAIN_RED_GRANTS + INDEX_GRANTS
-                         + TASK_GRANTS + HANDOFF_GRANTS + HELD_GRANTS + CHECKS_GRANTS + REPAIR_GRANTS + BRIEF_GRANTS)
+                         + TASK_GRANTS + HANDOFF_GRANTS + HELD_GRANTS + CHECKS_GRANTS + REPAIR_GRANTS + BRIEF_GRANTS
+                         + HEAVY_GRANTS + LIMIT_GRANTS)
         self.assertEqual(grants(BRANCH), BRANCH_GRANTS_BEFORE + TASK_GRANTS[:1])
         self.assertIn("Write", GRANTS_BEFORE, "the result is written with a tool the command already holds")
 
@@ -312,6 +318,11 @@ class TheDispatchedTokenChangesOnlyWhatTheSpecLists(unittest.TestCase):
         self.assertIn("commit-form.sh's 1, gh-pr-create.sh's and gh-pr-body.sh's 4 and git-reword-pr.sh's 9, is "
                       "written again, and the reword's 7 is finished as step 6 says", row)
         self.assertIn("a check failing stops, bar the next two rows' gates", flat(step))
+
+    def test_an_open_red_main_hands_a_dispatched_run_back_on_the_helpers_own_line(self):
+        step = flat(ship_step_6())
+        gate = step[step.index("**An open main is red issue"):step.index("**A head no round reviewed is not merged.**")]
+        self.assertIn("under --dispatched a hand-back, its lines joined by ; the whole reason", gate)
 
     def test_a_gate_red_on_this_prs_own_added_lines_is_fixed_and_every_other_red_stops(self):
         # Two readings of one red `comment-gate` once stood in the argument, so each place that says it is held here.
@@ -418,10 +429,94 @@ class LandedInParts(unittest.TestCase):
         self.assertIn("#<n> left open: <why> instead", rule)
         self.assertEqual({}, dispatch_run._parts([written.replace("<n>", "7"), "#7 left open: needs a key"]))
 
+    def test_another_part_starts_only_on_the_helpers_go_on(self):
+        rule = between(flat(ship()), "Before a dispatched session starts another part", "(why:")
+        for kept in ("dispatch_board.py held <group> <path>... --part <run-dir>", "go on, exit 0",
+                     "on a new branch from origin/main", "those paths are its whole claim",
+                     "yield: <groups> or an exit 2, ends the session on #<n> part landed"):
+            with self.subTest(kept=kept):
+                self.assertIn(kept, rule)
+        outside = between(flat(ship()), "a path outside the group's claim asks held", "(why:")
+        self.assertIn(f"once {dispatch_run.PART_RECORD.as_posix()} exists, its paths replace text and rows", outside)
+        args = dispatch_board._parser().parse_args(["held", "P1", "a.py", "b.py", "--part", "artifacts/dispatch/x"])
+        self.assertEqual((["a.py", "b.py"], "artifacts/dispatch/x"), (args.paths, args.part))
+        watch = between(flat((ROOT / ".claude" / "commands" / "dispatch.md").read_text(encoding="utf-8")),
+                        "A watch's exit", "running: none")
+        self.assertIn("narrowed: <g>, the loop", watch)
+
+    def test_held_is_asked_as_the_change_is_planned(self):
+        rule = between(flat(ship()), "a path outside the group's claim asks held", "(why:")
+        for kept in ("as the change is planned, before its first edit", "every such path in one call"):
+            with self.subTest(kept=kept):
+                self.assertIn(kept, rule)
+
     def test_the_dispatcher_places_the_rest_and_lists_it_on_the_issue(self):
         dispatch = flat((ROOT / ".claude" / "commands" / "dispatch.md").read_text(encoding="utf-8"))
         rule = between(dispatch, "For a part landed #<n> line of tasks done", "(why:")
         for kept in ("depends is what is left's own, or none", "and comment as step 3 does"):
+            with self.subTest(kept=kept):
+                self.assertIn(kept, rule)
+
+
+class HeldGroupYields(unittest.TestCase):
+    """A session that waits for a claim keeps its seat for nothing, so /ship ends it on a line the dispatcher reads."""
+
+    def rule(self):
+        return between(flat(ship()), "a path outside the group's claim asks held", "(why:")
+
+    def test_the_line_ship_writes_is_the_one_the_dispatcher_reads(self):
+        written = re.search(r"waits for <holder>\[, <holder>\]: <path>\[, <path>\]", self.rule())[0]
+        for optional in ("[, <holder>]", "[, <path>]"):
+            written = written.replace(optional, "")
+        self.assertEqual({"holders": ["X3"], "paths": ["src/a.cs"]},
+                         dispatch_run.yield_waits([written.replace("<holder>", "X3").replace("<path>", "src/a.cs")]))
+        for kept in ("commits all that needs no held path", "ends handed-back", "first, on this branch"):
+            with self.subTest(kept=kept):
+                self.assertIn(kept, self.rule())
+
+    def test_a_loop_that_polls_held_is_refused(self):
+        self.assertIn("no loop, background task or later check asks held again for a path to come free",
+                      self.rule())
+
+    def test_the_dispatcher_sends_it_back_and_launches_it_with_no_fork_and_no_flag(self):
+        dispatch = flat((ROOT / ".claude" / "commands" / "dispatch.md").read_text(encoding="utf-8"))
+        self.assertIn(f"{dispatch_run.YIELDED}: tasks back as above, which marks nothing", dispatch)
+        self.assertIn("A resumed, approved, yielded or green group skips the fork", dispatch)
+        self.assertIn("launch takes --resumed or --approved, the last two neither", dispatch)
+
+
+class AStopForACheckAlone(unittest.TestCase):
+    """The words `dispatch_run.py` reads of such a stop, and the clause it answers with, are the ones /ship is told."""
+
+    def test_ship_is_told_each_word_the_dispatcher_reads(self):
+        text = flat(ship())
+        self.assertIn("Where the PR's own checks, no red main or guard, are all that stop, "
+                      f"reason opens {dispatch_run.CHECKS} .", text)
+        # The one stop whose words another rule gives, the wait's stuck check, opens so too.
+        self.assertIn(f"its line the reason after {dispatch_run.CHECKS} .", text)
+        line = between(text, "Once a round has ended and nothing merged", "the last reviewed head")
+        self.assertIn("decisions holds a line reviewed <oid>", line)
+        self.assertTrue(dispatch_run.REVIEWED.fullmatch("reviewed <oid>".replace("<oid>", "a" * 40)))
+
+    def test_a_reviewed_head_is_taken_from_the_launchers_clause_alone(self):
+        rule = between(flat(ship()), "Never read the review's state from the PR", "step 6 is owed")
+        self.assertIn(f"unless the launcher's {dispatch_run.GREEN_CLAUSE} …) clause names the PR's head", rule)
+
+
+class SharedDocuments(unittest.TestCase):
+    """No claim keeps two branches off a shared document, so the order /ship edits it in is what does."""
+
+    def test_it_is_amended_last_on_a_fresh_main_and_its_number_is_taken_there(self):
+        rule = between(flat(ship()), "A shared document is amended last", "(why:")
+        steps = ["With all else committed", "git push -u origin <branch>",
+                 "step 6's rebase helper with start", "the next number free there", "before /pr",
+                 "keeps both sides' rows", "after it an entry whose number main took", "gets the next free one"]
+        self.assertEqual(sorted(steps, key=rule.index), steps)
+
+    def test_a_number_main_took_meanwhile_is_read_before_the_merge(self):
+        rule = between(flat(ship_step_6()), "A number taken twice is not merged.", "The guard runs last")
+        for kept in ("git fetch origin main", "git diff HEAD...origin/main -- <document>", "conflict or not",
+                     "After any rebase, Grep the document for it too"):
             with self.subTest(kept=kept):
                 self.assertIn(kept, rule)
 
