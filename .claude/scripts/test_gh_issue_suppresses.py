@@ -238,7 +238,7 @@ class WhatSuppressesIsDecidedByCodeNow(unittest.TestCase):
         # to choose, and the one thing this file decides is whether to believe
         # an issue.
         text = SUPPRESSES.read_text(encoding="utf-8")
-        self.assertIn("gh repo view --json owner", text)
+        self.assertIn("gh_once repo view --json owner", text)
         code = "\n".join(code_lines(text))
         self.assertNotIn("--repo", code)
         self.assertEqual(1, code.count('[ "$#" -eq 1 ]'))
@@ -248,7 +248,7 @@ class WhatSuppressesIsDecidedByCodeNow(unittest.TestCase):
         # attacker-written text, and route it back through the helper whose
         # whole job is keeping a decision out of the model's hands.
         code = "\n".join(code_lines(SUPPRESSES.read_text(encoding="utf-8")))
-        self.assertIn("gh issue view \"$issue\" --json author", code)
+        self.assertIn("gh_once issue view \"$issue\" --json author", code)
         self.assertNotIn("--json body", code)
 
     def test_the_gh_pattern_sees_every_spelling_of_the_grant(self):
@@ -353,7 +353,7 @@ class WhatSuppressesIsDecidedByCodeNow(unittest.TestCase):
         for program in ("timeout", "no-such-timeout"):
             with self.subTest(timeout=program):
                 env = dict(os.environ, PATH=str(stub_dir) + os.pathsep + os.environ["PATH"],
-                           GH_READ_BOUND_SECONDS="1", GH_READ_TIMEOUT=program)
+                           GH_READ_BOUND_SECONDS="1", GH_READ_PAUSES="", GH_READ_TIMEOUT=program)
                 start = time.monotonic()
                 result = subprocess.run([BASH, str(ISSUE_LIST)], capture_output=True, text=True, encoding="utf-8",
                                         env=env)

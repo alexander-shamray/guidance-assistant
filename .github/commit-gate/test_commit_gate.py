@@ -188,6 +188,25 @@ class Reading(unittest.TestCase):
         problems = check(7, self.read())
         self.assertTrue(any("merge commit" in p for p in problems))
 
+    def test_a_rename_whose_contents_a_partial_clone_left_out_is_read(self) -> None:
+        git(self.root, "config", "diff.renames", "true")
+        lines = [f"line {number}\n" for number in range(40)]
+        for name, text, subject in (("old.txt", lines, "docs: add"), ("new.txt", [*lines, "more\n"], "docs: rename"),
+                                    ("new.txt", [*lines, "last\n"], "docs: change")):
+            (self.root / "old.txt").unlink(missing_ok=True)
+            (self.root / name).write_text("".join(text), encoding="utf-8", newline="\n")
+            git(self.root, "add", "-A")
+            self.land(f"{subject}\n\nPR: #7\n")
+        # An inexact rename is found by comparing the two files, and this one's new side is no longer in the repository.
+        blob = git(self.root, "rev-parse", "HEAD~1:new.txt")
+        loose = self.root / ".git" / "objects" / blob[:2] / blob[2:]
+        loose.chmod(0o600)
+        loose.unlink()
+        commits = self.read()
+        self.assertEqual(["docs: add", "docs: rename", "docs: change"], [commit["subject"] for commit in commits])
+        self.assertEqual([1, 1, 1], [len(commit["parents"]) for commit in commits])
+        self.assertEqual(check(7, commits), [])
+
     def test_main_reports_the_failure_as_an_exit_code(self) -> None:
         self.land("docs: a\n\nPR: #7\n")
         self.land("docs: b\n")
@@ -303,7 +322,7 @@ ISOLATED_PROGRAMS = frozenset({'import json, sys; print(json.load(sys.stdin)["ha
 # tool the workflow hands data to. An interpreter, a build tool or a path is never named here.
 # `printf` is not one: its `-v` writes any variable, under quoting no reader here unpicks, and no step needs it.
 SAFE_COMMANDS = frozenset({":", "[", "[[", "cp", "echo", "exit", "false", "gh", "git", "grep", "jq", "mkdir", "rm",
-                           "set", "test", "true"})
+                           "set", "sleep", "test", "true"})
 # Three safe words run a program when told to: git through an alias, `-c`, a subcommand such as `submodule foreach`
 # or an option such as `--upload-pack`; jq through a program or module file; gh through an alias or an extension.
 # Their arguments are read as an allow-list of what gates.yml passes, and so are cp's, which could write a program
@@ -311,7 +330,8 @@ SAFE_COMMANDS = frozenset({":", "[", "[[", "cp", "echo", "exit", "false", "gh", 
 # expand an array subscript such as `a[$(npm test)]`.
 GIT_OPTIONS = {"cat-file": {"-e", "-t"}, "checkout": {"-q", "--"}, "diff": {"--quiet", "--"},
                "fetch": {"-q", "--no-tags", "--depth", "--"}, "init": {"-q"}, "log": {"-1"},
-               "merge-base": {"--is-ancestor", "--"}, "remote": set(), "show": set()}
+               "merge-base": {"--is-ancestor", "--"}, "remote": set(), "rev-parse": {"--verify"},
+               "show": set()}
 GIT_VALUED = ("--format=", "--filter=blob:none")
 JQ_OPTIONS = frozenset({"-s", "-r", "-n", "-c", "-e", "-rs", "-sr", "--arg", "--argjson"})
 JQ_LOADS = re.compile(r"\b(?:import|include)\b")
@@ -323,15 +343,16 @@ LEADS = "\1"
 # Marks an argument holding a quoted expansion past its start: `"$@"` there still splits, and jq runs what it holds.
 HOLDS = "\2"
 ARGUMENT_WORDS = frozenset({"cp", "gh", "git", "jq"})
-# The one source whose text a step ahead of the verdicts may write where a judge or what it reads sits: the base.
-BASE_CONTEXT = "github.event.pull_request.base.sha"
+# The one source whose text a step ahead of the verdicts may write where a judge or what it reads sits: the base, as
+# the `base` step reads it, which `WorkflowShape` pins. The event's own `base.sha` lags `main`, so it is not one.
+BASE_CONTEXT = "steps.base.outputs.sha"
 # Stands in for a judge while `judge_inputs` reads the arguments it is handed.
 JUDGED = "\3"
 TEST_WORDS = frozenset({"[", "[[", "test"})
 # The test operators that evaluate an operand, and those that let `[` and `test` read an expanded operand as one.
 TEST_EVALUATES = frozenset({"-v", "-R", "-eq", "-ne", "-lt", "-le", "-gt", "-ge", "-a", "-o", "(", ")"})
 # The workflow expressions whose value is a number, a SHA or the repository's name, never text the author wrote.
-SAFE_CONTEXTS = frozenset({"github.event.pull_request.number", "github.event.pull_request.base.sha",
+SAFE_CONTEXTS = frozenset({"github.event.pull_request.number", "steps.base.outputs.sha",
                            "github.event.pull_request.head.sha", "github.repository"})
 EXPRESSION = re.compile(r"\$\{\{(.*?)\}\}", re.S)
 # An env value a step may hand a safe word as an argument: one of those expressions, or a literal no option opens.
@@ -388,11 +409,6 @@ def run_script(step: str) -> str | None:
         return folded + "\n"
     width = min((len(line) - len(line.lstrip(" ")) for line in lines if line.strip()), default=0)
     return "\n".join(line[width:] for line in lines) + "\n"
-
-
-def command_words(script: str) -> list[str]:
-    """The first word of every command in a shell script, `$(...)` and backticks included."""
-    return [command[0] for command in commands(script)]
 
 
 def commands(script: str, comments: list[tuple[int, int]] | None = None,
@@ -720,6 +736,13 @@ def judge_inputs(steps: list[str]) -> set[str]:
     return paths
 
 
+def unbounded(command: list[str]) -> list[str]:
+    """The command `timeout` bounds, spelled as gates.yml bounds its calls to GitHub: `-v`, whole seconds, then `gh` or
+    `git`. Any other `timeout` stays itself, which SAFE_COMMANDS does not name."""
+    bounds = command[:2] == ["timeout", "-v"] and re.fullmatch(r"[0-9]+", "".join(command[2:3]))
+    return command[3:] if bounds and command[3:4] in (["gh"], ["git"]) else command
+
+
 def runs_head_code(step: str, outer: dict[str, str | None] | None = None, judged: frozenset[str] = frozenset(),
                    inputs: frozenset[str] = frozenset()) -> bool:
     shell, uses = SHELL.search(step), USES.search(step)
@@ -749,9 +772,11 @@ def runs_head_code(step: str, outer: dict[str, str | None] | None = None, judged
     for command in commands(script, targets=targets):
         if command[0].endswith("()"):
             defined.add(command[0][:-2])
-        elif command[0] not in defined and (command[0] not in SAFE_COMMANDS
-                                            or not safe_arguments(command, script, env, judged, inputs)):
-            return True
+        elif command[0] not in defined:
+            # `timeout` starts the program itself, never a function of its name, so what it bounds is always read.
+            command = unbounded(command)
+            if command[0] not in SAFE_COMMANDS or not safe_arguments(command, script, env, judged, inputs):
+                return True
     return not all(safe_target(*target, script, env, judged | inputs, frozenset(defined)) for target in targets)
 
 
@@ -1103,6 +1128,23 @@ class WorkflowShape(unittest.TestCase):
         self.assertIn("fetch-depth: 0", first)
         self.assertNotIn("if:", first)
 
+    def test_the_base_is_the_first_parent_of_a_merge_of_the_head(self) -> None:
+        # BASE_CONTEXT is trusted as the base's text, so the step behind it may write nothing else, in either job.
+        text = WORKFLOW.read_text(encoding="utf-8")
+        self.assertNotIn("github.event.pull_request.base.sha", text)
+        for job in ("gates", "duplication-gate"):
+            with self.subTest(job=job):
+                steps = [step for step in steps_of(text, job) if re.search(r"(?m)^        id: base$", step)]
+                self.assertEqual(1, len(steps))
+                script = run_script(steps[0])
+                self.assertEqual({"HEAD_SHA": "${{ github.event.pull_request.head.sha }}"}, env_of(steps[0], 8))
+                self.assertEqual(['base=$(git rev-parse --verify "HEAD^1")'], re.findall(r"(?m)^ *base=.*$", script))
+                self.assertEqual(['merged=$(git rev-parse --verify "HEAD^2")'],
+                                 re.findall(r"(?m)^ *merged=.*$", script))
+                self.assertIn('if [ "$merged" != "$HEAD_SHA" ]; then', script)
+                self.assertEqual(['echo "sha=$base" >> "$GITHUB_OUTPUT"'],
+                                 re.findall(r"(?m)^.*GITHUB_OUTPUT.*$", script))
+
     def test_every_step_of_the_gate_after_the_decision_stands_down_with_it(self) -> None:
         text = WORKFLOW.read_text(encoding="utf-8")
         steps = workflow_steps()
@@ -1258,7 +1300,7 @@ class TheReader(unittest.TestCase):
                          '        run: git fetch "$(echo --upload-pack=x)" origin',
                          '        env:\n          O: --upload-pack=x\n        run: git fetch "$O" origin',
                          '        env:\n          T: ${{ github.event.pull_request.title }}\n        run: git log "$T"',
-                         '        env:\n          B: ${{ github.event.pull_request.base.sha }}\n        run: |\n'
+                         '        env:\n          B: ${{ steps.base.outputs.sha }}\n        run: |\n'
                          '          B=--output=x\n          git log "$B"',
                          '        run: echo "${{ github.event.pull_request.title }}"',
                          # A glob, a brace list or a tilde the shell expands into words the reader cannot see.
@@ -1398,40 +1440,40 @@ class TheReader(unittest.TestCase):
                          '        run: git show HEAD:.github/x.py > "$RUNNER_TEMP/gate/gate.py"',
                          '        env:\n          HEAD_SHA: ${{ github.event.pull_request.head.sha }}\n'
                          '        run: git show "$HEAD_SHA:.github/x.py" > "$RUNNER_TEMP/gate/gate.py"',
-                         '        env:\n          BASE_SHA: ${{ github.event.pull_request.base.sha }}\n        run: |\n'
+                         '        env:\n          BASE_SHA: ${{ steps.base.outputs.sha }}\n        run: |\n'
                          '          BASE_SHA=HEAD\n'
                          '          git show "$BASE_SHA:.github/x.py" > "$RUNNER_TEMP/gate/gate.py"',
-                         '        env:\n          BASE_SHA: ${{ github.event.pull_request.base.sha }}\n'
+                         '        env:\n          BASE_SHA: ${{ steps.base.outputs.sha }}\n'
                          '        run: git -C "$RUNNER_TEMP/h" show "$BASE_SHA:x.py" > "$RUNNER_TEMP/gate/gate.py"',
                          '        run: echo x > "$RUNNER_TEMP/gate/gate.py"',
                          '        run: |\n          > "$RUNNER_TEMP/gate/gate.py"',
-                         '        env:\n          BASE_SHA: ${{ github.event.pull_request.base.sha }}\n        run: |\n'
+                         '        env:\n          BASE_SHA: ${{ steps.base.outputs.sha }}\n        run: |\n'
                          '          echo x > "$RUNNER_TEMP/gate/gate.py"; git show "$BASE_SHA:x"',
-                         '        env:\n          BASE_SHA: ${{ github.event.pull_request.base.sha }}\n        run: |\n'
+                         '        env:\n          BASE_SHA: ${{ steps.base.outputs.sha }}\n        run: |\n'
                          '          > "$RUNNER_TEMP/gate/gate.py"\n          git show "$BASE_SHA:x"',
                          '        run: git log -1 >& "$RUNNER_TEMP/gate/gate.py"',
-                         '        env:\n          BASE_SHA: ${{ github.event.pull_request.base.sha }}\n'
+                         '        env:\n          BASE_SHA: ${{ steps.base.outputs.sha }}\n'
                          '        run: git show "$BASE_SHA:x"; > "$RUNNER_TEMP/gate/gate.py"',
                          # A base tree diffed against the checkout, whose text is the head's.
-                         '        env:\n          BASE_SHA: ${{ github.event.pull_request.base.sha }}\n'
+                         '        env:\n          BASE_SHA: ${{ steps.base.outputs.sha }}\n'
                          '        run: git diff "$BASE_SHA:" > "$RUNNER_TEMP/gate/gate.py"',
                          # A loop variable set again after its loop.
-                         '        env:\n          BASE_SHA: ${{ github.event.pull_request.base.sha }}\n        run: |\n'
+                         '        env:\n          BASE_SHA: ${{ steps.base.outputs.sha }}\n        run: |\n'
                          '          for f in gate.py; do\n            :\n          done\n          f=json.py\n'
                          '          git show "$BASE_SHA:x" > "$RUNNER_TEMP/gate/$f"',
-                         '        env:\n          BASE_SHA: ${{ github.event.pull_request.base.sha }}\n        run: |\n'
+                         '        env:\n          BASE_SHA: ${{ steps.base.outputs.sha }}\n        run: |\n'
                          '          for f in a; do\n            git show "$BASE_SHA:x"\n'
                          '          done > "$RUNNER_TEMP/gate/gate.py"',
                          # A base read, but beside a judge rather than at its path, or under a name the reader cannot
                          # place.
-                         '        env:\n          BASE_SHA: ${{ github.event.pull_request.base.sha }}\n'
+                         '        env:\n          BASE_SHA: ${{ steps.base.outputs.sha }}\n'
                          '        run: git show "$BASE_SHA:x.py" > "$RUNNER_TEMP/gate/json.py"',
-                         '        env:\n          BASE_SHA: ${{ github.event.pull_request.base.sha }}\n'
+                         '        env:\n          BASE_SHA: ${{ steps.base.outputs.sha }}\n'
                          '        run: git show "$BASE_SHA:x.py" > $RUNNER_TEMP/gate/gate.py',
-                         '        env:\n          BASE_SHA: ${{ github.event.pull_request.base.sha }}\n        run: |\n'
+                         '        env:\n          BASE_SHA: ${{ steps.base.outputs.sha }}\n        run: |\n'
                          '          for f in *; do\n            git show "$BASE_SHA:$f" > "$RUNNER_TEMP/gate/$f"\n'
                          '          done',
-                         '        env:\n          BASE_SHA: ${{ github.event.pull_request.base.sha }}\n'
+                         '        env:\n          BASE_SHA: ${{ steps.base.outputs.sha }}\n'
                          '          f: json.py\n        run: |\n'
                          '          git show "$BASE_SHA:x" > "$RUNNER_TEMP/gate/$f"\n          for f in gate.py; do\n'
                          '            :\n          done',
@@ -1441,17 +1483,24 @@ class TheReader(unittest.TestCase):
                          '        run: |\n          GITHUB_OUTPUT=~/.gitconfig\n'
                          '          echo "[alias]" >> "$GITHUB_OUTPUT"',
                          # A base read by a `git` the script defines, which prints the head's file.
-                         '        env:\n          BASE_SHA: ${{ github.event.pull_request.base.sha }}\n        run: |\n'
+                         '        env:\n          BASE_SHA: ${{ steps.base.outputs.sha }}\n        run: |\n'
                          "          git() { grep '' .github/x.py; }\n"
                          '          git show "$BASE_SHA:x" > "$RUNNER_TEMP/gate/gate.py"',
                          # A loop variable as a middle segment, read before its loop, where it is empty.
-                         '        env:\n          BASE_SHA: ${{ github.event.pull_request.base.sha }}\n        run: |\n'
+                         '        env:\n          BASE_SHA: ${{ steps.base.outputs.sha }}\n        run: |\n'
                          '          git show "$BASE_SHA:x" > "$RUNNER_TEMP/$f/gate.py"\n          for f in gate; do\n'
                          '            :\n          done',
                          # A remote or fetch source in the checkout, or a URL that is not https.
                          '        run: git -C "$RUNNER_TEMP/h" remote add origin ../x',
                          '        env:\n          R: ../x\n        run: git -C "$RUNNER_TEMP/h" remote add origin "$R"',
                          '        run: git -C "$RUNNER_TEMP/h" fetch -q --depth 1 -- ../x main',
+                         # A bound over anything but a safe call spelled as gates.yml spells one.
+                         "        run: timeout -v 60 npm test",
+                         "        run: timeout -v 60 git fetch --upload-pack='npm test #' origin",
+                         "        run: timeout -v 60 gh extension exec x",
+                         "        run: timeout -v 60 env npm test",
+                         "        run: timeout -k 5 60 git fetch -q origin",
+                         "        run: |\n          git() { true; }\n          timeout -v 60 git submodule foreach make",
                          # A checkout writing beside a judge, into the checkout, or the whole tree.
                          '        run: git -C "$RUNNER_TEMP/gate" checkout -q FETCH_HEAD -- json.py',
                          "        run: git checkout -q FETCH_HEAD -- payload",
@@ -1463,7 +1512,7 @@ class TheReader(unittest.TestCase):
         # The drift and locality gates' shapes: each judge reads a map or a payload besides its own file.
         judges = ('        run: python "$RUNNER_TEMP/gate/gate.py" --map "$RUNNER_TEMP/gate/map.yml"'
                   ' --payload "$RUNNER_TEMP/p/payload"')
-        base = "        env:\n          BASE_SHA: ${{ github.event.pull_request.base.sha }}\n        run: |\n"
+        base = "        env:\n          BASE_SHA: ${{ steps.base.outputs.sha }}\n        run: |\n"
         for spelling in (base + '          dest="$RUNNER_TEMP/gate"\n          for file in gate.py map.yml; do\n'
                                 '            git show "$BASE_SHA:x/$file" > "$dest/$file"\n          done',
                          base + '          git show "$BASE_SHA:x/map.yml" > "$RUNNER_TEMP/gate/map.yml"',
@@ -1484,7 +1533,7 @@ class TheReader(unittest.TestCase):
         # The locality gate reads its policy beside its map; a base read of YAML there loads nothing. A module there
         # would shadow one the judge beside it imports, and with no map handed the directory is only the judge's.
         judges = '        run: python "$RUNNER_TEMP/gate/gate.py" --map "$RUNNER_TEMP/gate/map.yml"'
-        base = "        env:\n          BASE_SHA: ${{ github.event.pull_request.base.sha }}\n        run: |\n"
+        base = "        env:\n          BASE_SHA: ${{ steps.base.outputs.sha }}\n        run: |\n"
         policy = base + '          git show "$BASE_SHA:x/policy.yml" > "$RUNNER_TEMP/gate/policy.yml"'
         self.assertEqual([], head_code_before_the_verdicts(workflow(policy, judges, REPORTS)))
         for spelling, handed in ((base + '          git show "$BASE_SHA:x/json.py" > "$RUNNER_TEMP/gate/json.py"',
@@ -1518,7 +1567,7 @@ class TheReader(unittest.TestCase):
                          "'import json, sys; print(json.load(sys.stdin)[\"harness_commit\"])'",
                          '        run: |\n          judge="$RUNNER_TEMP/comment_gate.py"\n          python "$judge"',
                          "        shell: bash\n        env:\n          GATE: .github/gate/gate.py\n        run: true",
-                         "        env:\n          BASE_SHA: ${{ github.event.pull_request.base.sha }}\n"
+                         "        env:\n          BASE_SHA: ${{ steps.base.outputs.sha }}\n"
                          "        run: git show \"$BASE_SHA:$GATE\" > \"$RUNNER_TEMP/gate/gate.py\"",
                          "        # python -m unittest\n        run: true",
                          "        run: echo 'npm test; make' \"a;b | node\"",
@@ -1537,7 +1586,7 @@ class TheReader(unittest.TestCase):
                          "        run: jq -rs --arg pr 1 '.[]' out.json",
                          # An expansion whose value opens with no `-`: a safe env key, a name set under the runner's
                          # temp directory, one after `--`, or the value jq's `--argjson` takes.
-                         '        env:\n          B: ${{ github.event.pull_request.base.sha }}\n'
+                         '        env:\n          B: ${{ steps.base.outputs.sha }}\n'
                          '        run: git fetch -q origin "$B"',
                          '        env:\n          GATE: .github/gate/gate.py\n        run: |\n'
                          '          out="$RUNNER_TEMP/gate"\n          cp "$GATE" "$out/gate.py"',
@@ -1545,6 +1594,13 @@ class TheReader(unittest.TestCase):
                          '        run: |\n          sha=$(git log -1 --format=%H)\n'
                          '          git merge-base --is-ancestor -- "$sha" HEAD',
                          "        run: jq -s --argjson pr \"$pr_json\" '$pr + {files: .}' x.json",
+                         # A call made again after a pause, as gates.yml makes each of its calls to GitHub.
+                         "        run: |\n          for pause in 0 5; do\n            sleep \"$pause\"\n"
+                         "            if pr=$(gh pr view 5); then got=yes; fi\n          done",
+                         # The same, each try bounded.
+                         "        run: |\n          for pause in 0 5; do\n            sleep \"$pause\"\n"
+                         "            if pr=$(timeout -v 30 gh pr view 5); then got=yes; fi\n          done",
+                         '        run: timeout -v 60 git -C "$RUNNER_TEMP/h" fetch -q --depth 1 -- origin main',
                          '        run: gh pr view "${{ github.event.pull_request.number }}"',
                          # A comment's words are neither writes nor commands.
                          "        run: |\n          # npm test; RUNNER_TEMP=.github\n          true # judge=.github/x.py"):
@@ -1609,7 +1665,7 @@ class TheReader(unittest.TestCase):
         # The order case above passes on a reader that finds nothing, so its subject is checked here.
         steps = workflow_steps()
         found = {word for step in steps[:verdicts_at(steps) + 1] if (script := run_script(step))
-                 for word in command_words(script)}
+                 for word in (unbounded(command)[0] for command in commands(script))}
         self.assertLessEqual({"git", "gh", "jq", "mkdir", "python"}, found)
 
     def test_the_reader_finds_the_writes_the_workflow_makes(self) -> None:

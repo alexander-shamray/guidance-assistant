@@ -74,7 +74,7 @@ under the first two.
 
 ## Body
 
-Wrapped at 80 columns, British spelling, no emoji. Structure:
+No line over 120 columns, British spelling, no emoji. Structure:
 
 1. **An opening sentence or two** saying what the branch is and how it is
    organised — `Five commits, each self-contained.`
@@ -206,17 +206,18 @@ result instead, and report it as it actually came out.
 ## Steps
 
 With `Write`, put the title, one line, in `artifacts/pr/title.txt` and the
-body in `artifacts/pr/body.md`; a heredoc mangles the wrapping. Then:
+body in `artifacts/pr/body.md`, never a heredoc. Then:
 
 ```bash
 bash .claude/scripts/gh-pr-create.sh artifacts/pr/title.txt artifacts/pr/body.md
 ```
 
-The helper refuses a body whose `Closes` row and closing lines name different
-issues, fixes the repository, head and base, keeps the title, whose
+The helper refuses a body whose `Closes` row and closing lines differ or whose
+rows the target's locality gate refuses, and a private target's name in a
+public repository, fixes the repository, head and base, keeps the title, whose
 backticked names double quotes would run, off the command line, and removes
-both files once the PR is open (`docs/harness-boundaries.md`, *Grant
-inventory and push helpers*).
+both files once the PR is open
+(`docs/harness-boundaries.md`, *Grant inventory and push helpers*).
 
 Then stamp the number the helper printed on the branch's commits,
 before anything reviews them:

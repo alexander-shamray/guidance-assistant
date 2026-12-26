@@ -12,6 +12,7 @@ import json
 import os
 import posixpath
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -19,7 +20,7 @@ import tempfile
 import time
 import types
 import unittest
-from contextlib import redirect_stderr, redirect_stdout
+from contextlib import nullcontext, redirect_stderr, redirect_stdout
 from pathlib import Path
 from unittest import mock
 
@@ -39,7 +40,8 @@ from review_helpers import (
 HOOK = SCRIPTS.parent / "hooks" / "guard-git-argv.py"
 # What the hook imports and runs, so it is compiled once rather than on every call.
 BODY = HOOK.with_name("git_argv_guard.py")
-# Well under the harness's 60 seconds, and far over what any case here takes.
+# Well under the harness's 60 seconds, and far over what any case here takes: seconds of processor time for a verdict
+# judged in this process (`judged_in_time`), and of the clock for a process started for one.
 HOOK_TIMEOUT = 20
 # A verdict judged in this process that has not arrived by the harness's own 60 seconds never will: the process ends
 # with every thread's stack on stderr, which the shard runner reports as a unit that did not finish.
@@ -79,6 +81,19 @@ def judged_in_process(hook, event, cwd=None, env=None):
             os.chdir(here)
             faulthandler.cancel_dump_traceback_later()
     return status or 0, out.getvalue(), err.getvalue()
+
+
+def judged_in_time(case, hook, event, cwd=None, env=None):
+    """`judged_in_process`, failing `case` on a verdict that took more than `HOOK_TIMEOUT` seconds of processor time.
+    A verdict that arrives after the harness's 60 seconds is no verdict, so a slow answer is the failure and not a pass
+    that took long. Processor time, because a busy host stretches the clock and not the guard's own work; a guard that
+    waits rather than works is `HANG_BOUND`'s, on the clock.
+    """
+    started = time.process_time()
+    result = judged_in_process(hook, event, cwd=cwd, env=env)
+    if time.process_time() - started > HOOK_TIMEOUT:
+        case.fail(f"no verdict within {HOOK_TIMEOUT}s of processor time: {event['tool_input']['command'][:80]!r}")
+    return result
 
 
 def judged_by_a_process(hook, event, cwd=None, env=None):
@@ -140,13 +155,7 @@ class TheGitArgvGuard(unittest.TestCase):
         `cwd` is the directory the hook runs in, the process's own when `None`.
         """
         event = {"tool_name": tool, "tool_input": {"command": command}}
-        # A verdict that arrives after the harness's 60 seconds is no verdict,
-        # and a hook with none is non-blocking, so a slow answer is the failure
-        # and not a pass that took long.
-        started = time.monotonic()
-        status, stdout, stderr = judged_in_process(HOOK, event, cwd=cwd)
-        if time.monotonic() - started > HOOK_TIMEOUT:
-            self.fail(f"no verdict within {HOOK_TIMEOUT}s: {command[:80]!r}")
+        status, stdout, stderr = judged_in_time(self, HOOK, event, cwd=cwd)
         self.assertEqual(0, status, stderr)
         if not stdout.strip():
             return None
@@ -1672,6 +1681,87 @@ class TheGitArgvGuard(unittest.TestCase):
         # not a separator.
         self.assertAdmitted(f"git log --oneline \\{NEWLINE}--all")
 
+    def test_a_line_carried_on_after_an_operator_is_read_as_one(self):
+        # Bash reads past the newlines, comments and heredoc bodies after `|`, `|&`, `&&`, `||`, `(` and `{`, so a
+        # printer still feeds the shell on the next line.
+        push = "git push origin +HEAD:main"
+        for command in (
+            f"echo '{push}' |{NEWLINE}bash",
+            f"echo '{push}' |&{NEWLINE}bash",
+            f"echo '{push}' | # why{NEWLINE}{NEWLINE}  # more{NEWLINE}  bash",
+            f"echo '{push}' |{NEWLINE}cat |{NEWLINE}bash",
+            f"true &&{NEWLINE}echo '{push}' |{NEWLINE}bash",
+            f"false ||{NEWLINE}echo '{push}' |{NEWLINE}bash",
+            f"({NEWLINE}echo '{push}' |{NEWLINE}bash{NEWLINE})",
+            f"{{{NEWLINE}echo '{push}' |{NEWLINE}bash{NEWLINE}}}",
+            f"cat <<<'{push}' |{NEWLINE}bash",
+            f"cat <<'EOF' |{NEWLINE}{push}{NEWLINE}EOF{NEWLINE}bash",
+            f"cat <<'EOF' | # why{NEWLINE}{push}{NEWLINE}EOF{NEWLINE}{NEWLINE}cat |{NEWLINE}bash",
+            f"cat <<'EOF' | \\{NEWLINE}{NEWLINE}{push}{NEWLINE}EOF{NEWLINE}bash",
+        ):
+            with self.subTest(command=command):
+                self.assertIn("force push", self.assertRefused(command))
+
+        # An operator character that is data carries nothing on: the next line is a command of its own.
+        for command in (f"echo \\|{NEWLINE}{push}", f"echo '|'{NEWLINE}{push}", f"echo x &{NEWLINE}{push}",
+                        f"echo a \\&&{NEWLINE}{push}", f"echo {{{NEWLINE}{push}", f"echo x # |{NEWLINE}{push}"):
+            with self.subTest(command=command):
+                self.assertRefused(command)
+
+        # An issue helper's own input is data, but not after a line that redefines its shell, which the body blanked
+        # before it must not swallow.
+        helper = "bash .claude/scripts/gh-issue-hand.sh bug low code"
+        filed = f"{helper} <<'EOF'{NEWLINE}{push}{NEWLINE}EOF"
+        opened = f"cat <<'A' |{NEWLINE}A{NEWLINE}cat{NEWLINE}"
+        self.assertAdmitted(f"{opened}ls{NEWLINE}{filed}")
+        body = f"{NEWLINE}{push}{NEWLINE}EOF"
+        self.assertAdmitted(f"cat <<'EOF' |{body}{NEWLINE}{helper}")
+        for gap in (f"\\{NEWLINE}", f"\\{NEWLINE}  \\{NEWLINE}"):
+            with self.subTest(gap=gap):
+                self.assertAdmitted(f"cat <<'EOF' | {gap}{helper}{body}")
+                self.assertRefused(f"cat <<'EOF' | {gap}{helper} | bash{body}")
+        for tail in (filed, f"cat <<'EOF' | {helper}{NEWLINE}{push}{NEWLINE}EOF", f"cat <<<'{push}' | {helper}"):
+            with self.subTest(tail=tail):
+                self.assertRefused(f"{opened}alias bash=sh{NEWLINE}A{NEWLINE}{tail}")
+
+        # A body or a printer that ends before the shell's line stays data.
+        for command in (f"cat <<'EOF'{NEWLINE}{push}{NEWLINE}EOF{NEWLINE}bash --version",
+                        f"echo '{push}'{NEWLINE}bash --version", f"git log --oneline |{NEWLINE}head -5",
+                        f"git fetch origin &&{NEWLINE}git status --short ||{NEWLINE}echo no"):
+            with self.subTest(command=command):
+                self.assertAdmitted(command)
+
+    def test_a_heredocs_body_begins_after_the_continued_line(self):
+        # Bash joins `\\<newline>` before it looks for the body, so the next line is still the command's.
+        push = "git push origin +HEAD:main"
+        for command in (f"cat <<'EOF' | \\{NEWLINE}bash{NEWLINE}{push}{NEWLINE}EOF",
+                        f"cat <<'EOF' | \\{NEWLINE}\\{NEWLINE}  bash{NEWLINE}{push}{NEWLINE}EOF",
+                        f"cat <<'EOF' ; \\{NEWLINE}{push}{NEWLINE}x{NEWLINE}EOF",
+                        # A backslash that ends a comment continues nothing: the body is empty and the push runs.
+                        f"cat <<'EOF' # c \\{NEWLINE}EOF{NEWLINE}{push}{NEWLINE}EOF",
+                        f"cat <<'EOF' \\{NEWLINE}# c \\{NEWLINE}EOF{NEWLINE}{push}{NEWLINE}EOF",
+                        f"cat <<'EOF' \\{NEWLINE}\\{NEWLINE}# c \\{NEWLINE}EOF{NEWLINE}{push}{NEWLINE}EOF",
+                        # Nor does a quoted newline end the line, whatever its next line spells.
+                        f"cat <<'EOF' - 'a{NEWLINE}b' | bash{NEWLINE}{push}{NEWLINE}EOF",
+                        f'cat <<\'EOF\' - "a{NEWLINE}b" | bash{NEWLINE}{push}{NEWLINE}EOF',
+                        f"cat <<'EOF' - $'a{NEWLINE}b' | bash{NEWLINE}{push}{NEWLINE}EOF",
+                        f"cat <<'EOF' - 'a{NEWLINE}EOF{NEWLINE}b'{NEWLINE}'{NEWLINE}EOF{NEWLINE}{push} #'"):
+            with self.subTest(command=command):
+                self.assertIn("force push", self.assertRefused(command))
+        for command in (f"cat <<'EOF' | \\{NEWLINE}head -1{NEWLINE}{push}{NEWLINE}EOF",
+                        f"cat <<'EOF' # c \\{NEWLINE}{push}{NEWLINE}EOF",
+                        f"cat <<'EOF' \\\\{NEWLINE}{push}{NEWLINE}EOF",
+                        f"cat <<'EOF' - 'a{NEWLINE}b'{NEWLINE}{push}{NEWLINE}EOF"):
+            with self.subTest(command=command):
+                self.assertAdmitted(command)
+        # Many on one continued line are each asked where it ends, and the scan for it is made once.
+        guard, many = self.guard_module(), 400
+        for line in (f"cat {'<<A ' * many}; \\{NEWLINE}true", f"cat {f'<<A {chr(92)}{NEWLINE}' * many}; true"):
+            guard.LINE_ENDS.clear()
+            with mock.patch.object(guard, "_quoting", wraps=guard._quoting) as scans:
+                self.assertEqual(many, len(guard.heredoc_spans(line + NEWLINE + f"A{NEWLINE}" * many)))
+            self.assertEqual(1, sum("start" in call.kwargs for call in scans.call_args_list))
+
     def test_a_comment_inside_a_substitution_hides_no_paren(self):
         # A substitution's body is a command list, so `#` opens a comment
         # inside it and a `)` in that comment closes nothing — extraction that
@@ -2522,7 +2612,7 @@ class TheGitArgvGuard(unittest.TestCase):
         # `Write`, so the file route cannot be taken there: this guard refused
         # 134 of admin's commands for a body's backtick, 42 of them in sweeps.
         for helper in ("gh-issue-batch", "gh-issue-create", "gh-issue-hand", "gh-issue-harness",
-                       "gh-issue-mutation", "gh-issue-sweep"):
+                       "gh-issue-mutation", "gh-issue-sibling", "gh-issue-sweep"):
             for body in ("the parent's tree", "The `foo` call.", "$(git status)",
                          "then git push origin +HEAD:main ran"):
                 with self.subTest(helper=helper, body=body):
@@ -2594,7 +2684,7 @@ class TheGitArgvGuard(unittest.TestCase):
         with mock.patch.dict(os.environ, {"seen": "1"}):
             self.assertRefused(f"for seen in a; do :; done; {helper} {body}")
 
-    def test_a_body_piped_into_an_issue_helper_is_data_where_the_pipeline_comes_first(self):
+    def test_a_heredoc_piped_into_an_issue_helper_is_data(self):
         # The replay's seven: `cat <<'EOF' | bash <helper>` files the body the helper reads as a title and a body.
         helper = "bash .claude/scripts/gh-issue-harness.sh test-gap low harness,test"
         body = f"{NEWLINE}Low findings{NEWLINE}{NEWLINE}- [ ] `x` from $(id){NEWLINE}EOF"
@@ -2605,7 +2695,7 @@ class TheGitArgvGuard(unittest.TestCase):
             with self.subTest(command=command):
                 self.assertRefused(command)
 
-    def test_a_printer_piped_into_an_issue_helper_is_data_where_the_pipeline_comes_first(self):
+    def test_a_printer_piped_into_an_issue_helper_is_data(self):
         # The 2026-11-22..12-06 replay's `printf '%s\n' <title> "" <body> | bash <helper>`: the helper reads the
         # bytes as a title and a body, as it reads `cat <<'EOF' |`'s.
         helper = "bash .claude/scripts/gh-issue-hand.sh bug low code"
@@ -2621,6 +2711,76 @@ class TheGitArgvGuard(unittest.TestCase):
                         "printf '%s\\n' 'git push origin +HEAD:main' | env bash .claude/scripts/gh-issue-hand.sh"):
             with self.subTest(command=command):
                 self.assertRefused(command)
+
+    def test_a_body_piped_into_an_issue_helper_is_data_wherever_its_pipeline_stands(self):
+        # The 2026-12-07..25 replay's refusals: a program, another script, `set` or an `if` came before the pipeline,
+        # and none can change what `bash` or the helper's path resolves to.
+        checkout = temp_root(self)
+        os.makedirs(os.path.join(checkout, ".git"))
+        spot = Path(checkout).as_posix()
+        helper = "bash .claude/scripts/gh-issue-batch.sh here code"
+        text = "'see `x`, $(id) and the parent''s git push origin +HEAD:main'"
+        bodies = (f"printf '%s\\n' {text} | {helper}", f"echo {text} | {helper}",
+                  f"cat <<'EOF' | {helper}{NEWLINE}`x` from $(id), the parent's{NEWLINE}EOF")
+        before = ("gh issue list --limit 3; ", "git worktree prune; ", f"sed -n 1,9p docs/a.md{NEWLINE}",
+                  "bash .claude/scripts/gh-pr-body.sh 7 artifacts/pr/body.md && ", "py -3.12 tools/x.py | tail -2; ",
+                  f"set -o pipefail{NEWLINE}", "set -euo pipefail; ", "set -e -u; ", "ls & wait; ",
+                  f"cd {spot} && ls | wc -l; ", "[ -f a.md ] && ", "[[ -f a.md ]] && ",
+                  f"if grep -q x a.md; then{NEWLINE}ls{NEWLINE}fi{NEWLINE}", "ls || { echo no; exit 1; }; ",
+                  "gh pr diff 7 | grep -c '()'; ", "cat a.md | grep '()' | wc -l; ",
+                  f"for r in a b; do{NEWLINE}sleep 1{NEWLINE}done{NEWLINE}", f"printf '%s\\n' {text} | {helper}; ")
+        for prefix in before:
+            for body in bodies:
+                with self.subTest(prefix=prefix, body=body):
+                    self.assertAdmitted(prefix + body)
+        self.assertAdmitted(f"if ls a.md; then printf '%s\\n' {text} | {helper}; fi")
+
+        # A heredoc on the helper's own run stands behind a reserved word too, but not where a pipe feeds the group.
+        own = f"{helper} <<'D'{NEWLINE}`x` from $(id){NEWLINE}D{NEWLINE}"
+        for command in (f"if ls a.md; then {own}fi", f"for r in a; do {own}done", f"ls || {{ {own}}}"):
+            with self.subTest(command=command):
+                self.assertAdmitted(command)
+        for command in (f"if source x.sh; then {own}fi",
+                        f"cat <<'D' | {{ {helper}; bash; }}{NEWLINE}git push origin +HEAD:main{NEWLINE}D"):
+            with self.subTest(command=command):
+                self.assertRefused(command)
+
+        elsewhere = Path(temp_root(self)).as_posix()
+        for prefix in (f"cd {elsewhere}; ", f"cd {spot}; cd docs; ", f"if cd {elsewhere}; then ls; fi; ",
+                       "PATH=/tmp/x:$PATH; ", "ls; export BASH_ENV=/tmp/x; ", "ls; source x.sh; ", "ls; . x.sh; ",
+                       "alias bash=sh; ", "hash -p /tmp/x bash; ", "command cd /tmp; ", "eval ls; ", "$RUN x; ",
+                       "printf -v PATH /tmp/x; ",
+                       "wait -np PATH; ", "read PATH < a; ", "bash() { cat; }; ", "bash ( ) { cat; }; ",
+                       f"bash(){NEWLINE}{{ cat; }}{NEWLINE}", "bash() (cat); ", "ls; bash() if ls; then ls; fi; ",
+                       "function bash { cat; }; ", "ls; for PATH in /tmp/x; do ls; done; ",
+                       "for x do export PATH=/tmp/x; done; ", "set -a; ", "set -ek; ", "set -o allexport; ", "set; ",
+                       "jobs -x cd /tmp; "):
+            for body in bodies:
+                with self.subTest(prefix=prefix, body=body):
+                    self.assertRefused(prefix + body)
+
+    def test_a_body_that_reaches_a_shell_other_than_the_helper_is_refused_wherever_it_stands(self):
+        push = "printf '%s\\n' 'git push origin +HEAD:main'"
+        helper = "bash .claude/scripts/gh-issue-batch.sh here code"
+        for command in (f"ls; {push} | bash", f"ls; {push} | {helper} | bash", f"ls; {push} | bash | {helper}",
+                        f"{push} | {helper}; {push} | bash", f"ls; {push} | env {helper}",
+                        f"ls; {push} | bash .claude/scripts/gh-pr-create.sh",
+                        f"ls; cat <<'EOF' | bash{NEWLINE}git push origin +HEAD:main{NEWLINE}EOF",
+                        f"ls; cat <<'EOF' | {helper} | sh{NEWLINE}git push origin +HEAD:main{NEWLINE}EOF"):
+            with self.subTest(command=command):
+                self.assertRefused(command)
+
+    def test_every_builtin_and_reserved_word_of_bash_is_read_before_a_helper(self):
+        # A run before a helper is inert unless it is named, so a word bash adds must be placed here or in the guard.
+        inert = set(": [ [[ ]] ! { } bg break caller continue dirs disown do done echo elif else exit false fg fi help "
+                    "if in kill logout printf pwd return shift suspend test then times true type ulimit umask "
+                    "until wait while".split())
+        read = {"cd", "for", "set"}
+        listed = run_bash("compgen -b; compgen -k")
+        self.assertEqual(0, listed.returncode, listed.stderr)
+        words = set(listed.stdout.split())
+        self.assertLessEqual({"cd", "export", "function"}, words)
+        self.assertEqual(set(), words - inert - read - self.guard_module().SHELL_STATE_COMMANDS)
 
     def test_a_helper_heredoc_still_has_its_substitutions_judged(self):
         # An unquoted body expands before the helper starts, in this shell.
@@ -2638,7 +2798,7 @@ class TheGitArgvGuard(unittest.TestCase):
                     f"<<'ISSUE_BODY_END'{NEWLINE}Title{NEWLINE}{NEWLINE}"
                     f"{body}{NEWLINE}ISSUE_BODY_END")
                 self.assertIn("handed to a shell on stdin", reason)
-                self.assertIn("nothing before it on the line but a read", reason)
+                self.assertIn("or a `cd` but one onto a checkout's root", reason)
                 self.assertIn(
                     "`docs/harness/pitfalls.md`, *Shell and encoding*", reason)
 
@@ -2713,6 +2873,105 @@ class TheGitArgvGuard(unittest.TestCase):
         self.assertAdmitted("cat <<EOF ; bash\nhello\nEOF")
         self.assertAdmitted("git commit -F - <<EOF\nmessage\nEOF")
         self.assertAdmitted("cat <<<'git log --oneline -5' | bash")
+
+    # Each bracket a group is opened with, and what its closing one needs before it.
+    GROUPS = (("(", ")"), ("( ", " )"), ("{ ", "; }"))
+
+    def fed_by_each_source(self, reader, text="git push origin +HEAD:main"):
+        """`reader` behind a pipe from a printer, a here-string and a heredoc, each carrying `text`."""
+        return (f"echo '{text}' | {reader}", f"cat <<<'{text}' | {reader}",
+                f"cat <<'EOF' | {reader}{NEWLINE}{text}{NEWLINE}EOF")
+
+    def test_a_shell_in_a_group_reads_the_pipe_before_it(self):
+        # `echo 'echo RAN' | (bash)` and `| { bash; }` both print RAN: every run of the group has the pipe on its stdin.
+        for opened, closed in self.GROUPS:
+            for inside in ("bash", "true; bash", "true && bash", "cat | bash", "echo '}' ')'; bash", "echo }; bash",
+                           "(true); bash", "{ true; }; bash", "grep '('; bash", "case a in a) true;; esac; bash",
+                           f"true; {{ {opened}bash{closed}; }}", "if true; then ls; fi; bash"):
+                for command in self.fed_by_each_source(opened + inside + closed):
+                    with self.subTest(command=command):
+                        self.assertRefused(command)
+            # What the shell runs is read, not refused for being fed.
+            for command in self.fed_by_each_source(f"{opened}bash{closed}", "git status"):
+                with self.subTest(command=command):
+                    self.assertAdmitted(command)
+            self.assertRefused(f"printf 'git p%ssh origin +HEAD:main' u | {opened}bash{closed}")
+            self.assertRefused(f"echo 'git push origin +HEAD:main' |{NEWLINE}{opened}{NEWLINE}bash{NEWLINE}{closed[-1]}")
+            self.assertRefused(f"cat <<'EOF' | {opened}{NEWLINE}git push origin +HEAD:main{NEWLINE}EOF{NEWLINE}"
+                               f"true{NEWLINE}bash{NEWLINE}{closed[-1]}")
+        self.assertRefused("echo 'git push origin +HEAD:main'|(bash)|cat")
+        self.assertRefused("echo 'git push origin +HEAD:main' | time { bash; }")
+        self.assertRefused("echo 'git push origin +HEAD:main' | time -p { bash; }")
+
+    def test_a_group_hands_its_pipe_on_only_up_to_its_own_closing_bracket(self):
+        for opened, closed in self.GROUPS:
+            for reader in (f"{opened}cat{closed}; bash x.sh", f"{opened}cat{closed} && (bash x.sh)",
+                           f"{opened}grep '}}' ')'{closed}; bash x.sh", "grep '(' '{'; bash x.sh",
+                           f"{opened}case a in a) cat;; esac{closed}; bash x.sh",
+                           "case a in a) cat;; esac; bash x.sh"):
+                for command in self.fed_by_each_source(reader):
+                    with self.subTest(command=command):
+                        self.assertAdmitted(command)
+
+    def test_a_group_before_a_pipe_or_a_redirection_hands_a_shell_its_text(self):
+        push = "git push origin +HEAD:main"
+        for opened, closed in self.GROUPS:
+            for command in (f"{opened}echo '{push}'{closed} | bash", f"{opened}echo '{push}'; ls{closed} | bash",
+                            f"echo '{push}' | {opened}cat; ls{closed} | bash",
+                            f"{opened}cat <<<'{push}'{closed} | bash",
+                            f"{opened}cat <<'EOF'{closed} | bash{NEWLINE}{push}{NEWLINE}EOF",
+                            f"{opened}true; bash{closed} <<<'{push}'",
+                            f"{opened}bash{closed} <<'EOF'{NEWLINE}{push}{NEWLINE}EOF"):
+                with self.subTest(command=command):
+                    self.assertRefused(command)
+            for command in (f"{opened}echo '{push}' | wc -l{closed}; bash x.sh",
+                            f"{opened}cat{closed} <<'EOF'; (bash x.sh){NEWLINE}{push}{NEWLINE}EOF"):
+                with self.subTest(command=command):
+                    self.assertAdmitted(command)
+
+    def test_a_substitution_in_a_pipeline_hands_its_text_on(self):
+        # `echo $(cat <<<'echo RAN') | bash` prints RAN, and so does `echo 'echo RAN' | cat $(bash)`.
+        push = "git push origin +HEAD:main"
+        for source in (f"echo '{push}'", f"cat <<<'{push}'", f"cat <<'EOF'{NEWLINE}{push}{NEWLINE}EOF{NEWLINE}"):
+            for command in (f"echo $({source}) | bash", f"cat <({source}) | bash", f"echo $({source}) x | cat | bash"):
+                with self.subTest(command=command):
+                    self.assertRefused(command)
+        for reader in ("cat $(bash)", "cat <(ls) | bash", "{ echo $(ls) }; bash; }", "{ f() { ls; }; bash; }",
+                       "{ function f { ls; }; bash; }", "{ coproc { ls; }; bash; }",
+                       "case a in a) bash;; esac", "case a in (b) ls;; (a) true; bash;; esac"):
+            for command in self.fed_by_each_source(reader):
+                with self.subTest(command=command):
+                    self.assertRefused(command)
+        # What follows a `case`'s pattern or a `for ((` is a run of its own.
+        for opened, closed in (("case a in (a)", ";; esac"), ("case a in a)", ";; esac"),
+                               ("for ((i=0;i<1;i++)) do", "; done"), ("(case a in esac;", ")")):
+            for command in (f"{opened} echo '{push}' | bash{closed}", f"{opened} printf 'git p%s' u | bash{closed}"):
+                with self.subTest(command=command):
+                    self.assertRefused(command)
+        for command in ("cat $(ls) | bash x.sh", "X=$(printf '%s' a | wc -c); echo $X | bash x.sh",
+                        f"f() {{ echo '{push}'; }}; bash x.sh", f"diff <(echo '{push}') b; bash x.sh",
+                        f"echo '{push}' | grep $(ls); bash x.sh"):
+            with self.subTest(command=command):
+                self.assertAdmitted(command)
+
+    def test_a_character_the_guard_marks_syntax_with_is_refused(self):
+        guard = self.guard_module()
+        for mark in guard.UNMARKS:
+            self.assertRefused(f"echo a{chr(mark)}b")
+        self.assertAdmitted("echo '\ue028' '('")
+
+    def test_an_issue_helper_in_a_group_reads_data_where_no_other_shell_shares_it(self):
+        helper = "bash .claude/scripts/gh-issue-hand.sh bug low code"
+        for opened, closed in self.GROUPS:
+            for inside, judge in ((helper, self.assertAdmitted), (f"true; {helper}", self.assertAdmitted),
+                                  (f"{helper}; bash", self.assertRefused), (f"bash; {helper}", self.assertRefused),
+                                  (f"{helper} | sh", self.assertRefused),
+                                  (f"cd /tmp; {helper}", self.assertRefused),
+                                  (f"export BASH_ENV=/dev/stdin; {helper}", self.assertRefused),
+                                  (f"bash() {{ cat; }}; {helper}", self.assertRefused)):
+                for command in self.fed_by_each_source(opened + inside + closed):
+                    with self.subTest(command=command):
+                        judge(command)
 
     def test_a_wrapper_in_front_of_a_shell_still_reads_stdin(self):
         # `echo '...' | command bash` and the `env` spelling run the
@@ -3168,6 +3427,48 @@ class TheGitArgvGuard(unittest.TestCase):
         # on its merits, or a guard that refused everything would pass.
         self.assertAdmitted("echo " + "a" * (budget - 5))
         self.assertIsNone(module.scan_budget("git status"))
+
+    # One long word, subshells ahead of a write, heredocs and sums.
+    SCANNED = (
+        "echo " + "a" * 2000,
+        ";".join(f"(cd a{n};:)" for n in range(150)) + "; echo do; ls > out.md",
+        f"cat <<A{NEWLINE}x{NEWLINE}A{NEWLINE}" * 100,
+        "((a)) " * 300 + "<<4 ; ls",
+    )
+
+    def test_one_verdict_scans_its_line_a_bounded_number_of_times(self):
+        # The guard read each character of a long line some 35 times, the same scans over the same text, and that was
+        # most of what a verdict cost. A count rather than a clock, so a busy host cannot move it.
+        for command in self.SCANNED:
+            with self.subTest(command=command[:30]):
+                guard = self.guard_module()
+                scanner, reads = guard._quoting, [0]
+
+                def counted(*args, **kwargs):
+                    for step in scanner(*args, **kwargs):
+                        reads[0] += 1
+                        yield step
+
+                guard._quoting = counted
+                guard.offence(command)
+                self.assertGreater(reads[0], len(command), "the control: the count saw the line scanned")
+                self.assertLess(reads[0], 20 * len(command))
+
+    def test_no_reader_changes_what_a_verdict_shares(self):
+        # Each scan is handed to every reader of the verdict, so one that changed it would change a later judgement.
+        scans = {"heredocs": "_heredoc_spans", "literal": "_target_literal", "runs": "_raw_runs"}
+        seen = set()
+        for command in (*self.SCANNED, "cd a && for f in $'x' \"y\"; do cp -t docs $f 2>/dev/null; done",
+                        "env -C docs git add x; (cd b && mv x y) | tee z", "S=/tmp/x; cp a $S; sed -i s/a/b/ c > d"):
+            guard = self.guard_module()
+            guard.VERDICT_READS = held = {}
+            guard.offence(command)
+            guard.VERDICT_READS = None
+            for (kind, text), value in held.items():
+                if kind in scans:
+                    seen.add(kind)
+                    self.assertEqual(getattr(guard, scans[kind])(text), value, (kind, text[:80]))
+        self.assertEqual(set(scans), seen, "the control: every shared scan was compared")
 
     def test_an_expanding_heredoc_body_removes_its_continuations(self):
         # A body with an unquoted delimiter expands and removes
@@ -3980,6 +4281,20 @@ class TheInProcessVerdictIsTheProcesss(unittest.TestCase):
         # The control: the sample holds both verdicts, so agreement is not two judges that refuse, or admit, alike.
         self.assertEqual({True, False}, set(verdicts))
 
+    def test_a_verdict_is_bounded_by_its_processor_time(self):
+        # Work past the bound fails the case; the same time spent waiting, which is what a busy host adds, does not.
+        event = {"tool_name": "Bash", "tool_input": {"command": "ls"}}
+        for spent, line in (("working", "while time.process_time() < end: pass"), ("waiting", "time.sleep(0.6)")):
+            hook = os.path.join(temp_root(self), HOOK.name)
+            with open(os.path.join(os.path.dirname(hook), BODY.name), "w", encoding="utf-8") as handle:
+                handle.write(f"import time\ndef main():\n    end = time.process_time() + 0.6\n    {line}\n")
+            with self.subTest(spent=spent), mock.patch.dict(globals(), HOOK_TIMEOUT=0.3):
+                if spent == "working":
+                    with self.assertRaisesRegex(AssertionError, "no verdict within 0.3s of processor time"):
+                        judged_in_time(self, hook, event)
+                else:
+                    self.assertEqual((0, "", ""), judged_in_time(self, hook, event))
+
     def test_a_cache_of_one_verdict_does_not_reach_the_next(self):
         # `TEMP` read once and kept would admit the second event as it did the first.
         hook = AWriteIntoWhatTheTargetDenies.hook_denying(self, ".claude/**")
@@ -4021,10 +4336,7 @@ class AWriteIntoWhatTheTargetDenies(unittest.TestCase):
         # A `/dispatch` executor runs this suite with the variable set, which only `env` may set here.
         environment = {**{name: value for name, value in os.environ.items() if name != "HARNESS_DISPATCHED"},
                        **(env or {})}
-        started = time.monotonic()
-        status, stdout, stderr = judged_in_process(hook, event, env=environment)
-        if time.monotonic() - started > HOOK_TIMEOUT:
-            self.fail(f"no verdict within {HOOK_TIMEOUT}s: {command[:80]!r}")
+        status, stdout, stderr = judged_in_time(self, hook, event, env=environment)
         self.assertEqual(0, status, stderr)
         if not stdout.strip():
             return None
@@ -4565,6 +4877,77 @@ class AWriteIntoWhatTheTargetDenies(unittest.TestCase):
             module.source_trees("staging/many/*", self.root, "cp -r staging/many/* notes/"))])
         self.assertEqual(4, len(module.expanded_places(os.path.join(stage, "*"))))
 
+    def body(self):
+        """The guard's body as a module of its own."""
+        spec = importlib.util.spec_from_file_location("git_argv_guard", BODY)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        return module
+
+    @unittest.skipUnless(os.name == "nt", "`/tmp` is a mount of Git Bash's on Windows alone")
+    def test_git_bashs_tmp_is_the_users_temp_directory(self):
+        module = self.body()
+        mount = module.git_bash_tmp()
+        for word, place in (("/tmp/x/y", os.path.join(mount, "x", "y")), ("/tmp", mount), ("/TMP/x", f"{mount}/x"),
+                            ("/c/x", "C:\\x"), ("/tmp/../c/x", "C:\\x"), ("/usr/./../tmp/x", f"{mount}/x"),
+                            ("'/c/r/.claude\\x/../settings.json'", "C:\\r\\.claude\\settings.json"),
+                            ("/c", "C:\\"), ("//host/s/x", "\\\\host\\s\\x")):
+            with self.subTest(word=word):
+                self.assertEqual(os.path.normpath(place).lower(), module.written_path(word, self.root, "").lower())
+        for word in ("/tmpx/y", "/usr/x", "/etc", "/Users/me/.bashrc"):
+            with self.subTest(word=word):
+                self.assertIsNone(module.written_path(word, self.root, ""))
+        # The staged tree is refused by either spelling, and a copy landing below the temp root by neither.
+        hook = self.hook_denying()
+        # Made below the mount itself, since a runner may move its own temp directory to another drive.
+        holder = tempfile.TemporaryDirectory(dir=mount)
+        self.addCleanup(holder.cleanup)
+        outside, env = holder.name, {name: mount for name in ("TMPDIR", "TEMP", "TMP")}
+        os.makedirs(os.path.join(outside, "stage1"))
+        with open(os.path.join(outside, "stage1", ".python-version"), "w", encoding="utf-8") as handle:
+            handle.write("3.12\n")
+        below = os.path.basename(outside)
+        self.assertIn("a version file", self.assertRefused(f"cp -r /tmp/{below}/stage1/. .", hook=hook, env=env))
+        os.makedirs(os.path.join(self.root, "notes"), exist_ok=True)
+        self.admitted(f"rm -rf /tmp/{below}/c1 && mkdir -p /tmp/{below}/c1 && cp -r notes docs /tmp/{below}/c1/",
+                      hook=hook, env=env)
+        # An executor's own temp directory is a private one below the mount, which stays a temp root to the staged read.
+        private = os.path.join(outside, "private")
+        os.makedirs(private)
+        moved = {"HARNESS_DISPATCHED": "1", **dict.fromkeys(env, private)}
+        self.admitted(f"rm -rf /tmp/{below}/c1 && mkdir -p /tmp/{below}/c1 && cp -r notes docs /tmp/{below}/c1/",
+                      env=moved)
+        # The dispatcher's state and the denies take the executor's own alone, whichever way the clone is spelled.
+        os.makedirs(os.path.join(outside, "clone", ".git"))
+        for spelled in (f"/tmp/{below}/clone", shlex.quote(os.path.join(outside, "clone"))):
+            self.refused(f"rm -rf {spelled}", env=moved)
+
+    @unittest.skipUnless(os.name == "nt", "`/usr` is in Git's own install on Windows alone")
+    def test_a_source_in_gits_own_install_lands_under_its_name(self):
+        env = {"HOME": os.path.join(self.root, "notes")}
+        self.refused("cp /etc/skel/.bashrc ~/", "cp -r /usr/share/.claude .",
+                     "S=/etc/skel; cp $S/.bashrc ~/", "S=staging/.claude/; cp -r $S .",
+                     "S=staging/.claude/; mv $S .", "S=/etc/skel/.ssh/; cp -r $S ~/", env=env)
+        self.admitted("cp /etc/hosts .claude/", "S=/etc; cp $S/hosts .claude/", "cp /etc/hosts notes/", env=env)
+
+    def test_git_bashs_tmp_comes_from_the_registry_and_not_from_a_moved_temp(self):
+        # Asked of a stand-in for `winreg` on every host.
+        winreg = types.ModuleType("winreg")
+        winreg.HKEY_CURRENT_USER, winreg.KEY_READ = "user", 1
+        winreg.ExpandEnvironmentStrings = lambda value: value.replace("%USERPROFILE%", "C:\\Users\\me")
+        winreg.OpenKey = lambda *key: nullcontext(key[1])
+        for held, place in (({"TMP": "%USERPROFILE%\\T", "TEMP": "D:\\other"}, "C:\\Users\\me\\T"),
+                            ({"TEMP": "D:\\other"}, "D:\\other"), ({}, "moved")):
+            def query(handle, name, held=held):
+                if name not in held:
+                    raise FileNotFoundError(name)
+                return held[name], 1
+
+            winreg.QueryValueEx = query
+            with self.subTest(held=held), mock.patch.dict(sys.modules, {"winreg": winreg}), \
+                    mock.patch("tempfile.gettempdir", lambda: "moved"):
+                self.assertEqual(place, self.body().git_bash_tmp())
+
     def test_a_root_reads_as_an_empty_last_name(self):
         # A POSIX `/` folds to separators alone, which leave no component to read, and is judged rather than crashed on.
         spec = importlib.util.spec_from_file_location("git_argv_guard", BODY)
@@ -4785,7 +5168,8 @@ class AWriteIntoWhatTheTargetDenies(unittest.TestCase):
         self.admitted("rm -rf ..", "rm -rf ../*", cwd=os.path.join(self.root, "notes"), env=env)
         if os.name == "nt":
             drive = self.root[0].lower()
-            self.refused(f"rm -rf /{drive}", f"rm -rf /{drive}/", env=env)
+            self.refused(f"rm -rf /{drive}", f"rm -rf /{drive}/", "rm -rf /./*", "rm -rf /usr/../*", "rm -rf /tmp/..",
+                         r"rm -rf '/usr/..\c'", "find /usr/.. -delete", env=env)
 
     def test_removing_what_only_sits_near_the_checkout_stays_admitted(self):
         env = {"HOME": os.path.join(self.root, "notes")}
@@ -5047,6 +5431,25 @@ class AWriteIntoWhatTheTargetDenies(unittest.TestCase):
         self.admitted("cd nosuch && ls > .claude/settings.json",
                       "cd notes || exit 1; cd .. && ls > out.md",
                       "pushd -- notes && ls > settings.json", "echo x | > out.md")
+
+    def test_a_cd_carried_on_to_the_next_line_is_the_one_line(self):
+        self.admitted(f"cd notes &&{NEWLINE}ls > .claude/settings.json",
+                      f"cd notes && # why{NEWLINE}{NEWLINE}ls > .claude/settings.json",
+                      f"cd notes && {{{NEWLINE}ls > .claude/settings.json{NEWLINE}}}",
+                      f"cd notes && ({NEWLINE}ls > .claude/settings.json{NEWLINE})",
+                      f"cd .claude ||{NEWLINE}ls > settings.json")
+        self.refused(f"cd .claude &&{NEWLINE}ls > settings.json",
+                     f"cd .claude && {{{NEWLINE}ls > settings.json{NEWLINE}}}",
+                     f"cd notes ||{NEWLINE}ls > .claude/settings.json",
+                     f"cd notes |{NEWLINE}ls > .claude/settings.json",
+                     # Not carried on: a newline that ends the command, and one after a `{` or `|` that opens nothing.
+                     f"cd notes{NEWLINE}ls > .claude/settings.json",
+                     f"cd notes &{NEWLINE}ls > .claude/settings.json",
+                     f"echo {{{NEWLINE}rm .claude/settings.json",
+                     f"echo $(date) {{{NEWLINE}rm .claude/settings.json",
+                     f"echo x >|{{{NEWLINE}rm .claude/settings.json",
+                     f"echo x >& {{{NEWLINE}rm .claude/settings.json",
+                     f"echo \\|{NEWLINE}rm .claude/settings.json")
 
     def test_a_cd_nothing_can_read_leaves_a_relative_write_unjudged(self):
         self.admitted('cd "$dir" && ls > .claude/settings.json',

@@ -15,14 +15,23 @@ caught where it is made and not at the next sync.
   `local` globs in `.harness/config.json` do not cover. The managed
   directories are `.claude/agents`, `.claude/commands`, `.claude/hooks`,
   `.claude/scripts`, `.claude/skills`, `docs/commands`, `docs/harness`
-  and `.github/harness-drift`; `__pycache__/` and `*.pyc` are skipped. When
+  and `.github/harness-drift`. Untracked `__pycache__/` and `*.pyc` are
+  skipped; tracked bytecode is refused, `local` or not, since Python may load
+  it. When
   the root is the top of a git checkout and a git on `PATH`, outside the
   working directory and the root, can list it, the candidates are what git
   would commit there (`git ls-files --cached --others --exclude-standard`),
   so a file the checkout ignores, such as an installer's `.skill_version`,
   is never judged: it cannot reach a pull request. A nested repository or
   submodule is judged by its files, or as itself when it holds none.
-  Otherwise the gate walks the file system, and an ignored file is judged;
+  Otherwise the gate walks the file system, where an ignored file is judged,
+  bytecode is skipped, and the next refusal is not made;
+- in a git checkout, any tracked path that another machine may open as a
+  managed one, wherever it lies and whatever `local` says: one that is a
+  managed path or lies under one once case folds, while its spelling differs
+  (`.Claude/hooks/x.py`), a file or link so spelling a directory above one,
+  one with a component shaped as a Windows short name (`CLAUDE~1`), and
+  `.claude/settings.local.json` in any case, which Claude Code loads;
 - a `.claude/settings.json` that is not what `.harness/render.py` renders
   from `.harness/settings.base.json` plus the `settings` in
   `.harness/config.json`. The renderer runs only if its bytes match the
@@ -39,10 +48,20 @@ caught where it is made and not at the next sync.
 - a `.harness/config.json` that apply would refuse: an unknown key, a
   `repo` or `task_list` that is missing or not a string, a `local` or
   `exclude` that is not a list of strings, a glob with a backslash or a
-  leading slash, or a
+  leading slash, a
   `deps_hold` that is not a list of one-word names, the ones the `/deps`
   night matches against a pull request's title, or an `own_words` that is
-  not a list of sha256 digests. Its
+  not a list of sha256 digests, or a `shared_documents` that is not a list
+  of relative POSIX file paths, a glob refused, the documents
+  `dispatch_board.py` leaves out of every claim, or a `runner_steps` that is
+  not a list of step names, each whole or its opening and one last `*`, the
+  steps `pr-checks.sh --rerun` counts as the runner's, or a `local_suites`
+  that is not an object of `ci`, each CI job's name with the globs of the
+  suites it runs, which `sync_pr.py run-local-suites` skips once that job
+  passed at the sync's head, and `alone`, the globs of the suites it runs each
+  by itself; a job with no glob and any other key are refused; or a
+  `battery_floor` that is not a whole percent, below which `awake.py` lets a
+  night's machine sleep on battery. Its
   `settings` are refused by the renderer, as apply's are;
 - a manifest, config, base or renderer that cannot be read, a renderer that
   refuses the config, a manifest path that is not a canonical relative POSIX
@@ -53,12 +72,13 @@ caught where it is made and not at the next sync.
 
 With `--payload`, it also refuses:
 
-- a payload file excluded by the config that exists in the tree;
+- a payload file excluded by the config that exists in the tree, in whatever
+  case;
 - a payload file, not excluded by the config, that the manifest does not list
   with the payload's hash. The exception is a `local` path whose file in the
   tree is absent or identical to the payload's, as apply allows;
-- a `local` path whose file differs from the payload's, which apply would
-  have refused;
+- a `local` path whose file differs from the payload's, in whatever case the
+  tree spells it, which apply would have refused;
 - a manifest entry other than `.claude/settings.json` that is not a payload
   file with an equal hash.
 
@@ -81,7 +101,11 @@ delete the line. Three things guard against that, each a different part:
   alone proves nothing) and is the base manifest's commit or a descendant of
   it, so a pull request cannot roll a target back to a weaker real release.
   `--payload` makes the gate compare the manifest with it. A failed fetch
-  fails the check. A pull request cannot change that repository.
+  fails the check. A pull request cannot change that repository. The fetch
+  and those refusals are two steps: *Fetch the harness payload* is red only
+  for a download that failed, so a target may name it under `runner_steps`,
+  and *The manifest names a commit of the harness's main* holds every
+  refusal, so its red is the change's and no target names it there.
 - **The repository ruleset and review** are the backstop for what is left.
   `pull_request` runs the head's copy of `gates.yml`, so a pull
   request can edit the workflow itself, and the ruleset requiring this check
@@ -114,12 +138,16 @@ The `gates` job in [`gates.yml`](../workflows/gates.yml), which posts this
 gate's verdict on the head as the `harness-drift` commit status, the
 `harness-drift` check, on every pull request event with no path filter. It
 takes the gate from the base commit; when the base carries none, which is the
-first sync into a target, the head's copy judges and the run says so. It
-then fetches the payload, runs the gate and posts the verdict; only once that
-job has ended does the `gate-suites` job, which holds no write grant, run
-this directory's suite, so head test code can neither tamper with the run
-before the gate has judged nor post a status. A failed fetch fails the
-check; a failed suite fails the `gate-suites` job.
+first sync into a target, the head's copy judges and the run says so. The base
+commit is the first parent of the merge commit the run checks out, the `main`
+the judged tree was merged with, once its second parent is shown to be the
+pull request's head. It is not the event's `pull_request.base.sha`, which
+GitHub does not refresh when `main` moves. The job then fetches the payload,
+runs the gate and posts the verdict; only once that job has ended does the
+`gate-suites` job, which holds no write grant, run this directory's suite, so
+head test code can neither tamper with the run before the gate has judged nor
+post a status. A failed fetch fails the check; a failed suite fails the
+`gate-suites` job.
 
 The suite includes `test_gate_reads_the_shipped_manifest`, which checks the
 tree it sits in. It needs a rendered tree and is never run from the harness
@@ -172,7 +200,9 @@ steps:
    every target already passes under the old and the new rule, synced and
    merged into each target.
 2. Only then ship what relies on it. That pull request's base carries the
-   new gate, which judges it.
+   new gate, which judges it. So does the base of a pull request opened before
+   step 1 merged, from its first run on a merge with that `main`; a rerun keeps
+   the merge its run started on, and so the old gate.
 
 A rule that tightens is in force from the pull request after the sync that
 carries it, so check that every target passes it before step 1, with
