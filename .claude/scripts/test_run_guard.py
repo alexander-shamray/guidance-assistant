@@ -8,7 +8,6 @@ import importlib.util
 import json
 import os
 import re
-import shlex
 import shutil
 import subprocess
 import sys
@@ -18,11 +17,11 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from review_helpers import BASH, SCRIPTS, SETTINGS, setUpModule  # noqa: F401 - unittest calls setUpModule
+from review_helpers import (  # noqa: F401 - unittest calls setUpModule
+    BASH, SCRIPTS, SETTINGS, hook_arguments, hook_command, setUpModule)
 
 # The guards, and the rescue hook the launcher runs as it runs them, though it never judges a command.
 GUARD = re.compile(r"(?:guard-[A-Za-z0-9-]+|rescue-snapshot)\.py")
-LAUNCHER_PATH = "${CLAUDE_PROJECT_DIR}/.claude/hooks/run-guard.sh"
 # What the guards load from beside themselves: the git guard's body and the path grammar.
 BODIES = ("git_argv_guard.py", "path_grammar.py")
 
@@ -140,7 +139,7 @@ class ALauncherCheckout:
         """A candidate that logs what it was asked for, then leaves with `probe`, `proves` or `runs`.
 
         `probe` may be keyed by `py`'s selector, `real` hands each call on to a real interpreter, `hold` keeps a
-        probe waiting for the gate file, and a start without `-S` is logged, so each log comparison asks for the flag.
+        probe waiting for the gate file, and a start without `-S -P` is logged, so each log comparison asks for both.
         """
         def leave(status):
             if real is not None:
@@ -158,7 +157,7 @@ class ALauncherCheckout:
             'case "$1" in -3.12|-3) selector="$1"; shift ;; esac\n'
             f'said="{name}${{selector:+ $selector}}"\n'
             'site=\n'
-            'case "$1" in -S) site=-S; shift ;; *) echo "$said starts without -S" >> "$log" ;; esac\n'
+            'case "$1 $2" in "-S -P") site="-S -P"; shift 2 ;; *) echo "$said starts without -S -P" >> "$log" ;; esac\n'
             'case "$1" in\n'
             f'  -c) echo "$said probe" >> "$log"; {wait}{leave(probe)} ;;\n'
             f'  */run-guard.py) echo "$said proves $2" >> "$log"; {leave(proves)} ;;\n'
@@ -265,6 +264,32 @@ class TheHookWiringRunsOnMoreThanOneOperatingSystem(LauncherMarkCases, unittest.
                 self.assertIn("permissionDecision", out.stdout)
                 self.assertNotIn("Traceback", out.stderr)
 
+    def test_the_wired_line_finds_the_guards_by_the_project_and_refuses_without_one(self):
+        # Sourced, the launcher's `$0` is the shell's own name, so only the environment says where the guards are.
+        parent = Path(tempfile.mkdtemp(prefix="launcher-sourced-"))
+        self.addCleanup(shutil.rmtree, str(parent), ignore_errors=True)
+        hooks = parent / "O'Brien" / ".claude" / "hooks"
+        hooks.mkdir(parents=True)
+        for name in ("run-guard.sh", "run-guard.py", "guard-git-argv.py", *BODIES):
+            shutil.copy2(self.LAUNCHER.parent / name, hooks / name)
+        env = {name: value for name, value in os.environ.items() if name != "CLAUDE_PROJECT_DIR"}
+        project = str(parent / "O'Brien")
+        line = hook_command("run-guard.sh", "guard-git-argv.py")
+        for shell in self.shells():
+            # Twice: the probed call, then the remembered one.
+            for call in ("probed", "remembered"):
+                with self.subTest(shell=shell, call=call):
+                    out = subprocess.run([shell, "-c", line], input=json.dumps(REFUSES[0][1]), capture_output=True,
+                                         encoding="utf-8", errors="replace", env={**env, "CLAUDE_PROJECT_DIR": project})
+                    self.assertEqual(0, out.returncode, out.stderr)
+                    self.assertIn("permissionDecision", out.stdout)
+            with self.subTest(shell=shell, call="no project"):
+                out = subprocess.run([shell, "-c", 'set -- guard-git-argv.py && . "$LAUNCHER"'], input="{}",
+                                     capture_output=True, encoding="utf-8", errors="replace",
+                                     env={**env, "LAUNCHER": (hooks / "run-guard.sh").as_posix()})
+                self.assertEqual((2, ""), (out.returncode, out.stdout), out.stderr)
+                self.assertIn("no CLAUDE_PROJECT_DIR", out.stderr)
+
     def test_no_hook_command_names_a_windows_only_interpreter(self):
         # Every hook, not the guards alone: an index hook wired as a raw `py -3.12` exited 127 on every call where
         # `py` is absent, and each one's launcher picks the interpreter instead.
@@ -282,11 +307,10 @@ class TheHookWiringRunsOnMoreThanOneOperatingSystem(LauncherMarkCases, unittest.
             with self.subTest(command=command):
                 self.assertIn("run-guard.sh", command)
                 self.assertIn("${CLAUDE_PROJECT_DIR}", command)
-                words = shlex.split(command)
-                self.assertEqual(["sh", LAUNCHER_PATH], words[:2])
                 # One guard or the guards of one event, and nothing else: a name alone, never a path or an option.
-                self.assertTrue(words[2:], words)
-                for word in words[2:]:
+                words = hook_arguments(command, "run-guard.sh")
+                self.assertTrue(words, command)
+                for word in words:
                     self.assertRegex(word, rf"\A{GUARD.pattern}\Z")
 
     def test_the_launcher_probes_py_before_python3(self):
@@ -294,19 +318,19 @@ class TheHookWiringRunsOnMoreThanOneOperatingSystem(LauncherMarkCases, unittest.
         # probe lines, not the first mention: the `command -v` block above them names the remembered candidate.
         code = "\n".join(self.code())
         # Present first: `find` answers -1 for a missing probe, which is less than any position.
-        self.assertIn('py -3.12 -S -c "$probe"', code)
-        self.assertIn('python3 -S -c "$probe"', code)
-        self.assertLess(code.find('py -3.12 -S -c "$probe"'), code.find('python3 -S -c "$probe"'))
+        self.assertIn('py -3.12 -S -P -c "$probe"', code)
+        self.assertIn('python3 -S -P -c "$probe"', code)
+        self.assertLess(code.find('py -3.12 -S -P -c "$probe"'), code.find('python3 -S -P -c "$probe"'))
         self.assertIn("judge py -3.12", code)
         self.assertIn("judge python3", code)
 
     def test_the_launcher_reaches_a_host_that_only_has_python(self):
         # A host may expose 3.12 as `python` alone; `python3` is probed first, so a host with both keeps it.
         code = "\n".join(self.code())
-        self.assertIn('python3 -S -c "$probe"', code)
-        self.assertIn('python -S -c "$probe"', code)
+        self.assertIn('python3 -S -P -c "$probe"', code)
+        self.assertIn('python -S -P -c "$probe"', code)
         self.assertIn("judge python ", code)
-        self.assertLess(code.find('python3 -S -c "$probe"'), code.find('python -S -c "$probe"'))
+        self.assertLess(code.find('python3 -S -P -c "$probe"'), code.find('python -S -P -c "$probe"'))
 
     def test_a_launcher_that_is_present_but_broken_is_passed_over(self):
         # `command -v` proves a name exists, not that it runs: a `py` with no 3.12, or the Store alias. Stand-ins
@@ -324,7 +348,7 @@ class TheHookWiringRunsOnMoreThanOneOperatingSystem(LauncherMarkCases, unittest.
             script.write_text(
                 "#!/bin/sh\n"
                 'if [ "$1" = -3.12 ] || [ "$1" = -3 ]; then shift; fi\n'
-                'if [ "$1" = -S ]; then shift; else exit 3; fi\n'
+                'if [ "$1 $2" = "-S -P" ]; then shift 2; else exit 3; fi\n'
                 f'if [ "$1" = -c ]; then exit {0 if probe_ok else 1}; fi\n'
                 f'echo "ran {name} $(basename "$1")"\n',
                 encoding="utf-8", newline="\n")
@@ -368,7 +392,7 @@ class TheHookWiringRunsOnMoreThanOneOperatingSystem(LauncherMarkCases, unittest.
             "#!/bin/sh\n"
             'if [ "$1" = -3.12 ]; then exit 1; fi\n'
             'if [ "$1" = -3 ]; then shift; fi\n'
-            'if [ "$1" = -S ]; then shift; else exit 3; fi\n'
+            'if [ "$1 $2" = "-S -P" ]; then shift 2; else exit 3; fi\n'
             'if [ "$1" = -c ]; then exit 0; fi\n'
             'echo "ran py -3 $(basename "$1")"\n',
             encoding="utf-8", newline="\n")
@@ -416,6 +440,17 @@ class TheHookWiringRunsOnMoreThanOneOperatingSystem(LauncherMarkCases, unittest.
                     self.assertIn("permissionDecision", out.stdout)
                     self.assertFalse(canary.exists(), "the planted .pth ran inside the launcher or the guard")
 
+    def judges_twice_without(self, box, canary):
+        """The launcher refuses the refusable event on both paths, and nothing planted leaves its `canary`."""
+        event = json.dumps({**REFUSES[0][1], "cwd": str(box.root)})
+        # Twice: the first call probes and leaves the mark, the second runs `run-guard.py`.
+        for call in ("probed", "remembered"):
+            with self.subTest(call=call):
+                out = box.launch(event=event)
+                self.assertEqual(0, out.returncode, out.stderr)
+                self.assertIn("permissionDecision", out.stdout)
+                self.assertFalse(canary.exists(), "what was planted ran inside the launcher or the guard")
+
     def test_a_pth_planted_in_the_interpreters_own_site_packages_runs_in_no_guard(self):
         # pyenv's, conda's and uv's installs read their own site-packages whatever `PYTHONNOUSERSITE` says. A
         # venv stands in for one: the only candidate on PATH, its site-packages planted, the plant leaving a file.
@@ -431,16 +466,21 @@ class TheHookWiringRunsOnMoreThanOneOperatingSystem(LauncherMarkCases, unittest.
         self.assertTrue(canary.exists(), "the plant did not run in a plain start, so this case has no subject")
         canary.unlink()
         box.stand_in("python3", real=python)
-        event = json.dumps({**REFUSES[0][1], "cwd": str(box.root)})
-        # Twice: the first call probes and leaves the mark, the second runs `run-guard.py`.
-        for call in ("probed", "remembered"):
-            with self.subTest(call=call):
-                out = box.launch(event=event)
-                self.assertEqual(0, out.returncode, out.stderr)
-                self.assertIn("permissionDecision", out.stdout)
-                self.assertFalse(canary.exists(), "the planted .pth ran inside the launcher or the guard")
+        self.judges_twice_without(box, canary)
         self.assertEqual(["python3 probe", "python3 runs guard-git-argv.py", "python3 proves guard-git-argv.py"],
                          box.ran())
+
+    def test_a_module_planted_beside_the_guards_shadows_none_of_the_standard_library(self):
+        # Python puts a script's own directory first on its path, so a `json.py` there would be every guard's.
+        box = self.checkout(guards=True)
+        canary = box.root / "canary"
+        for name in ("json", "threading"):
+            (box.hooks / f"{name}.py").write_text(f"open({str(canary)!r}, 'a').close()\n", encoding="utf-8")
+        subprocess.run([sys.executable, "-S", str(box.hooks / "guard-git-argv.py")], input=b"{}", capture_output=True)
+        self.assertTrue(canary.exists(), "the plant did not run in a plain start, so this case has no subject")
+        canary.unlink()
+        box.stand_in("python3", real=sys.executable)
+        self.judges_twice_without(box, canary)
 
     def test_the_launcher_judges_once_rather_than_falling_back(self):
         # `py -3.12 … || python3 …` re-runs the guard whenever it exits non-zero, so a refusal is judged twice.
@@ -978,8 +1018,8 @@ class ARememberedGuardAnswersAsAProbedOne(LauncherMarkCases, unittest.TestCase):
                 self.assertTrue(name.startswith(self.LOADED_BY_A_SIBLING), cached)
 
     def test_a_guard_sees_the_same_main_module_on_both_paths(self):
-        # What `python guard.py` gives a guard: its own `__main__`, its path as `__file__` and `sys.argv[0]`, and
-        # its directory first on `sys.path`. Spelled by the guard itself.
+        # What `python guard.py` gives a guard: its own `__main__`, its path as `__file__` and `sys.argv[0]`;
+        # but for `-P`, which leaves its directory off `sys.path`. Spelled by the guard itself.
         box = self.checkout()
         box.stand_in("python3", real=sys.executable)
         (box.hooks / "guard-git-argv.py").write_text(
@@ -990,7 +1030,7 @@ class ARememberedGuardAnswersAsAProbedOne(LauncherMarkCases, unittest.TestCase):
             "os.path.normcase(os.path.abspath(sys.argv[0])), "
             "len(sys.argv), "
             "sys.modules['__main__'].__dict__ is globals(), "
-            "os.path.normcase(os.path.abspath(sys.path[0]))]))\n",
+            "[p for p in sys.path if os.path.isdir(p) and os.path.samefile(p, os.path.dirname(__file__))]]))\n",
             encoding="utf-8", newline="\n")
         probed, remembered = self.both(box)
         self.assertEqual((0, 0), (probed.returncode, remembered.returncode))
@@ -1002,7 +1042,7 @@ class ARememberedGuardAnswersAsAProbedOne(LauncherMarkCases, unittest.TestCase):
         # `/private`, and `pwd -W` expands a Windows runner's short `RUNNER~1`.
         self.assertTrue(os.path.samefile(seen[1], guard), seen[1])
         self.assertTrue(os.path.samefile(seen[2], guard), seen[2])
-        self.assertTrue(os.path.samefile(seen[5], box.hooks), seen[5])
+        self.assertEqual([], seen[5])
 
     def test_a_guard_that_fails_falls_the_same_way_on_both_paths(self):
         # A guard's crash is never its verdict, and a PreToolUse hook blocks on 2 alone, so every status but 0 leaves
@@ -1207,7 +1247,7 @@ class SeveralGuardsShareOneInterpreter(LauncherMarkCases, unittest.TestCase):
         commands = [hook["command"] for entry in settings["hooks"]["PreToolUse"] if entry.get("matcher") == "Bash"
                     for hook in entry["hooks"] if "run-guard.sh" in hook["command"]]
         self.assertEqual(1, len(commands), commands)
-        self.assertEqual(sorted(self.NAMES), sorted(shlex.split(commands[0])[2:]))
+        self.assertEqual(sorted(self.NAMES), sorted(hook_arguments(commands[0], "run-guard.sh")))
 
     def test_each_guard_reads_the_whole_event_once_and_the_call_is_admitted(self):
         box = self.box_of()
@@ -1282,8 +1322,8 @@ class SeveralGuardsShareOneInterpreter(LauncherMarkCases, unittest.TestCase):
         self.assertEqual(([], {}), (box.ran(), self.saw(box)))
 
     def test_guards_that_overrun_their_shared_budget_refuse_rather_than_time_out(self):
-        # The harness ends a hook at its timeout and admits the call, so a verdict the first guard held would be
-        # lost while a later one ran on. The copy's budget is cut to a second; the shipped one is held below.
+        # The harness ends a hook at its timeout and drops what it held, so the first guard's verdict would be lost
+        # while a later one ran on. The copy's budget is cut to a second; the shipped one is held below.
         box = self.box_of(guard_git_argv=self.DENY % "held", rescue_snapshot="import time\ntime.sleep(60)\n")
         prover = box.hooks / "run-guard.py"
         shipped = prover.read_text(encoding="utf-8")
@@ -1299,7 +1339,8 @@ class SeveralGuardsShareOneInterpreter(LauncherMarkCases, unittest.TestCase):
         self.assertEqual(["run-guard.python3"], box.marks())
 
     def test_the_shared_budget_is_below_the_timeout_the_guards_run_under(self):
-        # No guard command sets a timeout, so each runs under the harness's default of sixty seconds.
+        # No guard command sets a timeout, so each runs under the harness's default: ten minutes by its reference,
+        # sixty seconds once, and the budget stays below either.
         settings = json.loads(SETTINGS.read_text(encoding="utf-8"))
         guards = [hook for entries in settings["hooks"].values() for entry in entries for hook in entry["hooks"]
                   if "run-guard.sh" in hook["command"]]
@@ -1307,6 +1348,18 @@ class SeveralGuardsShareOneInterpreter(LauncherMarkCases, unittest.TestCase):
         for hook in guards:
             self.assertNotIn("timeout", hook)
         self.assertLess(self.prover().BUDGET, 60)
+
+    def test_a_guard_the_harness_gets_no_verdict_from_refuses_the_call(self):
+        # A guard ended at its limit, or whose shell or launcher never started, never reaches the launcher's exit 2.
+        settings = json.loads(SETTINGS.read_text(encoding="utf-8"))
+        guards = [(event, hook) for event, entries in settings["hooks"].items() for entry in entries
+                  for hook in entry["hooks"] if "run-guard.sh" in hook["command"]]
+        self.assertEqual(["PreToolUse"] * 3, [event for event, _ in guards], guards)
+        for _, hook in guards:
+            with self.subTest(command=hook["command"]):
+                self.assertEqual("block", hook.get("onFailure"))
+                # The field does nothing on a background hook.
+                self.assertFalse(hook.get("async") or hook.get("asyncRewake"))
 
     def test_a_verdict_that_cannot_be_written_refuses(self):
         box = self.box_of(guard_sed_crlf=self.DENY % "unwritten")

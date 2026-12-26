@@ -11,19 +11,20 @@ its first line.
 | Edit denies and agent self-protection | Edit-only file rules, the git directory as the one tree still denied, the trees lifted on 2026-12-06 and the residual accepted with them, the read-only agent profiles, and the index wrapper's whitelist. |
 | What bounds a session now | The three layers outside every repository that a session cannot change — the managed deny core, a token with no Administration permission and `main`'s ruleset — with the rescue hook beside them, and what they leave. |
 | Index refresh and worktree seeding | The PostToolUse refresh hook, seeding worktree indexes, carrying MCP approval into forks, and the SessionStart refresh. |
-| Index hint hooks and hook wiring | Query, search and MCP-root hooks, MCP_TIMEOUT, and why hook commands carry no shell syntax. |
+| Index hint hooks and hook wiring | Query, search and MCP-root hooks, MCP_TIMEOUT, and why each hook starts in Claude Code's own shell and no second one. |
 | Settings self-lock and permission root | The self-lock that held while settings.json denied itself, the lag of a deny added or lifted, and how EnterWorktree moves rules. |
 | Grant semantics | allowed-tools as auto-approval rather than whitelist, and a deny as the only refusal; where the external reviewers' machinery went. |
 | Prefix grants and wildcard denies | Table of over-wide git grants, the reset-grant lesson, mid-pattern deny wildcards, the quoting bypass and the helper grants' gap. |
 | The guards' threat model | What the guard hooks are written against, why a false refusal is now the costlier error, which guard findings are filed, and which are recorded as out of scope. |
 | Paths on another machine | Why no hook opens a share or device path a proposed call names before the prompt, what each one does with it instead, and the places that stay the session's own. |
-| The guard launcher | run-guard.sh starting the three guards and the rescue hook on any host's Python 3.12 or newer, exit 2 on every failure, one interpreter for an event's guards, the mark that skips the probe, run-guard.py's proof, pick-python.sh holding the same rule for every other launcher, and the residuals. |
+| The guard launcher | run-guard.sh starting the three guards and the rescue hook on any host's Python 3.12 or newer, exit 2 on every failure, `onFailure` refusing where a guard gave no verdict, one interpreter for an event's guards, the mark that skips the probe, run-guard.py's proof, pick-python.sh holding the same rule for every other launcher, and the residuals. |
 | Destructive classes | One table of what the harness refuses, the layer that refuses each, and the test that holds the table to the deny list and the hooks. |
 | The rescue hook | rescue-snapshot.py saving what a destructive git command would lose as a refs/rescue ref, failing closed on the snapshot alone, its retention, git-rescue.sh, and what still refuses. |
 | Git argv guard hook | How guard-git-argv.py resolves the executed argv, its successive bypasses, git -c and stated residuals. |
 | The ext transport and pinned grants | Why ext:: cannot be written as a rule, hook coverage, and fetch and pull grant pinning. |
 | Grant inventory and push helpers | Frontmatter grants, the numbered inventory, /ship's closed entries, sweep helpers, the lease-bound force-push helpers, the description helper, the branch-drop and sync-head helpers, the sync-PR reader and the review brief's check. |
 | Pull request reads and the locality verdict | Fixed-field PR helpers, the gh allow-list gate, #150, and pr-locality.sh's contract. |
+| GitHub's hourly limit | Where the one limit all sessions share is read without a request, the exit and the line of a refusal by it, what slows before it is spent, and the log of who asked. |
 | Sweep push denies and chained commands | Push denies in the sweeps, and why a command /ship runs before it pushes never denies push. |
 | Output deny and shell-expansion residuals | The --output entry closed by the hook and lifted for a path judgement, expansion readings, locale quotes, process substitution, crashes and pipes. |
 | Agent-type and push entries | Agent-type deny enumeration and the inverted push check. |
@@ -33,8 +34,8 @@ its first line.
 | Normalisation, residuals and the sweeps | Unicode and per-directory traits, the deny matcher's case folding, the .. admission, out-of-tree residual, how the sweeps share worktrees, and their slice lists and ref. |
 | The sed line-ending guard | guard-sed-crlf.py refusing `sed -i` on a tracked CRLF file: what it reads, what a crafted path makes it run, where it fails open, and its residuals. |
 | Headless dispatched sessions | Unattended `claude -p` executors, what holds them, why no grant was added, and the night's residuals: a refusal read in the morning, and the weekly stop. |
-| The suite's shard runner | shard-harness-suite.py dealing the `.claude/scripts` classes to parallel workers, what it may never stop placing, its tables, its one-run-per-user lock, its `--selective` run, its `--slice` parts and the time each run records. |
-| The harness legs decision | harness-legs.py deciding whether a target's Windows and macOS legs test a pull request, what reaches them, and why only a cleanly read merge commit may skip. |
+| The suite's shard runner | shard-harness-suite.py dealing the `.claude/scripts` classes to parallel workers, what it may never stop placing, its tables, its one-run-per-user lock, the heavy-work lock a run on eight workers holds, the bound on a class, its `--selective` run and the bound on it, its `--slice` parts and the time each run records. |
+| The harness legs decision | harness-legs.py deciding whether a target's Windows and macOS legs test a pull request, what reaches them, why only a cleanly read merge commit may skip, and the one exception, a leg `main` has already proved. |
 | Managed files | Which paths blueprint-harness owns and where they are changed, the `local` paths a repository keeps, the drift gate that holds them, and the gates' accepted accident-only scope. |
 
 ## Purpose and provenance of this file
@@ -706,8 +707,10 @@ root check or refresh from 16 to 10. The file is then cleared by `exec rm`,
 which takes the place of the wrapper's shell where an exit trap forked one
 for it: one process, not two, at the price of leaving with `rm`'s status,
 0 or 1 and never 2, rather than a certain 0, and a 1 then drops the hook's
-output. The trap stays for a wrapper that leaves early. It takes the hook's
-name from
+output. The trap stays for a wrapper that leaves early. The bound is the
+watchdog of `gh-read-bound.sh`'s `bounded`, on every host, because what runs
+under it is `run_hook`, a shell function: `timeout` would need a second bash
+to run one. It takes the hook's name from
 its argument and hands it to `runpy.run_path` under `.claude/hooks/`, so it
 runs those two names alone, a closed set as `index-hook.sh`'s is: any other,
 a path included, exits 0 with a line on stderr and starts nothing. **It wraps
@@ -733,16 +736,12 @@ is exit 127, into the line. `hint-bound.sh` runs it inside its bound, and
 each run is waited on in the background, so the bound's TERM reaches the
 interpreter at once and ends the shell rather than waiting on it. Two
 residuals are
-accepted, because neither can be reported from inside the hook and neither
-has been seen: a wrapper's own start, where `bash` stalling past the
-settings timeout is a case no hook can report, and a machine without Git
-Bash, where the paragraph on hook commands carrying no shell syntax says
-why the hint is dropped. A fresh `bash -c true` on the owner's
-workstation, read 2026-10-13, took 0.1 s to 3.3 s over six starts, so the
-cold start that stalls a `py` launcher stays far below the settings
-timeout. A `shell` field with an invocation that needs no `bash` would
-close the second, and is not taken: it would run a hint hook the wrapper
-cannot bound.
+accepted, because neither can be reported from inside the hook: the start of
+the shell Claude Code reads the command with, which stalled past the settings
+timeout on 2026-12-23 (#1294), and a machine without Git Bash, where the
+paragraph on a hook's one shell says why the hint is dropped. A `shell` field
+with an invocation that needs no `bash` would close the second, and is not
+taken: it would run a hint hook the wrapper cannot bound.
 `test_hint_bound.py` runs the wrapper against a launcher that never answers,
 one that fails, one that answers and a name outside its set, and holds
 `settings.json` to routing both hints through it with a timeout above the
@@ -770,28 +769,57 @@ closes it everywhere; the owner's already carries it. No failure was a tool
 call, so `MCP_TOOL_TIMEOUT` stays at its default. `.mcp.json`'s
 `codebase-index` is not a plugin, and its failures are never cached.
 
-**A hook command carries no shell syntax, and that is a constraint rather
-than a preference.** An env-var prefix — `VAR=1 cmd` — is POSIX syntax that
-`cmd` and PowerShell do not run, and a bare `bash` is whatever `PATH`
-resolves first, which on Windows may be Git Bash or the WSL launcher: different
-programs, with different filesystems. Either way the failure lands in the
-redirect and reports nothing. So each hook here is a launcher and its
-arguments, with no env-var prefix: `bash …/hint-bound.sh` for the hints,
-`bash …/index-hook.sh` for the root check and the refresh, and
-`sh …/run-guard.sh` for the guards. The `bash` and `sh` are safe where a bare
-one typed at a prompt is not: Claude Code passes a hook's command to Git Bash
-on Windows, so the `bash` and `sh` inside it are Git's own and never the WSL
-launcher. A machine without Git Bash falls back to PowerShell, where no
-wrapper runs: the hints, the root check and the refresh are dropped, and the
-guards' residual is *The guard launcher*'s. Python exits 2 on a file it
-cannot open, as when a worktree is emptied under a session still running in
-it, and under `UserPromptSubmit` that erases every prompt; the index hooks'
-launchers turn every non-zero exit into their line and 0, so none reaches
-the harness. Each starts its hook through `runpy` from `-c`, which reads
-`CLAUDE_PROJECT_DIR` from the environment rather than having it spliced into
-the program, which a path holding a quote would break. The refresh hook sets
-its own environment — `CBX_NO_SKILL_AUTO_UPDATE=1`, which it owes because it
-calls the CLI rather than the `cbx` wrapper that would have set it.
+**A hook starts no shell but the one Claude Code starts for it.** Under Git
+Bash a bash asks for the host name as it starts, and msys answers from
+Windows' list of network adapters, which on the owner's laptop comes in waves
+of seconds where it usually takes 0.02 s (#1294). A command spelled
+`bash …/hint-bound.sh` paid that twice, and the hint wrapper a third time for
+its bound, so a prompt's hooks died at their limits with the processor idle.
+So a command is
+`test -f "<script>" && set -- <arguments> && . "<script>"`, a guard's without
+its first part, the script being
+`"${CLAUDE_PROJECT_DIR}/.claude/hooks/…"`, which reads the launcher into the
+shell already running; `review_helpers.py`'s `hook_command` spells it for
+every suite. Each part is owed:
+
+- `set --` carries the arguments, since `dash`, Linux's `sh`, ignores those
+  written after a sourced file's name.
+- `test -f` comes first because `dash` ends a `.` of a file that is not there
+  with 2, which under `UserPromptSubmit` erases the prompt; with it a project
+  whose hooks are gone leaves 1, which blocks nothing. A guard's command has no
+  such look, so a missing launcher refuses: `dash` leaves 2, and bash another
+  status, which the guard's `onFailure` blocks on (*The guard launcher*).
+- The two index wrappers are written for bash, so where the shell is another
+  they hand themselves to `bash`: two shells there, on a host whose shells do
+  not ask for the host name.
+- A launcher still runs as a script of its own, `sh …/run-guard.sh <guard>`,
+  which is how a session started before a sync goes on calling it.
+
+**The one shell left is Claude Code's, and no form drops it in a file every
+host shares.** The exec form, `args` beside `command`, spawns a program with
+no shell, but `command` is then one program's name, and none is Python on
+every host: `py` is Windows' alone and `python3` is there the Store alias. A
+hook whose program is not found has failed, so a guard wired so would refuse
+every call on the other hosts, under its `onFailure`, or without it admit every
+one. A host name slower than a hook's limit therefore still ends
+it, and only a wiring rendered for Windows alone would not.
+
+`test_hook_shells.py` runs every wired hook as Claude Code does, counts the
+shells it starts, and fails on one more. An env-var prefix, `VAR=1 cmd`,
+stays out of a hook command. No command names `bash` or `sh`, which on `PATH`
+may be the WSL launcher; Claude Code passes a hook's command to Git Bash on
+Windows, and the shell reading the line is that one.
+A machine without Git Bash falls back to PowerShell, where no wrapper runs: the
+hints, the root check and the refresh are dropped, and the guards' residual is
+*The guard launcher*'s. Python exits 2 on a file it cannot open, as when a
+checkout's hooks go and its settings stay, and under `UserPromptSubmit` that
+erases every prompt; the index hooks' launchers turn every non-zero exit into
+their line and 0, so none reaches the harness. Each starts its hook through
+`runpy` from `-c`, which reads `CLAUDE_PROJECT_DIR` from the environment rather
+than having it spliced into the program, which a path holding a quote would
+break. The refresh hook sets its own environment — `CBX_NO_SKILL_AUTO_UPDATE=1`,
+which it owes because it calls the CLI rather than the `cbx` wrapper that would
+have set it.
 
 `examples/hooks/settings.json` carries the same block. It sits under
 `examples/`, which Claude Code does not read, so it documents the wiring
@@ -1143,12 +1171,13 @@ the fence exists to doubt.
 
 ## The guard launcher
 
-**The guards of one event share one hook command,
-`sh "${CLAUDE_PROJECT_DIR}/.claude/hooks/run-guard.sh" <guard>.py...`, and the
-launcher leaves with 2 on every way it can fail.** A `PreToolUse` hook blocks
-on exit 2 alone; any other status is a non-blocking error, and the tool runs
-unguarded. A raw `py -3.12 <guard>` that cannot start exits 127, and `py` is
-the Windows launcher, absent from a standard macOS or Linux Python, so there
+**The guards of one event share one hook command, which sources
+`.claude/hooks/run-guard.sh` with the guards' names as its arguments (*Index
+hint hooks and hook wiring*), and the launcher leaves with 2 on every way it
+can fail.** A `PreToolUse` hook blocks
+on exit 2; any other status is by default a non-blocking error, and the tool
+runs unguarded. A raw `py -3.12 <guard>` that cannot start exits 127, and `py`
+is the Windows launcher, absent from a standard macOS or Linux Python, so there
 every call ran with no guard at all. The launcher came from
 blueprint-frontend, where that happened, and is in the payload because
 `render_settings` only adds hooks: a target cannot replace a base hook
@@ -1178,9 +1207,11 @@ and nothing else.
   output would parse as none and let the call through, so two, or any guard
   leaving another status, is a refusal by exit 2 with each verdict on
   standard error. A guard that cannot be opened runs none of them. They
-  share the hook's one timeout, sixty seconds by default, where each had its
-  own, and a hook the harness ends there admits the call, a refusal the argv
-  guard already held included; so `run-guard.py` gives the guards 50 seconds
+  share the hook's one timeout, where each had its own, and a hook the harness
+  ends there loses what it held, a refusal the argv guard already gave
+  included. That limit is ten minutes by the hooks reference, and a hook of 65
+  seconds was heard out on Claude Code 2.1.356, where it was sixty seconds
+  once; so `run-guard.py` gives the guards 50 seconds
   together, and past that refuses by exit 2 from a timer's thread. The
   rescue hook's 45 seconds of git (*The rescue hook*) start when it does,
   after the argv guard, so where that guard took more than the difference
@@ -1188,22 +1219,41 @@ and nothing else.
   probed path takes the same route for several guards, on `run-guard.py`'s
   91, since a shell cannot hand one standard input to three children; one
   guard alone is still run bare there.
-- **The launcher starts no program to find itself.** `${CLAUDE_PROJECT_DIR}`
-  on Windows starts at a drive, so `$0` is a Windows path already and the
-  hooks' directory is cut from it by the shell. Any other `$0` is resolved
+- **A guard that gave no verdict refuses the call.** The launcher's 2 is its own
+  to leave only once it runs, and Claude Code's shell can fail to start, be
+  ended at the hook's limit, or, being bash, find no launcher; each admitted the
+  call (#1297). So the three guard hooks carry `"onFailure": "block"`, which the
+  hooks reference gives from Claude Code 2.1.295: a hook that cannot start,
+  times out, or exits other than 0 or 2 then does what 2 does. No other hook
+  here carries it, since a block under `UserPromptSubmit` erases the prompt. The
+  reference does not say what an older version does with the field, and none was
+  tried. Measured on 2.1.356, Windows 11, 2026-12-23: a guard past its limit,
+  and one whose launcher was deleted while `settings.json` stayed, each let the
+  call through without the field and refused it with it. **A worktree removed
+  under its session is not locked by this.** Claude Code watches
+  `settings.json`, and once that file goes with the rest of `.claude` it drops
+  the project's hooks, so the session's next calls run, unguarded, as they did
+  before (measured the same day). The guards come back with a session started in
+  a checkout that has them.
+- **The launcher starts no program to find itself.** Sourced, its `$0` is the
+  shell's name, so it takes its path from `CLAUDE_PROJECT_DIR`, and refuses
+  with 2 where that is not set; run as a script, it takes `$0`.
+  `${CLAUDE_PROJECT_DIR}` on Windows starts at a drive, so the path is a
+  Windows one already and the hooks' directory is cut from it by the shell.
+  Any other is resolved
   through `pwd -W`, which hands a Windows interpreter a Windows path where
   MSYS would not convert one holding an apostrophe, and which a POSIX shell
   refuses, so `pwd` answers there.
-- **Each candidate is run before it is chosen**, `py -3.12`, `py -3`,
-  `python3` and `python` in that order, with a probe that exits non-zero
-  below 3.12: a name on PATH is not a working interpreter, and on Windows
-  `python3` is the Store alias, which is why `py` comes first. One child
-  then runs the guard, and the launcher leaves with 0 for its 0 and 2 for
-  every other status: a crash outside a guard's own `try`, at compile time
-  or on a `BaseException`, leaves the interpreter with 1, and an `exec`
-  would hand that 1 to the harness, which does not block on it (#708). A
-  `||` chain would run the guard twice whenever the first refused, judging
-  the event a second time. No candidate passing exits 2.
+- **Each candidate is run before it is chosen**, `py -3.12`, `py -3`, `python3`
+  and `python` in that order, with a probe that exits non-zero below 3.12: a
+  name on PATH is not a working interpreter, and on Windows `python3` is the
+  Store alias, which is why `py` comes first. One child then runs the guard, and
+  the launcher leaves with 0 for its 0 and 2 for every other status: a crash
+  outside a guard's own `try`, at compile time or on a `BaseException`, leaves
+  the interpreter with 1, and an `exec` would hand that 1 to the harness, which
+  blocks on it by `onFailure` alone (#708). A `||` chain would run the guard
+  twice whenever the first refused, judging the event a second time. No
+  candidate passing exits 2.
 - **The probe is paid once per checkout.** The first call that finds the
   first candidate working leaves an empty directory,
   `.claude/cache/run-guard.<candidate>`, beside the launcher of the checkout
@@ -1233,6 +1283,12 @@ and nothing else.
   conda's or uv's, reads its own site-packages whatever `PYTHONNOUSERSITE`
   says, and the guards import only the standard library. The variable stays
   for any Python a guard starts, which the flag does not reach (#731).
+- **And none takes a module from beside the guards.** Each start takes `-P`
+  too, since Python puts a script's own directory first on its path, where a
+  `json.py` or a `json.pyc` would come before the standard library's (#1603).
+  The files the guards do load from there they load by path. The drift gate
+  refuses a tracked `json.pyc` there always, and a tracked `json.py` unless
+  the target's config makes it `local`.
 
 **Every other shell launcher takes this rule from
 `.claude/scripts/pick-python.sh` (#723).** `gate.sh` and through it `cbx`,
@@ -1265,9 +1321,8 @@ since the hook may have run and a second run would read the stdin the first
 used up and add its output to the same held file. That saved the probe's
 forked shell,
 `py` and interpreter in each wrapper, three processes in `index-hook.sh`
-and two in `hint-bound.sh`, whose child shell now forks the run it once
-replaced itself with. The suites' stand-ins run the program as written, the
-hook a stub, so a candidate is judged by what the run says.
+and two in `hint-bound.sh`. The suites' stand-ins run the program as
+written, the hook a stub, so a candidate is judged by what the run says.
 
 Two launches are left as measured (#1007). The `py` launcher is one more
 process in each of a `Bash` call's three hook commands, and no fix keeps
@@ -1289,9 +1344,10 @@ it cannot ask, is then not asked at all, which is that hook's residual. The
 refresh refuses nothing.
 
 **Residuals.** A machine without Git Bash runs a hook command under
-PowerShell, which has no `sh`: the command fails with a status that is not
-2, and the guards do not run. Claude Code wants Git Bash on Windows and the
-owner's machines have it, so this is accepted rather than closed. A host
+PowerShell, which cannot run the line: it fails, and by `onFailure` every call
+a guard is wired to is refused until Git Bash is there. Claude Code wants it
+on Windows and the owner's machines have it, so this is accepted. A session
+whose worktree is gone runs unguarded, as above. A host
 changing under a mark costs one refused call. The guard is the launcher's
 child on both paths, and the launcher forwards no signal: one sent to the
 launcher alone ends the shell, and the guard runs on to its own end with
@@ -1412,8 +1468,17 @@ row is therefore a spelling the deny list does not match.
 | Reword and force-push `main` through the reword helper, `main` checked out | `bash .claude/scripts/git-reword-pr.sh 7 0123abc artifacts/pr/message.txt` | `helper` | `test_git_reword_pr.py::test_main_is_refused_however_it_is_spelled` |
 | Delete local `main` through the drop helper | `bash .claude/scripts/git-branch-drop.sh main` | `helper` | `test_git_branch_drop.py::test_main_is_refused_however_it_is_spelled` |
 | Discard the working tree and index | `git reset --hard origin/main` | `rescue` | `test_destructive_classes.py` |
+| Discard what is staged | `git reset --merge` | `rescue` | `test_destructive_classes.py` |
 | Discard the changes to a path | `git checkout -- tracked.txt` | `rescue` | `test_destructive_classes.py` |
+| Discard the changes to a path, without `--` | `git checkout tracked.txt` | `rescue` | `test_destructive_classes.py` |
+| Discard the changes to a path, from a commit | `git checkout HEAD tracked.txt` | `rescue` | `test_destructive_classes.py` |
 | Discard every change under a directory | `git checkout .` | `rescue` | `test_destructive_classes.py` |
+| Discard every change to a tracked file | `git checkout -f` | `rescue` | `test_destructive_classes.py` |
+| Take our side of a conflict over a path | `git checkout --ours tracked.txt` | `rescue` | `test_destructive_classes.py` |
+| Take their side of a conflict over a path | `git checkout --theirs tracked.txt` | `rescue` | `test_destructive_classes.py` |
+| Switch branches, forced | `git switch -f feature` | `rescue` | `test_destructive_classes.py` |
+| Switch branches, discarding changes | `git switch --discard-changes feature` | `rescue` | `test_destructive_classes.py` |
+| Remove a modified file | `git rm -f tracked.txt` | `rescue` | `test_destructive_classes.py` |
 | Restore a path's working copy | `git restore tracked.txt` | `rescue` | `test_destructive_classes.py` |
 | Drop a stash entry | `git stash drop` | `rescue` | `test_destructive_classes.py` |
 | Clear the stash | `git stash clear` | `rescue` | `test_destructive_classes.py` |
@@ -1467,9 +1532,11 @@ not follow, so neither side could land first (#861). `render_settings` adds
 and never removes, but for this; the target drops the dead rows from its own
 config when it chooses, and `test_render.py` holds the list off the base.
 
-- **What it reads.** `git reset --hard`; `git clean` but a dry run;
-  `git checkout -- <path>` and `git checkout .`; `git restore` of the
-  working tree; `git stash drop` and `git stash clear`;
+- **What it reads.** `git reset --hard` and `--merge`; `git clean` but a dry
+  run; `git checkout` of a path, with `--` or without, and with `-f`,
+  `--force`, `--ours` or `--theirs`; `git switch` with `-f`, `--force` or
+  `--discard-changes`; `git restore` of the working tree; `git rm -f` but a
+  dry run or `--cached`; `git stash drop` and `git stash clear`;
   `git worktree remove`; `git branch` with `-d`, `-D`, `--delete`, `-m`,
   `-M`, `--move`, `-f` or `--force`, and a copy forced by `-C` or by
   `--copy` or `-c` beside `--force` or `-f`, which saves the target it
@@ -1477,7 +1544,20 @@ config when it chooses, and `test_render.py` holds the list off the base.
   `--force-with-lease` or a `+` refspec, or deleting by `-d`, `--delete` or
   a `:branch` refspec. The argv is read by `git_argv_guard.py`'s own
   functions, so `-C`, `--git-dir`, `--work-tree`, `cd` chains, `env -C` and
-  a shell's `-c` script resolve as the guard resolves them.
+  a shell's `-c` script resolve as the guard resolves them. Without `--`, a
+  checkout's operand counts as a path when it exists where git would look for
+  it, when it holds a glob, a leading `:` or braces but a revision's `@{…}`, or
+  when the hook cannot read it, as with a variable or what `xargs` supplies; so
+  `git checkout "$branch"` may save a tree it would not have lost, and
+  `git checkout main` saves nothing.
+- **A branch the line does not spell.** A variable is read only where
+  `expanded_target` in `git_argv_guard.py` can fix its value, as in
+  `b=feature; git branch -D "$b"`. Any other, a substitution, a glob, braces,
+  `@{-1}` or what `xargs` supplies may name any branch, so the tip of every
+  local branch is saved, each as a ref of its own. The one checked out is
+  left out, since git refuses to delete it, unless the line names `switch`,
+  `checkout` or `worktree` and so may leave it first. A stash entry it cannot
+  read saves every entry the same way.
 - **What it saves.** For a working tree, a commit of everything tracked and
   untracked but not ignored, built through a temporary index that starts as
   a copy of the real one (`GIT_INDEX_FILE`, `git add -A`, `git write-tree`,
@@ -1494,10 +1574,10 @@ config when it chooses, and `test_render.py` holds the list off the base.
   whose ref cannot be written refuses the command, with git's reason, and so
   does a forced or deleting push with no remote-tracking ref to save, whose
   remedy is a fetch, or, for a branch the remote does not hold yet, a push
-  without force. Each git call shares one 45-second budget, under the hook's
-  sixty and the 50 seconds the launcher gives the `Bash` guards together
-  (*The guard launcher*), and a snapshot that overruns it is refused rather
-  than left to the timeout, which admits. A command it cannot read is not
+  without force. Each git call shares one 45-second budget, under
+  the 50 seconds the launcher gives the `Bash` guards together
+  (*The guard launcher*), and a snapshot that overruns it is refused with its
+  own reason rather than left to that limit. A command it cannot read is not
   its business, as *The guards' threat model* says of every guard, so a crash
   while reading admits the command and leaves its traceback on stderr.
 - **Whose repository.** It runs git in the project's own repository alone,
@@ -1509,9 +1589,11 @@ config when it chooses, and `test_render.py` holds the list off the base.
   the hook acting before the owner answers. A path on another machine, in
   `-C`, `--git-dir`, `--work-tree` or the worktree removed, is never
   opened at all, as criterion 4 of *The guards' threat model* requires.
-- **Retention.** The newest 200 `refs/rescue/*` of a repository are kept,
-  and older ones are deleted in the same run. The weekly bundle of every
-  repository takes `--all`, so they reach the off-machine copy.
+- **Retention.** The `refs/rescue/*` of the newest 200 runs that wrote one
+  in a repository are kept, and older ones are deleted in the same run. A run
+  that saves every branch counts as one, so it pushes no earlier work out.
+  The weekly bundle of every repository takes `--all`, so they reach the
+  off-machine copy.
 - **What it costs.** A command with no word naming git, or none naming one
   of the subcommands above, leaves before the argv reader loads, so
   `git status` pays two searches; the times measured are in the pull request
@@ -1534,8 +1616,9 @@ config when it chooses, and `test_render.py` holds the list off the base.
   command that never runs. `git worktree add -B` and `git checkout -B`,
   which reset an existing branch, `git rebase`, `git commit --amend` and
   `git filter-branch` are not read; the reflog holds what they move until
-  it expires. A snapshot is as current as the hook's run, so a write between
-  the hook and the command is not in it.
+  it expires. A `git worktree remove` whose path the hook cannot read, from a
+  loop's variable or `xargs`, is admitted unsaved. A snapshot is as current as
+  the hook's run, so a write between the hook and the command is not in it.
 
 ## Git argv guard hook
 
@@ -1740,6 +1823,17 @@ directory and a strict parent of the checkout, a trailing `/*` read as the
 directory, so `rm -rf ..` and `rm -rf ../*` are refused from the root, and
 `rm -rf .`, `rm -rf ../foo*` and `mv notes.md ..` are not.
 
+**On Windows a path is read as Git Bash's own.** `/c/x` is `C:\x`, and `/tmp`
+is the user's temp directory by the registry's `TMP`, then `TEMP`: Git Bash
+mounts it once for the user, so in a dispatched session, whose `TEMP` is a
+private scratch, `gettempdir()` names another place, measured on 2026-12-26
+(#1467). The staged read takes both as temp roots; the denies and the
+dispatcher's state take the session's own alone. Any other `/name` is in Git's
+install directory: it places no file, and one copied from there lands under
+its own name.
+A mount the first Git Bash process made under another `TEMP` is not seen, a
+residual. `rescue-snapshot.py` reads its paths through the same function.
+
 **What it cannot read it admits, and that is the narrowing, not a gap.** An
 unknown variable, a computed operand, or a relative target after `cd X &&`
 where nothing can read `X` is admitted: `> "$var…"` was typed 523 times,
@@ -1831,14 +1925,14 @@ too, which is the direction to be wrong in.
 the shell hands to a command, so it is removed before anything tokenises, and
 in one pass of the quote scanner that opener, body and closing line share:
 feeding spans back between whole passes recovers one body per pass, which is
-quadratic, and a timeout fails open. An opener counts only in executable
-position, so `git status # <<EOF` does not delete the next line. A delimiter is
-a shell word read as bash reads it: `<<E"OF"`, `<<'EOF'` and `<<\EOF` name
-`EOF` and take their bodies verbatim, only a wholly bare `<<EOF` expands, a
-newline after `<<` is not a heredoc, and a delimiter read short or long shifts
-the body over a command line. One this file cannot read exactly, an ANSI-C
-fragment with an escape it does not decode or a locale-quoted one, opens no
-body, so the following lines are judged as commands and a delimiter read too
+quadratic, and a timeout refuses an honest command. An opener counts only in
+executable position, so `git status # <<EOF` does not delete the next line. A
+delimiter is a shell word read as bash reads it: `<<E"OF"`, `<<'EOF'` and
+`<<\EOF` name `EOF` and take their bodies verbatim, only a wholly bare `<<EOF`
+expands, a newline after `<<` is not a heredoc, and a delimiter read short or
+long shifts the body over a command line. One this file cannot read exactly, an
+ANSI-C fragment with an escape it does not decode or a locale-quoted one, opens
+no body, so the following lines are judged as commands and a delimiter read too
 long cannot swallow them. A reading that rewrites expansions skips a quoted
 body, where a `${x:-EOF}` line would otherwise become an early terminator, and
 does not skip an unquoted one, where bash expands and removes a line
@@ -1912,17 +2006,20 @@ into, so in `git log -1; (echo ok);git push …` the push stays out of the
 
 **Cost and failure direction.** Nested readings and extracted substitutions
 each recurse onto a string barely shorter than the one they came from, so a
-short `$( echo ${a:-{z,X}} )` nest would run past the hook timeout, which
-produces no verdict, which `PreToolUse` treats as non-blocking; the verdict
+short `$( echo ${a:-{z,X}} )` nest would run past the launcher's 50 seconds,
+which refuse the command without judging it; the verdict
 cache, keyed by the string and the directories it is judged from, is what
 keeps the cost finite. It holds the
 verdict, not the visit, since remembering only that a string was seen returns
 no refusal the second time it appears, and a string reached inside its own
-evaluation is recorded as no verdict first so a cycle ends. The scanners as a
+evaluation is recorded as no verdict first so a cycle ends. Within one verdict
+the scans that several checks ask of the same line or word, its heredocs, runs
+and literals among them, are read once and shared (`verdict_read`): repeated,
+they read each character of a long line some 35 times. The scanners as a
 whole grow faster than linearly: measured, 200,000 plain characters took 6
-seconds and 1,000,000 took 58, against a default timeout of 60. So a command
-past `LENGTH_BUDGET` is refused before any scan runs, which fails closed where
-the timeout fails open; the launcher's shared budget holds that refusal
+seconds and 1,000,000 took 58, against a default timeout then of 60. So a
+command past `LENGTH_BUDGET` is refused before any scan runs, at once and with
+a reason; the launcher's shared budget holds that refusal
 against the guards that run after this one (*The guard launcher*).
 
 ## The ext transport and pinned grants
@@ -2047,15 +2144,18 @@ resolves outside `artifacts/`: an ignored file is untracked, so the branch
 under review never writes its own pull request, and every target already
 ignores `artifacts/`. It also runs the closure gate over the body and opens
 nothing the gate refuses, so a `Closes` row and closing lines that name
-different issues are found before anybody can read them.
+different issues are found before anybody can read them. Nor does it open one
+whose title or body names a private target, which `private-names.sh` judges as
+it does for the issue helpers below: exit 4, or 3 where nothing could be judged.
 
 **The description of an open pull request has a helper of its own, and
 `gh pr edit` stays ungranted** (#949). The raw form reaches any pull request,
 and its title, base and labels. `gh-pr-body.sh` takes a number and a body file.
 The number must be the checked-out branch's own open pull request into `main`
-from this repository; the file passes `gh-pr-create.sh`'s checks and the
-closure gate; and the `Class` and `Touch set` rows must be the live
-description's, line for line outside a fenced block, since the class is final
+from this repository; the file passes `gh-pr-create.sh`'s checks, the
+closure gate and the refusal of a private target's name, at the same exits;
+and the `Class` and `Touch set` rows must be the live description's, line for
+line outside a fenced block, since the class is final
 once the pull request is open (#806), but for a Touch set row that keeps the
 live one's text and appends tokens, each with its `(added: why)` reason
 (#1010): a description with neither takes neither. What
@@ -2097,7 +2197,11 @@ directory for the run, as in `git-trailer-pr.sh`), spells over every
 `rebase.autoSquash` to interactive mode, takes no fork point when an upstream
 is named and the start refuses a dirty tree; `--merge` keeps the apply backend
 out, which leaves a commit it never applied looking like one a resolution
-emptied), takes one branch name that has to equal the one checked out, refuses
+emptied), replays with `--reapply-cherry-picks` a commit whose patch `main`
+has already taken, since git otherwise skips it even where `main` has reverted
+it since (one `main` still holds is emptied and dropped, and one whose lines
+`main` has changed since may stop on a conflict), takes one branch name that
+has to equal the one checked out, refuses
 `main` by name before it reads the checkout at all, refuses a remote holding
 commits this checkout lacks, leases the push against the commit the same run
 read, and refuses (exit 7) an `origin` with more than one push URL or more
@@ -2142,7 +2246,9 @@ trailer's own checks holds for it too, at the same exits; a remote that differs
 at all is refused, there being no half-done rewrite of its own to recognise.
 Before it rewrites, the message becomes a commit nothing points at, which the
 commit gate judges as it will judge the result: exit 9 is a message it refuses,
-the missing `PR:` trailer included. After it, a final tree other than the one
+the missing `PR:` trailer included, or one naming a private target where the
+repository is not private, which `commit-form.sh` refuses with 1 before a push.
+After it, a final tree other than the one
 the branch started with, or a message that is not the one given, puts the
 branch back and publishes nothing, which is what lets `/ship` keep a review
 that had ended. Its residual is a push that fails after the rewrite:
@@ -2175,7 +2281,9 @@ origin has no such branch, so push it normally; 7 origin carries commits this
 checkout never held, or would take the force at a second URL or a redirected
 one; 12 origin could not be asked where the branch is, or
 fetched from. A push origin refuses, a lease that no longer holds among them,
-exits with git's own status, as the rebase helper's does.
+exits with git's own status, as the rebase helper's does. One the network
+dropped does too, after a line opening `network:` (`docs/commands/ship.md`,
+*Step 6: the network*).
 
 **One more helper deletes rather than pushes.** `git branch -d`, `-D` and
 `--delete` are no longer denied, since the rescue hook saves the tip first
@@ -2224,7 +2332,8 @@ unknown.
 writes only the index.** `git-stage-hunks.sh` is `git add -p` without its
 prompts: `--list <path>` numbers one tracked file's unstaged hunks, and
 `<path> <n>[,<n>...]` cuts those from `git diff` inside the script and stages
-them with `git apply --cached`. Before it, a session split a file's hunks by
+them with `git apply --cached`, each at the old-side line it names whichever
+hunks before it are left out. Before it, a session split a file's hunks by
 writing a patch to the scratchpad and applying it, a line Claude Code's
 worktree isolation check refused whenever a variable held the path or a loop
 walked the patches (`docs/harness/pitfalls.md`, its entry on git a worktree
@@ -2233,7 +2342,8 @@ starting `-`, a directory, an untracked, binary, added, deleted, retyped or
 unmerged file and a number past the last, and spells out each option a config
 could set to make the patch unreadable to `git apply` or refused by it. Its
 exit codes: 0 listed or staged; 2 usage; 3 a path it refuses; 4 a hunk number
-past the last; 5 `git apply` refused, with nothing staged.
+past the last; 5 `git apply` refused, or would have put a hunk at another
+line, with nothing staged.
 
 **A merged sync's branch goes from origin through a helper no setting grants.**
 `git push --delete` is granted nowhere, and `dispatch_board.py sync-drop`, which
@@ -2259,16 +2369,31 @@ rewritten origin; 12 origin's URLs, origin or the pull requests could not be
 read. A push origin refuses, a lease that no longer holds among them, exits with
 git's own status.
 
+**The checks wait writes three things, and only under `--rerun`.** `Bash(bash
+.claude/scripts/pr-checks.sh:*)` admits a read of a pull request's checks, and
+with that flag `gh run rerun` on the failed runs of that pull request's head,
+one comment on the flaky tests tracker, and one issue at `high`, through
+`gh-issue-hand.sh`, for a step those comments show failing three times in a day.
+It spells each itself, from the number it was given: no caller names a run, a
+repository or a text. The comment is judged for a private target's name, and a
+refused one is left out, the rerun standing. It starts none where one failure is
+the change's own, by the steps GitHub records and a list read from `main`, nor a
+third on one head
+(`docs/commands/ship.md`, *Step 6: the runner*). A rerun runs the same commit
+again, so it can turn no red the change made into a green one but a flaky
+test's, which is why a failed test is never rerun.
+
 **A reader of pull requests is granted by its whole command line.** `Bash(py
 -3.12 .claude/scripts/sync_pr.py:*)` admits `list`, `verify <n>`, `review-diff
 <n> <out>`, `local-suites`, `run-local-suites <n> --head <oid>`, the one that
 runs a suite, as the paragraph on `unittest discover` below says, and
 `required-checks <n> --head <oid>`, and nothing in it writes to GitHub: its
 `gh` calls are `pr list` with a fixed field set, `gh api` reads of the harness
-repository's `git/trees` and `compare` and of this repository's rules for
-`main`, and `pr-checks.sh` on the pull request's head, which reads its Actions
-jobs, commit statuses and other apps' check runs; it spells each itself, so no
-caller chooses a field, a repository or a method. A pull request's body is
+repository's `git/trees` and `compare`, of this repository's rules for `main`
+and of the workflow runs and jobs at the proved head, and `pr-checks.sh` on the
+pull request's head, which reads its Actions jobs, commit statuses and other
+apps' check runs; it spells each itself, so no caller chooses a field, a
+repository or a method. A pull request's body is
 text anyone
 can post, so `list` reads only whether its last line is the sync footer and
 never passes the body on. `verify` is what a branch name is not: it fetches the
@@ -2310,6 +2435,20 @@ link; its one child is `git show` of `origin/main`'s
 `docs/harness/working-rules.md`, so no argument chooses a revision or reaches
 git, or a text to write.
 
+**The machine's heavy work goes by one lock.** `Bash(py -3.12
+.claude/scripts/heavy_work.py:*)`, `/ship`'s, admits `take stack|load`,
+`release` and `status`, and no argument is a project, a path or a command. It
+writes `~/.claude/heavy-work/state.json` alone, and its one child beside `git`
+and the load reading's shell is `docker compose -p <project> down --volumes
+--remove-orphans`, for a project of the shape it makes itself. `release` is
+refused to any session but the holder. Residual: a session that writes that
+file by other means can name another run's `harness-heavy-` stack, never one of
+another name, and heavy work that never asks for the lock is not stopped.
+
+**The wait for GitHub's limit reads one log.** `Bash(py -3.12
+.claude/scripts/gh_limit.py:*)`, `/ship`'s, admits `wait` and `status` and no
+other argument. It starts nothing, asks GitHub nothing and writes nothing.
+
 **A worktree on a sync branch is granted by its whole command line.**
 `Bash(bash .claude/scripts/git-worktree-sync.sh:*)` admits `<path> <branch>`
 and nothing else. A prefix grant on `git worktree add` also buys `-B`, which
@@ -2345,11 +2484,14 @@ nothing. It then refuses a `HEAD` other than the oid or a tree `git status
 section requires and which `dispatch_board.py sync-launch` and `run` compare
 before a `--dispatched` run starts in it, and runs each path `local-suites`
 derives from `.harness/config.json` and `git ls-files` as `py -3.12 -m
-unittest discover -s <dir> -p <file>`. A target's *Ship checks* that runs the
-whole `.claude/scripts` suite runs `shard-harness-suite.py`, granted with no
-`:*` so that its `--ids <file>` and `--queue <file>`, its workers' own, stay
-out; its `--selective` is granted as a second whole command for the same
-reason. Residual: those suites
+unittest discover -s <dir> -p <file>`, but those a CI job the config names
+passed or failed at that oid (`docs/commands/ship.md`, *A sync pull request is
+reviewed once, for this target*). That claim is the target's own file, which a
+sync does not write, and `test_ci_suites.py` holds it to the workflow. A
+target's *Ship checks* that runs the whole `.claude/scripts` suite runs
+`shard-harness-suite.py`, granted with no `:*` so that its `--ids <file>` and
+`--queue <file>`, its workers' own, stay out; its `--selective` is granted as a
+second whole command for the same reason. Residual: those suites
 run with the session's credentials, and what they run is an open sync's head,
 which its pull request shows; a session can still run any test file by a command
 no grant names, which asks in the default mode and under `auto` is the
@@ -2357,8 +2499,9 @@ classifier's to approve or refuse, an approval running it unprompted; and
 whether an allow rule without `:*` is a prefix match has never been measured,
 as *The ext transport and pinned grants* says.
 
-**`gh-issue-harness.sh` files in the harness from a target, and only /ship holds
-it.** `<bug|test-gap|enhancement> <critical|high|medium|low>
+**`gh-issue-harness.sh` files in the harness from a target, for /ship, the only
+command that holds it, and for the `/deps` night.**
+`<bug|test-gap|enhancement> <critical|high|medium|low>
 <harness|harness,test|documentation|code|code,test>`, with the stdin shape of
 `gh-issue-create.sh` and the hand route's last line (an enhancement's is the
 request route's), for the sync row, which finds payload defects from a target
@@ -2367,17 +2510,54 @@ and no word selects it: a word `gh-issue-create.sh` took would be the caller's
 to declare, which is why no command is granted that helper. So the grant is the
 boundary: `/ship`'s frontmatter names the helper, the settings do not allow it,
 and both sweeps deny it by the same key as the force-push helpers, for the day
-someone allows it globally. It first refuses with exit 5 a title or body naming
-a private target, as `private-names.sh` judges after reading the harness's
-visibility (`docs/harness/working-rules.md`, *Issues and the task list*), then
-searches the open issues for that exact title and comments on a match the
-repository owner opened instead of creating, as `gh-issue-suppresses.sh` judges
-authorship, so an issue anyone else opened under a sync row's predictable title
-takes nothing; every `gh` call is under a timeout, and a failed search files
-nothing. It skips the label sibling, which resolves the checkout's repository,
-so a label the harness lacks fails the create rather than being made. Residual:
-`/ship` can file any text in the harness that names no private target, which is
-its whole use.
+someone allows it globally. The night's call passes no grant: `deps_run.py`,
+which `/deps` is granted and a scheduled task runs unattended, starts the helper
+as a child process, in `file_in_harness`. What bounds that caller is its fixed
+wording: the arguments are always `bug medium code`, and `managed_text` writes
+the title and the body from constants, filling in only the bump's cause, which
+`cause_of` makes of the pull request's title and, for a group, the digest ending
+its branch, cut to 120 plain characters by `_plain`, and the pull requests that
+raised it, each as the target's repository and its number, or, where the helper
+refuses a private target's name, a phrase naming none (`docs/commands/deps.md`,
+*A bump of managed files is the harness's*). The helper first refuses with exit
+5 a title or body naming a private target, as `private-names.sh` judges after
+reading the harness's visibility (`docs/harness/working-rules.md`, *Issues and
+the task list*), then searches the open issues for that exact title and comments
+on a match the repository owner opened instead of creating, as
+`gh-issue-suppresses.sh` judges authorship, so an issue anyone else opened under
+a sync row's predictable title takes nothing; every `gh` call is under a
+timeout, and a failed search files nothing. It skips the label sibling, which
+resolves the checkout's repository, so a label the harness lacks fails the
+create rather than being made. Residual: `/ship` can file any text in the
+harness that names no private target, which is its whole use, and a Dependabot
+pull request's title reaches a public issue, in those plain characters, with
+nobody reading it first.
+
+**`gh-issue-sibling.sh` files a defect in the sibling whose code it is, and
+only /ship holds it.** `<repository> <security|bug|test-gap|enhancement>
+<critical|high|medium|low> <harness|code|documentation|harness,test|code,test>
+<file> <symbol>`, with the stdin shape and last line of
+`gh-issue-harness.sh`. Here a word does select the repository, so what bounds it
+is a list the caller cannot write: the harness's own of the repositories a
+conductor may work in, read from its main checkout beside this one and never
+from a branch under work. The private targets of the owner's list are added, but
+a repository GitHub does not read as public is refused unless this checkout's
+own reads as private, so no public repository's session files, or prints in its
+results, where a private target's issues are. A text naming a private target is
+refused with exit 5 before anything is searched or published, as
+`private-names.sh` judges from this checkout; the filing itself is
+`issue_filing.py`'s, the module a conductor files through too, which runs the
+sibling checkout's own `gh-issue-create.sh`, and with it the closed sets, the
+labels and the same refusal judged from there. It searches first: the owner's
+open issue there with the same title, or naming both the file and the symbol,
+takes the text as a comment, and not a tracker or a batch, which holds many
+defects by design. An issue anyone else opened takes nothing, as in
+`gh-issue-harness.sh`; a failed search, or a list that may be cut, files
+nothing. The settings do not allow it, and both sweeps deny it, as they deny
+`gh-issue-harness.sh`. Residual: `/ship` can file any text naming no private
+target in any listed repository; the code that files is what the sibling's main
+checkout holds; and two sessions filing one defect at the same moment both find
+no issue, so both file.
 
 **`gh-issue-batch.sh` puts a low finding on the one `Low findings batch`, and
 only /ship holds it.** `<harness|here>
@@ -2430,12 +2610,52 @@ command it chains uses, because a deny on one of those outlasts the step.
 `test_command_grants.py` walks every command in the tree it runs in, a target's
 local ones too, so whether a route needs an entry point is a question about
 every target, not the payload.
-The `request` route has none, since no command in any target files under it; it
-stays reachable by calling `gh-issue-create.sh` directly, and a command that
-comes to need it gets its own entry point of the same shape. Residual: a prefix
+The `request` route has no helper for the checkout's own repository, since no
+command but a conductor's (`docs/commands/dispatch.md`, *The conducted token*)
+files under it there, through the two entry points of its own named below; it
+stays reachable by calling `gh-issue-create.sh` directly, as a conductor's
+`/dispatch` night does for the parts of a long issue, from code, through
+`issue_filing.py` and `dispatch_board.py tasks split`
+(`docs/commands/dispatch.md`, *A long issue split*): the dispatcher's grant on
+that helper lets it file up to four parts of an issue the owner opened, under
+that issue's own kind, severity and area, and it chooses their text, but for a
+recorded owner's decision, which is refused. Another command that comes to need
+it gets its own entry point of the same shape. In another
+repository `gh-issue-harness.sh` and `gh-issue-sibling.sh`, which /ship holds,
+file an `enhancement` as a request. Residual: a prefix
 grant on a helper lets its holder choose that helper's own arguments, which here
 are the severity, the area and, on every entry but the mutation one, the kind,
 all in closed sets.
+
+**A conductor's own hooks refuse an approval they cannot read, and end a
+prompt that is none.** They stand in `/conduct`'s frontmatter, so they hold in
+its session alone. `PreToolUse` puts to the owner only a plain call of an
+approval, and denies every other line that runs one or may. `PermissionRequest`
+denies a prompt that is no approval once ten minutes have passed with no answer,
+and leaves an approval's up. Neither ever allows, and neither changes a rule,
+a setting or a mode, so what they add to the denies is only refusals. A deny
+for want of an answer is no leave to reach the same end another way, and its
+text says so.
+
+**A conductor's `autofile` setting lets it file here with no prompt, and grants
+nothing else.** Its `file-issue`, and `approve-issue`, which asks, run this
+checkout's `gh-issue-create.sh`, so the closed sets, the trailer and the
+refusal of a private name are the ones above, under the `hand` or the `request`
+route alone. The owner turns the setting on or off at a prompt. While it is on,
+the conductor files in the repositories of its run, one text once, never under
+the title of an open issue the owner or an admitted workflow opened, and at
+most fifty a day; while it is off, each filing is the owner's to allow at
+`approve-issue`'s own prompt. It lifts no prompt for a script, a merge, a label
+or a comment, adds no permission to `.claude/settings.json` and touches nothing
+in the managed deny core. The issues of open security alerts are outside the
+setting and its count: the conductor's `survey` has each repository's own
+`security_alerts.py place` file, reopen and comment on them with no prompt, as
+that repository's night does. What bounds those is the helper: one issue a
+cause, in words of its own, and of an alert only its address, severity, place
+and a rule or package with a name's shape (`docs/commands/dispatch.md`,
+*Security alerts*). Residual: what it files in a day is text the session
+wrote, which nobody read before it was public, and the issue is the owner's by
+its author, so a night may work on it as on any other of theirs.
 
 **The replay's provenance and its divergence baseline are files under `.git`,
 and that is a stated limit.** The helper keeps a record in the git directory
@@ -2746,18 +2966,63 @@ and a rerun a minute later answering in seconds. Each `pr-*.sh` sources
 `gh-read-bound.sh` and reads through its `gh_read`, which ends a read still
 running at `GH_READ_BOUND_SECONDS` with `timeout`'s exit 124 and a line on
 stderr naming the call. A stall then fails as loudly as a refused login
-does, rather than looking like a slow API. `test_pr_helpers.py` runs every
+does, rather than looking like a slow API. The file also makes a read the
+network dropped again, a bounded number of times
+(`docs/commands/ship.md`, *Step 6: the network*); `gh_write`, for a call that
+changes something, makes it once. `test_pr_helpers.py` runs every
 `pr-*.sh` against a `gh` that never answers, so a helper added later is held
 to the bound by the glob rather than by someone remembering it. macOS ships
 no `timeout`, and every helper reading through it exited 127 there (#191),
 so the file's `bounded`, which `gh_read`, `gh-issue-harness.sh` and
 `hint-bound.sh` all run under, takes GNU `timeout` where it is installed
-and otherwise a watchdog sending TERM to the command it started, answering
+and what it runs is a program, and otherwise a watchdog sending TERM to the
+command it started, answering
 124 the same way. Unlike `timeout`, it does not signal the command's process
 group, so a command that leaves work in a child it did not `exec` keeps that
 child past the bound; `gh` is one process. `GH_READ_TIMEOUT` names the
-program it looks for, so the stalled-read and pass-through cases and every
-`hint-bound.sh` case also run under the watchdog on hosts that have `timeout`.
+program it looks for, so the stalled-read and pass-through cases also run
+under the watchdog on hosts that have `timeout`; `hint-bound.sh`, which hands
+it a shell function, runs under the watchdog everywhere.
+
+## GitHub's hourly limit
+
+**One limit of 5000 requests an hour is shared by every night, the conductor,
+the viewer and the owner's own sessions.** On 2026-12-25 it was spent at 18:18
+and every read was refused until 18:43. A sync with green checks and a finished
+review was handed back, since five failed reads end a wait; `gh auth status`
+called the token invalid for that same 403, so the owner signed in anew, with a
+token wider than *What bounds a session now* counts on; and nothing said who had
+spent it (#1503).
+
+- **It is read off answers got anyway.** `gh` runs under `GH_DEBUG=api`, which
+  prints each answer's headers on stderr, and `gh-read-bound.sh`'s `bounded`
+  and `dispatch_board.py`'s `run_bounded` take them out before a caller sees
+  that stderr. A header counts only in the head of an answer, since an issue's
+  text can spell one. `gh api rate_limit` is not asked: that day it said 77 used
+  while every answer said 5000.
+- **A refusal by it exits 75 with `limit until <time>`** in place of `gh`'s own
+  words, from `gh_read`, `gh_write` and every helper they end, whatever code the
+  helper gives a failed read: the library's `EXIT` trap sees to that, and a
+  helper with a trap of its own ends it on `limit_ends`. It is told by GitHub's
+  words, or by a 403 or 429 whose own headers say nothing is left; any other 403
+  is the failure it was. `pr-checks.sh --watch` and the guard's wait sleep until
+  the reset and up to a minute more, so that not all go on at one second, within
+  their own limit, and the refused read is no failed one and no verdict.
+- **It slows before it is spent.** From 80 % the watches pause twice as long and
+  the viewer four times; from 95 % only what a merge needs is read, and no night
+  starts until the reset, which the conductor of blueprint-harness holds to. A
+  helper a session runs itself is never held back: it is how a merge is made.
+- **`~/.claude/gh-limit/` holds a line a call**, a file an hour, two kept: when,
+  which helper or script, how many requests, and what the answer said. It is the
+  reading and the record of who asked at once. `gh_limit.py status` names the
+  first three. GitHub answers one resource from several windows at once, 507
+  used and then 21 within seconds on 2026-12-26, so the fullest one that has not
+  ended is the reading, never the newest. A CI job's token has a limit of its
+  own, so nothing is written there.
+
+**Residual: a `gh` no helper started is not in the log**, the owner's own and a
+session's bare call. It spends the limit all the same, which the next answer's
+header shows, so a count far over what the log names is one of those.
 
 ## Sweep push denies and chained commands
 
@@ -3549,7 +3814,9 @@ clusters, `-i<suffix>`, `--in-place=`, unique prefixes of long names, and
 the first operand as the script when no `-e` or `-f` names one. It refuses
 when an operand, its brace lists and sequences expanded and its globs
 matched as bash would, is a regular file whose first 4 MiB hold a CRLF and
-which `git ls-files --error-unmatch` finds in its checkout's index. The
+which `git ls-files --error-unmatch` finds in its checkout's index,
+whatever case its name's ASCII letters were typed in, since NTFS opens it
+in any (#1471). The
 refusal names the forms that keep the endings: the
 Edit tool, a Python script that opens the file with `newline=""`, or
 `sed --binary -i`, which is admitted. **It judges on Windows alone**: GNU
@@ -3626,6 +3893,9 @@ quotes are gone before the list is read, so `{"a,b",c}.txt` is read as
 `a.txt`, `b.txt` and `c.txt`, never the `a,b.txt` bash passes. An operand
 whose braces make more than 201 words is judged on its first 201, and the
 command, as any command, is admitted once it names more than 200 files.
+Git folds the case of ASCII letters in the file's own name alone, so a name
+typed in another case of any other letter is admitted, and so is a file
+under a directory whose case on disk is not the index's.
 
 ## Headless dispatched sessions
 
@@ -3719,7 +3989,14 @@ named `main`, file only for a heard run whose event is `push`, `schedule` or
 the last two only where its target's CI runs some jobs on a schedule or by hand,
 whose red runs it reruns too; neither can come from a fork, and a `pull_request`
 run stays out. That condition is what the red-main admission rests on, and a
-filer that hears any other event reopens the reading. Admitted on 2026-12-01
+filer that hears any other event reopens the reading. `main-red-retry.yml`
+hears the same event and files nothing: it runs `main`'s own script, reads of
+the run it heard only its conclusion, in the job's condition, and writes on the
+open issue only the job and step names of the default branch's workflow, a
+commit, a run link, an attempt's number and conclusion, the event and id of a
+run of another event and fixed text, and puts on or takes off the one label
+`agent-skip`, never a line of a log, which can hold
+outside text. Admitted on 2026-12-01
 (#741), and read again for the two added events on 2026-12-11 (#1151): the
 red-main titles by `main-red-open.sh`'s own rule, whose suffix is a workflow
 name in the repository's file and whose body holds a commit, a run link, the
@@ -3734,9 +4011,22 @@ the *Red main tracker* alone; `gh-issue-owned.sh` admits it by a pattern that
 holds the suffix to an id's characters, so a subtest's parameters, which a test
 may take from outside, never reach a title it admits; read again on 2026-12-11
 (#1161) for a .NET runner's `failed` or `Failed` id, a namespace-qualified
-name whose theory arguments are dropped the same way. Held: the NuGet audit,
-whose body quotes advisory text; the ruleset read-back, answered by a ruleset;
-and the deployed object store and realm checks, answered by a deployment.
+name whose theory arguments are dropped the same way; and the red-main issue's
+body on 2026-12-22 (#1259), above which the recorder writes the names of the
+jobs no runner took, their time in the queue, the names, conclusions and
+attempts of those that failed before, a commit and fixed text, and the same,
+with the run's link, in the comment `record.sh --beside` writes on an issue
+already open. Admitted on 2026-12-24 (#1354): blueprint-harness's
+`Action pins are behind their newest release`, which its `action-pins.yml`
+files with the paths, action names and tags its own workflows hold, a commit,
+a run link and a release tag of `v` and three numbers, the one text read from
+an action's repository. Admitted on 2026-12-25 (#1453): blueprint-harness's
+`The harness suite's slices are out of balance`, which its `suite-seconds.yml`
+files with a system's name out of three, numbers, a commit of `main` and a run
+link. Held:
+the NuGet audit, whose body quotes advisory text; the ruleset read-back,
+answered by a ruleset; and the deployed object store and realm checks,
+answered by a deployment.
 Accepted residual: a workflow later changed to write an admitted title, or
 outside text under one, is not caught by the helper, so a title's reading is
 redone with any change to a workflow that files it.
@@ -3856,19 +4146,52 @@ a worker that stalls would otherwise leave nothing but the plan line until a
 watchdog ended the run. The parent prints each unit as it reaches `done/`,
 with its classes' seconds, and after `QUIET` seconds with none finished
 names every claimed unit not yet finished, with its classes, whether it is
-still running or its worker died or refused it. A worker reads no input, so
-a child that asks its stdin for an answer reads end of file; `git`'s own
-prompt opens the terminal or console instead, and is not covered.
+still running or its worker died or refused it. It names a unit so once: on a
+loaded machine one that takes long is no news the second time. A worker reads
+no input, so a child that asks its stdin for an answer reads end of file;
+`git`'s own prompt opens the terminal or console instead, and is not covered.
+
+**A class that outlives a bound ends its worker, and the run fails naming it.**
+A CI job that runs to its own limit can lose its log, and with it the only word
+on which class hung (blueprint-harness#1560). So each worker arms a timer before
+its discovery and before each class: `CLASS_BOUND`, 10 minutes on GitHub Actions
+and an hour elsewhere, since a healthy class has taken 32 minutes on a loaded
+laptop. When it fires the worker prints the line every thread stood on and
+exits; the other workers finish the queue, and the run is red over the unit that
+never finished. The timer is `faulthandler`'s, which needs no Python to run and
+so ends a C call that never returns, and a thread a second behind it covers a
+suite that cancels that timer. A worker that cannot end itself, as one a signal
+stopped, is ended by the parent once no unit has finished for `STALL`, twice the
+bound; the serial tail is then left out, and a tail that itself runs that long
+is ended too. One look at the queue counts for at most a minute of the parent's
+wait there, so a laptop's sleep ends no worker. What a hung class had started is
+not ended with it, and on a developer's machine stays. The parent's own
+discovery, which imports every suite before a worker starts, has no bound, and
+what a worker printed reaches the job's log only once the run ends. So a CI job
+whose limit ends it in this runner's step points at that discovery, or at what
+ended the hosted runner itself. A class can do that: the macOS runner shares its
+process group with the suite, and where a process stands stopped in a group, an
+orphan's exit there can bring the whole group SIGHUP. So a case that stops
+processes starts them in a session of their own.
 
 **Two of its three tables are not about speed.** `SERIAL` holds the classes
 whose subject is elapsed time, `TOGETHER` the ones sharing the `secsweep-*`
-namespace in the temp root and this checkout's own `.git`, and `WEIGHT` only
-orders the queue. A name in any of them that no longer resolves fails a test, so
-a renamed class loses its pinning loudly. A target's `local` test module is
+namespace in the temp root and this checkout's own `.git`, and `WEIGHT`, each
+class's recorded seconds, only orders the queue and balances the slices. A name
+in the first two that no longer resolves fails a test, so a renamed class loses
+its pinning loudly. A stale name in the third is ignored, and a class it does
+not name costs a second a test and still runs. A target's `local` test module is
 placed on its test count and needs no entry, and a class only it has is pinned
 from its `local_commands.py`, whose `SERIAL_CLASSES` and `TOGETHER_CLASSES`
 the runner adds to these tables: a managed table cannot name it, since a name
 that does not resolve fails in every other target.
+
+**What the suites leave goes with the run.** A class that is killed never
+reaches its cleanup, so the workers' `TMP`, `TEMP` and `TMPDIR` name a
+directory inside the run's own, which is removed once the run ends. What was
+left in it is named first, since a suite run by hand still leaves it. A runner
+that is itself killed leaves its one `harness-shards-` folder, which
+`dispatch_board.py left-temp` tells (`docs/commands/dispatch.md`).
 
 **One run at a time, per user.** A run takes a lock in a directory named for
 the user in their temp directory before it discovers anything, and a second
@@ -3890,6 +4213,21 @@ of the user's; and a run that has waited an hour refuses with exit 2 rather
 than waiting on. Windows keeps a temp directory per user, so there the
 directory is only made.
 
+**A run on eight workers holds the machine's heavy-work lock**, the one a
+whole stack takes (`docs/commands/ship.md`, *Step 2: a whole stack*), so the
+pool of executors and a night's own pairs count it as two seats and `status`
+names it. On 2026-12-26 one such run kept over a hundred threads waiting for
+the processor, and nothing knew whose they were (blueprint-harness#1543). The
+holder is the runner's process and not its session, so the lock ends with the
+run however it ended, and it is recorded as a load run, a kind every
+repository's copy of the reader knows, one a sync behind included. The run
+never waits for it: where another holds it, the machine is overloaded, or the
+lock cannot be read, the run says so and takes four workers. A stack its own
+session holds already counts, so the run neither takes nor releases that. A run
+on fewer than eight workers, as on a hosted runner of four cores, asks nothing.
+What is accepted: the four workers of a run without the lock are counted by
+nobody.
+
 **`--selective` runs what the change reaches, and CI, where it runs the whole
 suite, runs the rest.** The
 change is what the checkout holds that `origin/main` does not: its commits, its
@@ -3905,34 +4243,80 @@ names is read by no suite for what
 it says, so it is placed as any path is, the suites listing every tracked path
 among what it selects, and is never unplaced. Everything else falls back to the
 whole suite: a
-path in the reach that nothing places, a change to `review_helpers.py`,
-`local_commands.py`, the runner or the selector, a change that cannot be read,
-and no change at all. The fallback is the never-stop-placing rule again, and
-`test_suite_select.py` holds the table to the suites by reading them: each
-suite that lists a tree, in a spelling its pattern knows, must be named in
-`TREE_READERS`, and every selector must name a class that exists. The check is
-per class: a listing in a test class the table does not name fails it, unless
-the table names its module whole. Module-level code, and a class holding no
-test, is placed by the module or by any class of it that is a reader. The
-pattern reads a glob or directory listing off any ALL-CAPS module constant, off
-`root`, off `__file__` and a few attribute names, and `git ls-files`; a listing
-in a spelling it does not know, a lowercase or attribute name, passes it, and a
-script a suite runs over the checkout is named in the check's own table; any
-change to a suite selects the check. What one step misses, a caller's caller, a
-red that only the whole suite shows, is the price of the local run, and CI,
-where it runs the whole suite (`blueprint-harness`'s runs every class on three
-hosts), is what pays it; a target whose CI runs less pays less. A selection
-still goes through the plan's check against what it kept, and a module that
-fails to import runs in every selection.
+path in the reach that nothing places, a config key nothing names, a change to
+`review_helpers.py`, `local_commands.py`, the runner or the selector, a change
+that cannot be read, and no change at all. The fallback is the
+never-stop-placing rule again, and `test_suite_select.py` holds the table to
+the suites by reading them: each suite that lists a tree, in a spelling its
+pattern knows, must be named in `TREE_READERS`, and every selector must name a
+class that exists. The check is per class: a listing in a test class the table
+does not name fails it, unless the table names its module whole. Module-level
+code, and a class holding no test, is placed by the module or by any class of
+it that is a reader. The pattern reads a glob or directory listing off any
+ALL-CAPS module constant, off `root`, off `__file__` and a few attribute names,
+and `git ls-files`; a listing in a spelling it does not know, a lowercase or
+attribute name, passes it, and a script a suite runs over the checkout is named
+in the check's own table; any change to a suite selects the check. What one
+step misses, a caller's caller, a red that only the whole suite shows, is the
+price of the local run, and CI, where it runs the whole suite
+(`blueprint-harness`'s runs every class on three hosts), is what pays it; a
+target whose CI runs less pays less. A selection still goes through the plan's
+check against what it kept, and a module that fails to import runs in every
+selection.
+
+**A change of `.harness/config.json` is placed by its keys.** Most suites name
+the file or something that reads it, so one line of `runner_steps` once
+selected 3651 of 3844 tests. The top-level keys whose value differs from the
+fork's are read instead, and each selects the suites that name it, quoted or
+after a dot as `jq` spells it, and those that name a code file that does. A
+config that is no JSON object on either side is placed by its name.
+
+**A path whose suites stand outside `.claude/scripts` is placed by them.** Such
+a suite is the target's own: a `test_*.py` its `local` globs match, under the
+same top directory as the path, that names it or names a code file there that
+does. Those suites run after the queue, by file, as `sync_pr.py` runs a
+target's own (`docs/commands/ship.md`, *A sync pull request is reviewed once,
+for this target*), and the run is red where one is. The payload's own suites
+under `payload/` need a rendered root, so they are never among them.
+
+**Past `BOUND` recorded seconds a selection is cut, and what is cut is named.**
+The bound is 900 of the seconds `suite-seconds.json` holds for this system, a
+quarter of the whole suite on Windows; an unmeasured class, and a suite outside,
+costs a second a test. Past it the run keeps what is nearest the change: the
+suites that are a changed file or are named for one, whatever they cost, then,
+the shortest first while they fit, those that name a changed file or key or list
+its tree, and every suite outside that the change reached. The rest is printed
+as left to CI. The whole-suite fallback is cut the same way, but for a change
+that cannot be read and for no change at all, which name nothing to be near. So
+a green `--selective` run past the bound says less than one under it, and its
+own lines say which it was; the ruleset's required checks are what a pull
+request waits for, and `shard-harness-suite.py` with no argument runs
+everything here.
+
+**The seconds are measured, in `suite-seconds.json` beside the runner**: what
+each class took on Windows, macOS and Linux in the last green push run to
+`blueprint-harness`'s `main` that timed the whole suite there. It is committed
+rather than fetched when a run starts, since every slice cuts the suite on its
+own and all must read the same numbers, and since a leg's proof, below, has to
+move with them. `py -3.12 -m harness_sync suite-seconds --write` there renews
+it whole. Its `suite-seconds.yml` looks each week whether a system's longest
+slice costs at least 1.3 times an even cut's, which is more than one hosted
+machine differs from another, or an even cut would still leave a slice over
+four minutes, and then files one issue, which
+`/dispatch` lands: a pull request the workflow opened with its own token would
+start no required check. A file that cannot be read orders nothing, and says
+so; every class is then dealt by its count of tests.
 
 **`--slice i/N` runs one of N parts of the whole suite, for a CI leg split
 across N hosts.** Process spawn, not any algorithm, is what makes a Windows
 leg slow, and one host's cores cap what its workers can share, so the split is
 across machines. The parts are cut from whole units, a `TOGETHER` group
 included, longest first by `WEIGHT`, each to the part holding the fewest
-seconds so far; the cut reads only the set of discovered ids, so every host
-handed one commit cuts it alike, whatever order its file system lists the
-suites in. A `SERIAL` class still runs alone, after its part's queue. A slice
+seconds so far; the cut reads only the set of discovered ids and its system's
+column of the recorded seconds, so every host of one system handed one commit
+cuts it alike, whatever order its file system lists the suites in. A `SERIAL`
+class still runs alone, after its part's queue, and its seconds count four times
+in the cut, since the other workers idle through them. A slice
 sees only its own part run, so the claim that the parts are the suite is
 checked on every host before anything runs: each test in exactly one part,
 or the run refuses. A part left empty, with N above the suite's unit count,
@@ -3960,7 +4344,7 @@ classes; a check script records itself with `harness_timings.py record
 
 **`python .claude/scripts/harness-legs.py` prints `test=true` or
 `test=false`**, for a target's workflow to append to `$GITHUB_OUTPUT` and gate
-the test steps of its Windows and macOS legs on. It takes no arguments: it
+the test steps of its Windows and macOS legs on. With no arguments it
 reads `GITHUB_EVENT_NAME` from the run, and the merge commit's two parents
 from the checkout, so the checkout takes `fetch-depth: 2`.
 By default the Linux leg runs every pull request whatever it prints. A product
@@ -3971,7 +4355,8 @@ decision accepts, and by default Linux still judges them on every pull request.
 A target whose Actions minutes are billed may instead gate its Linux leg on the
 same output, both steps below losing their `runner.os` condition, provided an
 event the script never skips, a push to `main` or a schedule, still runs the
-whole suite on Linux. The whole-tree cases are then judged by that run, after
+whole suite on Linux: such a leg takes no key, so no proof skips that run. The
+whole-tree cases are then judged by that run, after
 the merge rather than on the pull request: a product change that fails one is
 seen by the next push to `main` or the next scheduled run.
 
@@ -3986,12 +4371,94 @@ seen by the next push to `main` or the next scheduled run.
   run: python -m unittest discover -s .claude/scripts
 ```
 
-**Only a pull request whose merge commit reads cleanly and reaches nothing the
-reach names may skip.** A push, any other event, a `HEAD` that is not a merge,
+**Without a proof, only a pull request whose merge commit reads cleanly and
+reaches nothing the reach names may skip**; a leg already proved, below, is the
+one exception. A push, any other event, a `HEAD` that is not a merge,
 an empty diff, a git read that fails, and a manifest or config that does not
 read as its shape all print `test=true`: a wrong skip loses a run, and a
 wrong test costs minutes. Moves are read as both sides, so a file moved out of
 a reached tree still reaches.
+
+**A leg already proved** is not run again by a push or by the merge-time
+guard. `harness-legs.py <leg>` prints `key=` beside `test=`, a hash of what the
+leg reads: the mode and content of every path in `HEAD` the reach names, the
+leg's name with its slice, the runner's image and the Python version. A push to
+`main` whose leg passed keeps its run's address under that key in the Actions
+cache, and a leg whose key is there skips, the job's summary naming that run. A
+path nobody could read and a runner that names no image give an empty key; that,
+a record that is missing or holds no run, and a step of the proof that failed
+all leave the leg to test.
+
+```yaml
+- name: Decide whether this leg tests
+  id: reach
+  if: runner.os != 'Linux'
+  shell: bash
+  env:
+    LEG: ${{ matrix.os }}${{ matrix.slice && format('-slice-{0}-of-{1}', matrix.slice, matrix.slices) || '' }}
+  run: python .claude/scripts/harness-legs.py "$LEG" >> "$GITHUB_OUTPUT"
+- name: Look for main's proof of this leg
+  if: steps.reach.outputs.key != ''
+  continue-on-error: true
+  uses: actions/cache/restore@<pin>
+  with:
+    path: ${{ runner.temp }}/harness-proof
+    key: ${{ steps.reach.outputs.key }}
+- name: Skip a leg main has proved
+  id: leg
+  if: runner.os != 'Linux'
+  continue-on-error: true
+  shell: bash
+  env:
+    KEY: ${{ steps.reach.outputs.key }}
+    REACHED: ${{ steps.reach.outputs.test }}
+  run: |
+    if [ -n "$KEY" ] && run=$(cat "$RUNNER_TEMP/harness-proof/$KEY") &&
+      [[ "$run" =~ ^https://[^[:space:]]+/actions/runs/[0-9]+$ ]]; then
+      echo "Not run on this leg: $run passed it on main over the same files, runner image and Python." \
+        >> "$GITHUB_STEP_SUMMARY"
+      REACHED=false
+    fi
+    echo "test=$REACHED" >> "$GITHUB_OUTPUT"
+# The leg's own steps, each gated on `steps.leg.outputs.test != 'false'`, and then, last:
+- name: Record that main passed this leg
+  id: record
+  if: >-
+    github.event_name == 'push' && github.ref == 'refs/heads/main' &&
+    steps.reach.outputs.key != '' && steps.leg.outputs.test != 'false'
+  continue-on-error: true
+  shell: bash
+  env:
+    KEY: ${{ steps.reach.outputs.key }}
+  run: |
+    mkdir -p "$RUNNER_TEMP/harness-proof"
+    echo "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" > "$RUNNER_TEMP/harness-proof/$KEY"
+- name: Keep the record
+  if: steps.record.outcome == 'success'
+  continue-on-error: true
+  uses: actions/cache/save@<pin>
+  with:
+    path: ${{ runner.temp }}/harness-proof
+    key: ${{ steps.reach.outputs.key }}
+```
+
+- **A pull request's own run never records.** It is given no key, only a push
+  to `main` keeps a record, and GitHub keeps a cache a pull request saves out
+  of `main`'s scope. A guard dispatched on `main` runs a pull request's code in
+  that scope, so its workflow sets `cache-mode: read`.
+- **The proof's steps run nothing from the checkout**, only the shell written
+  in the workflow: CodeQL's `actions/cache-poisoning/poisonable-step` names
+  each step running a pull request's code on `main`, and these add none.
+- **The guard runs `main`'s workflow on the merge**, so a merge built before
+  the target held this script refuses the leg's name and fails the leg until
+  the branch is rebased.
+- **The cost is the one a pull request's skip has.** The cases that read
+  every tracked path run off Linux on a product change only when the key next
+  moves, which a new runner image does within weeks; Linux judges them on
+  every push.
+- **A record lives as the cache does.** One evicted is a leg run once more,
+  which records it again, and `cache-cleanup.yml` deletes one a later key
+  replaced.
 
 **The reach is read from the target, never listed for it.** It is `.claude/`
 and `.harness/` whole, `docs/harness-local.md`, a `.gitignore` or
@@ -4017,7 +4484,8 @@ path handed to a subprocess as a string is not seen, and a target lists each
 such file outside the trees above under `local` by hand
 (blueprint-harness#418).
 `blueprint-harness` decides its own legs with
-`harness_sync/legs.py`, whose reach is the payload rather than a rendered tree.
+`harness_sync/legs.py`, whose reach is the payload rather than a rendered tree,
+and which takes the proof from this script.
 
 ## Managed files
 
