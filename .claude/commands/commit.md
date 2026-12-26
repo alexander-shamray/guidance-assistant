@@ -45,8 +45,8 @@ divide one idea.
 ```
 <type>(<scope>): <what changed, and where>
 
-<Body. Why, not what — the diff already says what. Wrapped at 80 columns,
-British spelling in prose, identifiers left alone.>
+<Body. Why, not what — the diff already says what. No line over 120
+columns, British spelling in prose, identifiers left alone.>
 ```
 
 - Types are `docs:`, `feat(<scope>):`, `fix:`, `chore:`, `refactor:`, `test:`.
@@ -90,8 +90,8 @@ British spelling in prose, identifiers left alone.>
    more than one commit's worth.
 3. Commit with a heredoc so the body keeps its line breaks, then run
    `bash .claude/scripts/commit-form.sh`, with the pull request's number where
-   one is open. It is the commit gate's own judgement: amend a commit it
-   refuses now, while it is the newest and unpushed.
+   one is open. It judges as the commit gate, and refuses a private
+   target's name: amend now, while newest and unpushed.
 4. Repeat, then `git log --oneline` the new commits to confirm the order reads
    as an argument.
 

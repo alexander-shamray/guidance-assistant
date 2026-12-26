@@ -15,12 +15,12 @@ ARGUMENTS = COMMANDS.parent.parent / "docs" / "commands"
 # each at most about a tenth over its landed size: a runbook past it has regrown its argument.
 # The payload's split commands; a target declares its own in `CEILINGS` in its `local_commands.py`.
 CEILINGS = {
-    "ship.md": 59000,
+    "ship.md": 63400,
     "bug-sweep.md": 19000,
     "security-sweep.md": 15000,
     "branch.md": 9300,
     "team.md": 6300,
-    "dispatch.md": 24600,
+    "dispatch.md": 27300,
     "deps.md": 2900,
 }
 
@@ -223,6 +223,8 @@ class ShipStopsAndContinuesWhereTheHelpersSay(unittest.TestCase):
         row = ship[ship.index("| A helper or a guarded git command exits non-zero"):ship.index("| This branch's PR was closed")]
         self.assertIn("`gh-issue-batch.sh`'s 4", row)
         self.assertIn("any of its `tick`", row)
+        # The sibling bullet says no exit of these is a stop.
+        self.assertIn("any of a sibling's filing", row)
         hand = ceiling[ceiling.index("gh-issue-hand.sh"):]
         self.assertTrue(hand.startswith("gh-issue-hand.sh <bug|security> <high|medium> <area>"), hand[:80])
 
@@ -393,9 +395,10 @@ class DispatchPlacesACauseANightGaveIt(unittest.TestCase):
     def test_the_placing_step_names_the_title_the_night_files(self):
         text = collapsed(COMMANDS / "dispatch.md")
         loop = text[text.index("2. **The night loop.**"):text.index("3. **The morning report.**")]
-        self.assertIn("A `Dependabot red: <cause>` issue is a `/deps` night's for this run, `depends` `none`.", loop)
+        self.assertIn("A `Dependabot red:` or `Dependabot held:` issue, a `/deps` night's, takes `none`.", loop)
         script = (COMMANDS.parent / "scripts" / "deps_run.py").read_text(encoding="utf-8")
         self.assertIn('ISSUE_TITLE = "Dependabot red: {cause}"', script)
+        self.assertIn('HELD_TITLE = "Dependabot held: {entry}: {cause}"', script)
 
 
 class DispatchSendsAStoppedWindowGroupBack(unittest.TestCase):

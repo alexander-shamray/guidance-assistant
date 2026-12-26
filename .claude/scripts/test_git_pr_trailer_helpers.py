@@ -90,7 +90,9 @@ class Fixture(unittest.TestCase):
         stub = tempfile.TemporaryDirectory()
         self.addCleanup(stub.cleanup)
         shim = stub.name
-        Path(shim, "gh").write_text('#!/usr/bin/env bash\nprintf "%s\\n" "$GH_ROW"\n', encoding="utf-8")
+        # A private repository takes any message, so no case reads this machine's list of private targets.
+        Path(shim, "gh").write_text('#!/usr/bin/env bash\ncase "$*" in *visibility*) echo PRIVATE ;; "repo view"*) echo o/r ;;'
+                                    ' *) printf "%s\\n" "$GH_ROW" ;; esac\n', encoding="utf-8")
         os.chmod(Path(shim, "gh"), 0o755)
         self.shim = shim
 
@@ -118,16 +120,37 @@ class Fixture(unittest.TestCase):
             WORK=self.work, HELPER=str(helper), PR=pr, GH_ROW=row,
             PATH=self.shim + os.pathsep + os.environ["PATH"], **env)
 
+    def lose_a_renames_contents(self, trailer):
+        """Commit a rename that also edits the file, then a further edit, push both, and take the file the rename
+        made out of the repository, as a partial clone lacks it. Returns the rename, which git can still name and
+        cannot compare."""
+        self.git("config", "diff.renames", "true")
+        lines = [f"line {number}\n" for number in range(40)]
+        for name, text, subject in (("old", lines, "docs: add"), ("new", [*lines, "more\n"], "docs: rename"),
+                                    ("new", [*lines, "last\n"], "docs: change")):
+            Path(self.work, "old.txt").unlink(missing_ok=True)
+            Path(self.work, f"{name}.txt").write_text("".join(text), encoding="utf-8", newline="\n")
+            self.git("add", "-A")
+            self.git("commit", "-q", "-m", f"{subject}\n\n{trailer if subject == 'docs: rename' else 'PR: #7'}")
+        self.git("push", "-q", "-u", "origin", "HEAD")
+        blob = self.git("rev-parse", "HEAD~1:new.txt")
+        loose = Path(self.work, ".git", "objects", blob[:2], blob[2:])
+        loose.chmod(0o600)
+        loose.unlink()
+        return self.git("rev-parse", "HEAD~1")
+
     def subjects_and_trailers(self, rev):
         return self.git("log", "--format=%s|%(trailers:key=PR,valueonly,separator=,)", rev).splitlines()
 
 
-class TrailerHelper(Fixture):
+class TwoCommitBranch(Fixture):
     def two_commit_branch(self):
         self.branch()
         self.commit("one", "feat(x): one")
         self.commit("two", "docs: two")
 
+
+class TrailerHelper(TwoCommitBranch):
     def test_every_commit_gains_the_trailer_beside_the_others_and_is_published(self):
         self.two_commit_branch()
         out = self.run_helper(TRAILER)
@@ -187,6 +210,35 @@ class TrailerHelper(Fixture):
         self.assertIn("already carries", again.stdout)
         self.assertEqual(tip, self.git("rev-parse", "HEAD"))
 
+    def test_a_trailer_on_a_rename_a_partial_clone_cannot_compare_is_read(self):
+        self.branch()
+        self.lose_a_renames_contents("PR: #7")
+        out = self.run_helper(TRAILER)
+        self.assertEqual(0, out.returncode, out.stderr)
+        self.assertIn("already carries", out.stdout)
+
+    def test_another_message_on_a_rename_a_partial_clone_cannot_compare_refuses(self):
+        # Both sides unread would hash alike, and the lease would replace origin's message with the local one.
+        self.branch()
+        rename = self.lose_a_renames_contents("PR: #7")
+        tip = self.git("rev-parse", "HEAD")
+        made = sh('cd "$WORK"\nother=$(git commit-tree "$RENAME^{tree}" -p "$RENAME^" -m "docs: other")\n'
+                  'export GIT_AUTHOR_DATE="$(git log -1 --format=%aI "$TIP")"\n'
+                  'git log -1 --format=%B "$TIP" | git commit-tree "$TIP^{tree}" -p "$other"',
+                  WORK=self.work, RENAME=rename, TIP=tip)
+        self.assertEqual(0, made.returncode, made.stderr)
+        self.git("update-ref", "refs/heads/feat/x", made.stdout.strip())
+        out = self.run_helper(TRAILER)
+        self.assertEqual(4, out.returncode, out.stderr)
+        self.assertEqual(tip, self.git("ls-remote", "origin", "feat/x").split()[0])
+
+    def test_no_helper_reads_a_commit_with_a_command_that_looks_for_its_renames(self):
+        # `show -s` hides the diff and still computes it. The reword's rebase needs the same contents itself, so no
+        # run of that helper can show the difference.
+        for helper in (*REWRITERS, REVERT, REWRITE):
+            with self.subTest(helper=helper.name):
+                self.assertNotRegex("\n".join(code_lines(helper.read_text(encoding="utf-8"))), r"\bgit show\b")
+
     def test_only_the_commits_without_it_are_rewritten(self):
         self.branch()
         self.commit("one", "feat(x): one", trailer="PR: #7\n")
@@ -205,6 +257,10 @@ class TrailerHelper(Fixture):
         self.assertEqual(5, out.returncode, out.stderr)
         self.assertIn("not 'PR: #7'", out.stderr)
         self.assertEqual(tip, self.git("rev-parse", "HEAD"))
+
+
+class TheTrailerHelperRefuses(TwoCommitBranch):
+    """A pull request, a tree or a remote the rewrite must not start from."""
 
     def test_a_pull_request_for_another_branch_refuses(self):
         self.two_commit_branch()
@@ -267,6 +323,10 @@ class TrailerHelper(Fixture):
         for bad in ("", "x7", "7 8", "-1"):
             with self.subTest(pr=bad):
                 self.assertEqual(2, self.run_helper(TRAILER, pr=bad).returncode)
+
+
+class TheTrailerHelpersRebase(TwoCommitBranch):
+    """The rewrite itself: its lock, its hooks and the flags it spells."""
 
     def failing_rebase(self, fails, message="", stuck=""):
         """The environment that fails the helper's first `fails` rebases and counts them all: a real `index.lock`
@@ -456,6 +516,14 @@ class RevertHelper(Fixture):
         out = self.run_helper(REVERT, pr="55")
         self.assertEqual(4, out.returncode)
         self.assertIn("no commit on origin/main", out.stderr)
+
+    def test_a_rename_a_partial_clone_cannot_compare_is_still_picked(self):
+        # Unread, it was passed over in silence. Reverting it does need the contents, so the run stops there by name.
+        rename = self.lose_a_renames_contents("PR: #5")
+        self.git("checkout", "-q", "-b", "chore/undo")
+        out = self.run_helper(REVERT, pr="5")
+        self.assertEqual(5, out.returncode, out.stderr)
+        self.assertIn(f"reverting {rename} failed", out.stderr)
 
     def test_a_number_that_is_a_prefix_of_another_selects_only_its_own(self):
         self.land("a", 50)

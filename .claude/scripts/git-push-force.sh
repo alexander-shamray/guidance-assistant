@@ -4,6 +4,7 @@
 # git-reword-pr.sh do not cover. It takes no argument. Its guards and its exit codes are
 # `docs/harness-boundaries.md`'s, *Grant inventory and push helpers*.
 set -euo pipefail
+. "$(dirname "${BASH_SOURCE[0]}")/gh-read-bound.sh"
 . "$(dirname "${BASH_SOURCE[0]}")/git-push-url.sh"
 
 [ "$#" -eq 0 ] ||
@@ -27,7 +28,7 @@ origin_pushes_where_added || exit 7
 # Origin itself, not the tracking ref, which any earlier fetch or a branch that
 # was deleted on origin may have left behind. The match is exact, because
 # `ls-remote` matches a pattern by its tail.
-listed=$(git ls-remote origin "refs/heads/$branch") ||
+listed=$(git_read ls-remote origin "refs/heads/$branch") ||
   { echo "cannot ask origin where $branch is, so nothing is forced" >&2; exit 12; }
 on_origin=$(printf '%s\n' "$listed" | awk -v ref="refs/heads/$branch" '$2 == ref { print $1 }')
 [ -n "$on_origin" ] ||
@@ -37,7 +38,7 @@ on_origin=$(printf '%s\n' "$listed" | awk -v ref="refs/heads/$branch" '$2 == ref
 # is what origin held a moment ago and no `remote.origin.fetch` setting decides
 # where it lands. Forced, because the remote branch being rewritten is the case
 # this helper is for.
-git fetch --quiet origin "+refs/heads/$branch:refs/remotes/origin/$branch" ||
+git_read fetch --quiet origin "+refs/heads/$branch:refs/remotes/origin/$branch" ||
   { echo "cannot fetch $branch from origin, so nothing is forced" >&2; exit 12; }
 lease=$(git rev-parse --verify "refs/remotes/origin/$branch^{commit}")
 head=$(git rev-parse HEAD)
@@ -63,8 +64,18 @@ case $'\n'"$held"$'\n' in *$'\n'"$lease"$'\n'*) false ;; *) true ;; esac &&
 # The lease names the commit just fetched, not the tracking ref left bare, and
 # both sides of the refspec are spelled, so no `remote.origin.push` mapping can
 # send it to a ref the lease does not name.
-git push --force-with-lease="refs/heads/$branch:$lease" origin "HEAD:refs/heads/$branch" ||
-  { status=$?
-    echo "origin refused the push or could not be reached; nothing was forced over what git reports above" >&2
+printed=$(mktemp)
+status=0
+{ git push --force-with-lease="refs/heads/$branch:$lease" origin "HEAD:refs/heads/$branch" || status=$?; } 2> "$printed"
+said=$(< "$printed")
+rm -f -- "$printed"
+[ -z "$said" ] || printf '%s\n' "$said" >&2
+# Made once: a push whose answer was lost may have landed, which a second run reads from origin before it forces.
+if dropped "$status" "$said"; then
+  echo "network: git push got no answer, so whether $branch was forced is unknown: run this helper again" >&2
+  exit "$status"
+fi
+[ "$status" -eq 0 ] ||
+  { echo "origin refused the push or could not be reached; nothing was forced over what git reports above" >&2
     exit "$status"; }
 echo "published $branch at $head over $lease"
