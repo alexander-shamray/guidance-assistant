@@ -2,10 +2,11 @@
 # Replace the message of one pushed commit of this branch's open pull request and publish the result under a lease:
 # /ship's answer to a red commit gate. A raw `git rebase -x` grant would take any command
 # (`docs/harness-boundaries.md`); this takes a number, a commit and a message file, and spells the exec itself.
-# Exit 4 is a commit or a branch origin holds otherwise, 7 a failed push, 9 a message the gate refuses.
+# Exit 4: a commit or branch origin holds otherwise; 7: a failed push; 9: a message the gate or private-names.sh refuses.
 set -euo pipefail
 LC_ALL=C  # A bracket range in =~ follows the locale (docs/harness/pitfalls.md).
 . "$(dirname "${BASH_SOURCE[0]}")/published-text.sh"
+. "$(dirname "${BASH_SOURCE[0]}")/private-names.sh"
 . "$(dirname "${BASH_SOURCE[0]}")/git-pr-rewrite.sh"
 
 [ "$#" -eq 3 ] ||
@@ -35,16 +36,18 @@ esac
 parent=$(git rev-parse "$sha^")
 worded=$(git stripspace < "$checkout/$message" | git commit-tree "$sha^{tree}" -p "$parent")
 judge 9 commit_gate --pr "$pr" "$parent" "$worded"
+this_repository
+judge 9 names_no_private "$repo" "$(git log -1 --format=%B "$worded")"
 
 # The commit is the first one replayed, the only one that is one past its parent.
 replay "rewording $sha" "[ \"\$(git rev-list --count $parent..HEAD)\" != 1 ] || \
-git show -s --format=%B $worded | git commit --quiet --amend --allow-empty --cleanup=whitespace -F -" "$parent"
+git log -1 --format=%B $worded | git commit --quiet --amend --allow-empty --cleanup=whitespace -F -" "$parent"
 
 # What a review read is the tree, so a rewrite that moved it, or left the message, is put back rather than published.
 # The tree was clean, so the reset discards nothing of the caller's.
 reworded=$(git rev-parse "HEAD~$(git rev-list --count "$sha..$tip")")
 if [ "$(git rev-parse 'HEAD^{tree}')" != "$(git rev-parse "$tip^{tree}")" ] ||
-  [ "$(git show -s --format=%B "$reworded")" != "$(git show -s --format=%B "$worded")" ]; then
+  [ "$(git log -1 --format=%B "$reworded")" != "$(git log -1 --format=%B "$worded")" ]; then
   git reset --quiet --hard "$tip"
   echo "the rewrite changed more than the message of $sha; the branch is as it was" >&2
   exit 6
