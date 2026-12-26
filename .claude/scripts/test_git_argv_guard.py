@@ -39,7 +39,8 @@ from review_helpers import (
 HOOK = SCRIPTS.parent / "hooks" / "guard-git-argv.py"
 # What the hook imports and runs, so it is compiled once rather than on every call.
 BODY = HOOK.with_name("git_argv_guard.py")
-# Well under the harness's 60 seconds, and far over what any case here takes.
+# Well under the harness's 60 seconds, and far over what any case here takes: seconds of processor time for a verdict
+# judged in this process (`judged_in_time`), and of the clock for a process started for one.
 HOOK_TIMEOUT = 20
 # A verdict judged in this process that has not arrived by the harness's own 60 seconds never will: the process ends
 # with every thread's stack on stderr, which the shard runner reports as a unit that did not finish.
@@ -79,6 +80,19 @@ def judged_in_process(hook, event, cwd=None, env=None):
             os.chdir(here)
             faulthandler.cancel_dump_traceback_later()
     return status or 0, out.getvalue(), err.getvalue()
+
+
+def judged_in_time(case, hook, event, cwd=None, env=None):
+    """`judged_in_process`, failing `case` on a verdict that took more than `HOOK_TIMEOUT` seconds of processor time.
+    A verdict that arrives after the harness's 60 seconds is no verdict, so a slow answer is the failure and not a pass
+    that took long. Processor time, because a busy host stretches the clock and not the guard's own work; a guard that
+    waits rather than works is `HANG_BOUND`'s, on the clock.
+    """
+    started = time.process_time()
+    result = judged_in_process(hook, event, cwd=cwd, env=env)
+    if time.process_time() - started > HOOK_TIMEOUT:
+        case.fail(f"no verdict within {HOOK_TIMEOUT}s of processor time: {event['tool_input']['command'][:80]!r}")
+    return result
 
 
 def judged_by_a_process(hook, event, cwd=None, env=None):
@@ -140,13 +154,7 @@ class TheGitArgvGuard(unittest.TestCase):
         `cwd` is the directory the hook runs in, the process's own when `None`.
         """
         event = {"tool_name": tool, "tool_input": {"command": command}}
-        # A verdict that arrives after the harness's 60 seconds is no verdict,
-        # and a hook with none is non-blocking, so a slow answer is the failure
-        # and not a pass that took long.
-        started = time.monotonic()
-        status, stdout, stderr = judged_in_process(HOOK, event, cwd=cwd)
-        if time.monotonic() - started > HOOK_TIMEOUT:
-            self.fail(f"no verdict within {HOOK_TIMEOUT}s: {command[:80]!r}")
+        status, stdout, stderr = judged_in_time(self, HOOK, event, cwd=cwd)
         self.assertEqual(0, status, stderr)
         if not stdout.strip():
             return None
@@ -2522,7 +2530,7 @@ class TheGitArgvGuard(unittest.TestCase):
         # `Write`, so the file route cannot be taken there: this guard refused
         # 134 of admin's commands for a body's backtick, 42 of them in sweeps.
         for helper in ("gh-issue-batch", "gh-issue-create", "gh-issue-hand", "gh-issue-harness",
-                       "gh-issue-mutation", "gh-issue-sweep"):
+                       "gh-issue-mutation", "gh-issue-sibling", "gh-issue-sweep"):
             for body in ("the parent's tree", "The `foo` call.", "$(git status)",
                          "then git push origin +HEAD:main ran"):
                 with self.subTest(helper=helper, body=body):
@@ -2594,7 +2602,7 @@ class TheGitArgvGuard(unittest.TestCase):
         with mock.patch.dict(os.environ, {"seen": "1"}):
             self.assertRefused(f"for seen in a; do :; done; {helper} {body}")
 
-    def test_a_body_piped_into_an_issue_helper_is_data_where_the_pipeline_comes_first(self):
+    def test_a_heredoc_piped_into_an_issue_helper_is_data(self):
         # The replay's seven: `cat <<'EOF' | bash <helper>` files the body the helper reads as a title and a body.
         helper = "bash .claude/scripts/gh-issue-harness.sh test-gap low harness,test"
         body = f"{NEWLINE}Low findings{NEWLINE}{NEWLINE}- [ ] `x` from $(id){NEWLINE}EOF"
@@ -2605,7 +2613,7 @@ class TheGitArgvGuard(unittest.TestCase):
             with self.subTest(command=command):
                 self.assertRefused(command)
 
-    def test_a_printer_piped_into_an_issue_helper_is_data_where_the_pipeline_comes_first(self):
+    def test_a_printer_piped_into_an_issue_helper_is_data(self):
         # The 2026-11-22..12-06 replay's `printf '%s\n' <title> "" <body> | bash <helper>`: the helper reads the
         # bytes as a title and a body, as it reads `cat <<'EOF' |`'s.
         helper = "bash .claude/scripts/gh-issue-hand.sh bug low code"
@@ -2621,6 +2629,76 @@ class TheGitArgvGuard(unittest.TestCase):
                         "printf '%s\\n' 'git push origin +HEAD:main' | env bash .claude/scripts/gh-issue-hand.sh"):
             with self.subTest(command=command):
                 self.assertRefused(command)
+
+    def test_a_body_piped_into_an_issue_helper_is_data_wherever_its_pipeline_stands(self):
+        # The 2026-12-07..25 replay's refusals: a program, another script, `set` or an `if` came before the pipeline,
+        # and none can change what `bash` or the helper's path resolves to.
+        checkout = temp_root(self)
+        os.makedirs(os.path.join(checkout, ".git"))
+        spot = Path(checkout).as_posix()
+        helper = "bash .claude/scripts/gh-issue-batch.sh here code"
+        text = "'see `x`, $(id) and the parent''s git push origin +HEAD:main'"
+        bodies = (f"printf '%s\\n' {text} | {helper}", f"echo {text} | {helper}",
+                  f"cat <<'EOF' | {helper}{NEWLINE}`x` from $(id), the parent's{NEWLINE}EOF")
+        before = ("gh issue list --limit 3; ", "git worktree prune; ", f"sed -n 1,9p docs/a.md{NEWLINE}",
+                  "bash .claude/scripts/gh-pr-body.sh 7 artifacts/pr/body.md && ", "py -3.12 tools/x.py | tail -2; ",
+                  f"set -o pipefail{NEWLINE}", "set -euo pipefail; ", "set -e -u; ", "ls & wait; ",
+                  f"cd {spot} && ls | wc -l; ", "[ -f a.md ] && ", "[[ -f a.md ]] && ",
+                  f"if grep -q x a.md; then{NEWLINE}ls{NEWLINE}fi{NEWLINE}", "ls || { echo no; exit 1; }; ",
+                  "gh pr diff 7 | grep -c '()'; ", "cat a.md | grep '()' | wc -l; ",
+                  f"for r in a b; do{NEWLINE}sleep 1{NEWLINE}done{NEWLINE}", f"printf '%s\\n' {text} | {helper}; ")
+        for prefix in before:
+            for body in bodies:
+                with self.subTest(prefix=prefix, body=body):
+                    self.assertAdmitted(prefix + body)
+        self.assertAdmitted(f"if ls a.md; then printf '%s\\n' {text} | {helper}; fi")
+
+        # A heredoc on the helper's own run stands behind a reserved word too, but not where a pipe feeds the group.
+        own = f"{helper} <<'D'{NEWLINE}`x` from $(id){NEWLINE}D{NEWLINE}"
+        for command in (f"if ls a.md; then {own}fi", f"for r in a; do {own}done", f"ls || {{ {own}}}"):
+            with self.subTest(command=command):
+                self.assertAdmitted(command)
+        for command in (f"if source x.sh; then {own}fi",
+                        f"cat <<'D' | {{ {helper}; bash; }}{NEWLINE}git push origin +HEAD:main{NEWLINE}D"):
+            with self.subTest(command=command):
+                self.assertRefused(command)
+
+        elsewhere = Path(temp_root(self)).as_posix()
+        for prefix in (f"cd {elsewhere}; ", f"cd {spot}; cd docs; ", f"if cd {elsewhere}; then ls; fi; ",
+                       "PATH=/tmp/x:$PATH; ", "ls; export BASH_ENV=/tmp/x; ", "ls; source x.sh; ", "ls; . x.sh; ",
+                       "alias bash=sh; ", "hash -p /tmp/x bash; ", "command cd /tmp; ", "eval ls; ", "$RUN x; ",
+                       "printf -v PATH /tmp/x; ",
+                       "wait -np PATH; ", "read PATH < a; ", "bash() { cat; }; ", "bash ( ) { cat; }; ",
+                       f"bash(){NEWLINE}{{ cat; }}{NEWLINE}", "bash() (cat); ", "ls; bash() if ls; then ls; fi; ",
+                       "function bash { cat; }; ", "ls; for PATH in /tmp/x; do ls; done; ",
+                       "for x do export PATH=/tmp/x; done; ", "set -a; ", "set -ek; ", "set -o allexport; ", "set; ",
+                       "jobs -x cd /tmp; "):
+            for body in bodies:
+                with self.subTest(prefix=prefix, body=body):
+                    self.assertRefused(prefix + body)
+
+    def test_a_body_that_reaches_a_shell_other_than_the_helper_is_refused_wherever_it_stands(self):
+        push = "printf '%s\\n' 'git push origin +HEAD:main'"
+        helper = "bash .claude/scripts/gh-issue-batch.sh here code"
+        for command in (f"ls; {push} | bash", f"ls; {push} | {helper} | bash", f"ls; {push} | bash | {helper}",
+                        f"{push} | {helper}; {push} | bash", f"ls; {push} | env {helper}",
+                        f"ls; {push} | bash .claude/scripts/gh-pr-create.sh",
+                        f"ls; cat <<'EOF' | bash{NEWLINE}git push origin +HEAD:main{NEWLINE}EOF",
+                        f"ls; cat <<'EOF' | {helper} | sh{NEWLINE}git push origin +HEAD:main{NEWLINE}EOF"):
+            with self.subTest(command=command):
+                self.assertRefused(command)
+
+    def test_every_builtin_and_reserved_word_of_bash_is_read_before_a_helper(self):
+        # A run before a helper is inert unless it is named, so a word bash adds must be placed here or in the guard.
+        inert = set(": [ [[ ]] ! { } bg break caller continue dirs disown do done echo elif else exit false fg fi help "
+                    "if in kill logout printf pwd return shift suspend test then times true type ulimit umask "
+                    "until wait while".split())
+        read = {"cd", "for", "set"}
+        listed = run_bash("compgen -b; compgen -k")
+        self.assertEqual(0, listed.returncode, listed.stderr)
+        words = set(listed.stdout.split())
+        self.assertLessEqual({"cd", "export", "function"}, words)
+        self.assertEqual(set(), words - inert - read - self.guard_module().SHELL_STATE_COMMANDS)
 
     def test_a_helper_heredoc_still_has_its_substitutions_judged(self):
         # An unquoted body expands before the helper starts, in this shell.
@@ -2638,7 +2716,7 @@ class TheGitArgvGuard(unittest.TestCase):
                     f"<<'ISSUE_BODY_END'{NEWLINE}Title{NEWLINE}{NEWLINE}"
                     f"{body}{NEWLINE}ISSUE_BODY_END")
                 self.assertIn("handed to a shell on stdin", reason)
-                self.assertIn("nothing before it on the line but a read", reason)
+                self.assertIn("or a `cd` but one onto a checkout's root", reason)
                 self.assertIn(
                     "`docs/harness/pitfalls.md`, *Shell and encoding*", reason)
 
@@ -3168,6 +3246,48 @@ class TheGitArgvGuard(unittest.TestCase):
         # on its merits, or a guard that refused everything would pass.
         self.assertAdmitted("echo " + "a" * (budget - 5))
         self.assertIsNone(module.scan_budget("git status"))
+
+    # One long word, subshells ahead of a write, heredocs and sums.
+    SCANNED = (
+        "echo " + "a" * 2000,
+        ";".join(f"(cd a{n};:)" for n in range(150)) + "; echo do; ls > out.md",
+        f"cat <<A{NEWLINE}x{NEWLINE}A{NEWLINE}" * 100,
+        "((a)) " * 300 + "<<4 ; ls",
+    )
+
+    def test_one_verdict_scans_its_line_a_bounded_number_of_times(self):
+        # The guard read each character of a long line some 35 times, the same scans over the same text, and that was
+        # most of what a verdict cost. A count rather than a clock, so a busy host cannot move it.
+        for command in self.SCANNED:
+            with self.subTest(command=command[:30]):
+                guard = self.guard_module()
+                scanner, reads = guard._quoting, [0]
+
+                def counted(*args, **kwargs):
+                    for step in scanner(*args, **kwargs):
+                        reads[0] += 1
+                        yield step
+
+                guard._quoting = counted
+                guard.offence(command)
+                self.assertGreater(reads[0], len(command), "the control: the count saw the line scanned")
+                self.assertLess(reads[0], 20 * len(command))
+
+    def test_no_reader_changes_what_a_verdict_shares(self):
+        # Each scan is handed to every reader of the verdict, so one that changed it would change a later judgement.
+        scans = {"heredocs": "_heredoc_spans", "literal": "_target_literal", "runs": "_raw_runs"}
+        seen = set()
+        for command in (*self.SCANNED, "cd a && for f in $'x' \"y\"; do cp -t docs $f 2>/dev/null; done",
+                        "env -C docs git add x; (cd b && mv x y) | tee z", "S=/tmp/x; cp a $S; sed -i s/a/b/ c > d"):
+            guard = self.guard_module()
+            guard.VERDICT_READS = held = {}
+            guard.offence(command)
+            guard.VERDICT_READS = None
+            for (kind, text), value in held.items():
+                if kind in scans:
+                    seen.add(kind)
+                    self.assertEqual(getattr(guard, scans[kind])(text), value, (kind, text[:80]))
+        self.assertEqual(set(scans), seen, "the control: every shared scan was compared")
 
     def test_an_expanding_heredoc_body_removes_its_continuations(self):
         # A body with an unquoted delimiter expands and removes
@@ -3980,6 +4100,20 @@ class TheInProcessVerdictIsTheProcesss(unittest.TestCase):
         # The control: the sample holds both verdicts, so agreement is not two judges that refuse, or admit, alike.
         self.assertEqual({True, False}, set(verdicts))
 
+    def test_a_verdict_is_bounded_by_its_processor_time(self):
+        # Work past the bound fails the case; the same time spent waiting, which is what a busy host adds, does not.
+        event = {"tool_name": "Bash", "tool_input": {"command": "ls"}}
+        for spent, line in (("working", "while time.process_time() < end: pass"), ("waiting", "time.sleep(0.6)")):
+            hook = os.path.join(temp_root(self), HOOK.name)
+            with open(os.path.join(os.path.dirname(hook), BODY.name), "w", encoding="utf-8") as handle:
+                handle.write(f"import time\ndef main():\n    end = time.process_time() + 0.6\n    {line}\n")
+            with self.subTest(spent=spent), mock.patch.dict(globals(), HOOK_TIMEOUT=0.3):
+                if spent == "working":
+                    with self.assertRaisesRegex(AssertionError, "no verdict within 0.3s of processor time"):
+                        judged_in_time(self, hook, event)
+                else:
+                    self.assertEqual((0, "", ""), judged_in_time(self, hook, event))
+
     def test_a_cache_of_one_verdict_does_not_reach_the_next(self):
         # `TEMP` read once and kept would admit the second event as it did the first.
         hook = AWriteIntoWhatTheTargetDenies.hook_denying(self, ".claude/**")
@@ -4021,10 +4155,7 @@ class AWriteIntoWhatTheTargetDenies(unittest.TestCase):
         # A `/dispatch` executor runs this suite with the variable set, which only `env` may set here.
         environment = {**{name: value for name, value in os.environ.items() if name != "HARNESS_DISPATCHED"},
                        **(env or {})}
-        started = time.monotonic()
-        status, stdout, stderr = judged_in_process(hook, event, env=environment)
-        if time.monotonic() - started > HOOK_TIMEOUT:
-            self.fail(f"no verdict within {HOOK_TIMEOUT}s: {command[:80]!r}")
+        status, stdout, stderr = judged_in_time(self, hook, event, env=environment)
         self.assertEqual(0, status, stderr)
         if not stdout.strip():
             return None

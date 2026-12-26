@@ -38,6 +38,8 @@ PAYLOAD_TREE_READERS = (
             "test_sweep_slices.TheCheckout",
             "test_sweep_slices.TheCheckoutReadsEachFileOnce")),
     (".claude/scripts/test_*.py", ("test_suite_select.TheTablesNameWhatTheSuitesHold",)),
+    ("**/test_*.py", ("test_ci_suites",)),
+    (".github/workflows/*", ("test_ci_suites",)),
     ("**/.gitignore", ("test_root_ignore_covers_nested",)),
     ("**/*.py", ("test_python_hygiene", "test_ship_sync.TheSyncRow")),
     (".claude/commands/*.md", (
@@ -52,7 +54,8 @@ PAYLOAD_TREE_READERS = (
     (".claude/agents/*.md", ("test_command_grants",)),
     ("docs/commands/*.md", ("test_command_runbooks.EachSplitCommandHasBothHalves",)),
     (".claude/scripts/*.sh", ("test_git_rebase_onto_main.TheArgumentGuardsEachHaveTheirOwnCase",
-                              "test_here_string_band")),
+                              "test_gh_limit.TheShellReadsTheSame", "test_here_string_band",
+                              "test_step6_reads.EveryHelperOfStep6")),
     (".claude/scripts/pr-*.sh", ("test_pr_helpers.NoCommandReadsAPullRequestFeedUnfiltered",
                                  "test_pr_helpers.AStalledGhReadEndsAtTheBound")),
     (".claude/hooks/*.sh", ("test_here_string_band",)),
