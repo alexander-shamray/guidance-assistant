@@ -1,5 +1,5 @@
 {
-  "harness_commit": "e6a75921894dd1df19403aeb3988968b5ca53462",
+  "harness_commit": "54ba37bdc7e4d064398e9bd3c35474ac4c4c3a49",
   "files": {
     ".claude/agents/branch-reviewer.md": "34e95769be8ef8585f15763518ef057fb76904eb7bb812ff603f6fd9d99d7ed5",
     ".claude/agents/bug-auditor.md": "6219201313c10252798ff249570298f4de6ad6a66690f3dc40510fd76859b4d7",
