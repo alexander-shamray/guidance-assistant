@@ -143,7 +143,10 @@ class TheGrantAndTheInvocationAgree(unittest.TestCase):
             self.assertTrue(line.startswith(MERGE_GRANT[:-2]), f"{line!r} is outside the grant, so it is denied")
 
     def test_the_helper_spells_one_merge_and_pins_its_method(self):
-        merges = [ln for ln in code_lines(MERGE_HELPER) if ln.startswith("gh pr merge")]
+        self.assertEqual([], [ln for ln in code_lines(MERGE_HELPER) if re.search(r"(?<![\w-])gh pr merge", ln)])
+        # Through gh-read-bound.sh's `gh_write`, which makes the call once.
+        merges = [ln.strip().replace("gh_write ", "gh ", 1) for ln in code_lines(MERGE_HELPER)
+                  if ln.strip().startswith("gh_write pr merge")]
         self.assertEqual(len(merges), 1, "one endpoint, one merge")
         self.assertEqual(METHOD_RE.findall(merges[0]), ["--rebase"])
         self.assertIn('--match-head-commit "$oid"', merges[0])
@@ -234,10 +237,10 @@ class TheCiWaitIsCheap(unittest.TestCase):
     """Off a terminal `gh pr checks --watch` reprints the table on every read, all of it read at the wake."""
 
     def test_the_runbooks_one_wait_is_the_helper_that_prints_its_list_once(self):
-        waits = re.findall(r"^\s*\S.*pr[- ]checks.*--watch.*$", SHIP.read_text(encoding="utf-8").split("```bash", 1)[1],
+        waits = re.findall(r"^\s*\S.*pr[- ]checks.*--(?:watch|rerun).*$", SHIP.read_text(encoding="utf-8").split("```bash", 1)[1],
                            re.M)
         spelled = [wait.strip() for wait in waits if wait.strip().startswith(("bash ", "gh "))]
-        self.assertEqual(["bash .claude/scripts/pr-checks.sh <n> --watch   # exit 5 is a conflict"], spelled)
+        self.assertEqual(["bash .claude/scripts/pr-checks.sh <n> --rerun   # exit 5 is a conflict"], spelled)
 
     def test_the_argument_says_why(self):
         argument = (ROOT / "docs" / "commands" / "ship.md").read_text(encoding="utf-8")
