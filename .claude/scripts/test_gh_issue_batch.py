@@ -1,10 +1,11 @@
 """gh-issue-batch.sh: a low finding a pull request leaves open goes on its repository's one `Low findings batch`.
 
-A stub `gh` sits first on PATH for every case, so a check that regressed cannot touch a real issue; it answers the
-open list, the batch's body and the repository, and records each call and what it was handed on stdin.
+A stub `gh` first on PATH, so a check that regressed cannot touch a real issue, answers the open list, the batch's body
+and the repository, and records each call and its stdin. A stub `date` gives the script one day, whatever the clock.
 """
 
 import os
+import re
 import shutil
 import subprocess
 import tempfile
@@ -16,6 +17,7 @@ from pathlib import Path
 import dispatch_board
 from review_helpers import (
     BASH,
+    COMMANDS,
     issue_helpers,
     setUpModule,
 )
@@ -25,7 +27,8 @@ HERE_REPO = "someone/target"
 TITLE = "Low findings batch"
 HAND_TRAILER = "Filed by hand rather than by a sweep: no second auditor verified it at filing."
 ITEM = "`payload/a.sh:12` — left by #900, found by its review round 2: the loop reads one line too few. Fix: read to EOF."
-ADDED = f"{ITEM} (added {date.today().isoformat()})"
+DAY = date(2026, 11, 3)
+ADDED = f"{ITEM} (added {DAY.isoformat()})"
 
 
 class LowFindingsGoOnOneBatch(unittest.TestCase):
@@ -72,16 +75,20 @@ class LowFindingsGoOnOneBatch(unittest.TestCase):
             encoding="utf-8",
         )
         gh.chmod(0o755)
+        clock = d / "date"
+        clock.write_text(f'#!/usr/bin/env bash\n[ "$*" = +%F ] || exec /bin/date "$@"\necho {DAY.isoformat()}\n', encoding="utf-8")
+        clock.chmod(0o755)
 
     def tearDown(self):
         shutil.rmtree(self.dir, ignore_errors=True)
 
     def run_helper(self, *args, item=ITEM + "\n"):
         env = dict(os.environ)
-        env["PATH"] = self.dir + os.pathsep + env["PATH"]
         # A dispatched run places no task-list row, so the filing writes none here either.
         env["HARNESS_DISPATCHED"] = "1"
-        return subprocess.run([BASH, str(self.helper), *args], capture_output=True, text=True,
+        # First inside the shell: Git for Windows' `bin\bash.exe` puts its own `date` ahead of the PATH it inherits.
+        first = 'PATH="$(cd "$0" && pwd):$PATH"; exec bash "$@"'
+        return subprocess.run([BASH, "-c", first, self.dir, str(self.helper), *args], capture_output=True, text=True,
                               encoding="utf-8", input=item, env=env)
 
     def calls(self):
@@ -136,7 +143,7 @@ class LowFindingsGoOnOneBatch(unittest.TestCase):
         self.assertEqual(HAND_TRAILER, lines[-1])
         self.assertEqual(f"- [ ] {ADDED}", lines[-3])
         # The board reads the item back with the day it was added, which is what its three days count from.
-        self.assertEqual([date.today()], dispatch_board.batch_items(self.read("edited")))
+        self.assertEqual([DAY], dispatch_board.batch_items(self.read("edited")))
         self.assertEqual("- [x] `b.py:3` — left by #800, round 1. Fix: x.", lines[-4])
 
     def test_the_oldest_of_two_open_batches_takes_the_item(self):
@@ -173,6 +180,21 @@ class LowFindingsGoOnOneBatch(unittest.TestCase):
                 self.assertEqual(2, result.returncode, result.stderr)
                 self.assertIn(reason, result.stderr)
                 self.assertEqual([], self.calls())
+
+    def test_the_runbooks_citation_of_a_private_targets_sync_is_an_item_the_helper_takes(self):
+        # Worded with no number, the item was refused, so a finding from such a sync could not be filed as told.
+        text = " ".join((COMMANDS / "ship.md").read_text(encoding="utf-8").split())
+        cited = re.findall(r"a private target's sync[^);]*? from one", text)
+        self.assertEqual(2, len(cited), cited)
+        for form in cited:
+            with self.subTest(form=form):
+                form = form.removesuffix(" from one").removesuffix(" ``").replace("<n>", "150")
+                self.open_issues((31, TITLE), owner="alexander-shamray")
+                self.batch_body("[ ] `b.py:3` — left by #800. Fix: x.")
+                result = self.run_helper("harness", "harness",
+                                         item=f"`payload/a.sh:12` found by the review of {form}. Fix: x.\n")
+                self.assertEqual(0, result.returncode, result.stderr)
+                self.assertIn(f"of {form}. Fix: x.", self.read("edited"))
 
     def test_a_repository_or_area_outside_the_set_is_refused(self):
         for args in (("there", "harness"), ("here", "security"), ("harness",), ("here", "code", "x")):
