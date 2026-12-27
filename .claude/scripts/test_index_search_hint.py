@@ -17,7 +17,7 @@ import uuid
 from pathlib import Path
 from unittest import mock
 
-from review_helpers import python_as_py
+from review_helpers import hook_command, python_as_py
 
 SCRIPTS = Path(__file__).resolve().parent
 CLAUDE = SCRIPTS.parent
@@ -26,7 +26,7 @@ SETTINGS = CLAUDE / "settings.json"
 SKILL = CLAUDE / "skills" / "codebase-index" / "SKILL.md"
 EVENT = "PreToolUse"
 MATCHER = "Grep|Bash|PowerShell"
-COMMAND = 'bash "${CLAUDE_PROJECT_DIR}/.claude/hooks/hint-bound.sh" PreToolUse index-search-hint.py'
+COMMAND = hook_command("hint-bound.sh", "PreToolUse", "index-search-hint.py")
 
 # Each searches the tree for a named symbol, so a session's first is given the hint.
 SEARCHES = (
@@ -61,6 +61,15 @@ SEARCHES = (
     "git commit -m \"$(cat <<'EOF'\nbody\nEOF\n)\" && grep -rn ClaimAsync src",
     "# feed it with cat <<EOF\ngrep -rn ClaimAsync src",
     "cat <<'A' <<'B'\nA body\nA\nB body\nB\ngrep -rn ClaimAsync src",
+    # A `#` in a parameter expansion opens no comment, and one behind it or in a substitution it holds does.
+    "x=${x%% #*}; grep -rn ClaimAsync src",
+    'x="${x%% #*}"; grep -rn ClaimAsync src',
+    'x="${x%" #"*}"; grep -rn ClaimAsync src',
+    "x=${x:-${y%% #*}}; grep -rn ClaimAsync src",
+    "x=${x/(/ #}; grep -rn ClaimAsync src",
+    "x=${x%%)}; echo $x # it's\ngrep -rn ClaimAsync src",
+    "echo ${x%% #*} # it's\ngrep -rn ClaimAsync src",
+    "x=${x:-$(date # it's\n)}; grep -rn ClaimAsync src",
 )
 
 # Each searches the tree for text, which grep lists whole and the index does not.
@@ -109,6 +118,7 @@ NOT_SEARCHES = (
     "rg ClaimAsync .claude/settings.json",
     "grep -rn ClaimAsync .claude/settings.json .claude/hooks/index-search-hint.py",
     "echo grep -r Foo .",
+    "echo ${x%% #*} # ; grep -rn Foo src",
     "git commit -F - <<'EOF'\ngrep -rn Foo src\nEOF",
     "cat <<-EOF > notes.txt\n\tgrep -rn Foo src\n\tEOF",
     "cat <<'A' <<'B'\nA body\nA\ngrep -rn Foo src\nB",
