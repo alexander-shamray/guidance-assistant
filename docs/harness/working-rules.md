@@ -58,6 +58,11 @@ reason and its limits.
   block makes the pull request own all of it. It reads committed state:
   run it after the commit, and amend the unpushed commit if it finds a
   block over its limit.
+- **A list is on one line or has one line for each element**, in C#,
+  TypeScript and Python: `docs/harness/list-shape.md` owns the rule and
+  `.github/list-shape-gate/` judges each list a pull request touches, whole.
+  Its `--fix` rewrites them, so run that before the commit rather than
+  laying a list out again by hand.
 
 ## Pull requests
 
@@ -295,8 +300,8 @@ keeping the guide's *Comments* rules be reworded, completed or expanded.
 - **A check red on a pull request that touched none of it belongs to
   `main`**, whether or not `main` ran red: a fix can land before `main` runs
   again, and `closure-gate`, `comment-gate`, `commit-gate`,
-  `duplication-gate` and `harness-drift` run on `pull_request` alone, so
-  `main` never runs them.
+  `duplication-gate`, `harness-drift` and `list-shape-gate` run on
+  `pull_request` alone, so `main` never runs them.
   *None of it* means a fault outside what the pull request changed, so a
   gate's refusal of its own commits, body or added lines is its own to fix.
   A rerun comes first, and one that turns green is a flake, as above. Failing
@@ -336,6 +341,8 @@ keeping the guide's *Comments* rules be reworded, completed or expanded.
 - **Run the touched suites before each commit**: the suites whose text
   names a path the change touches. The full suite is CI's, and a green CI
   run is the full-suite evidence; say so rather than claim a local run.
+  Between review rounds a fix runs only what it reaches, and no round waits
+  for the checks (`docs/commands/ship.md`, *Between rounds*).
   A change to line endings or subprocess handling carries a
   Windows-shaped case in its own suite.
 - **A test that puts an executable on `PATH` writes both forms**: a
@@ -499,10 +506,10 @@ a person:
 
 **With a channel connected, the session runs its own script**
 (`.harness/agent-rules.md`, *Deciding and handing over*). It writes it under
-`artifacts/handoff/` and runs `bash artifacts/handoff/<script>` or `py -3.12
+`artifacts/handoff/` and runs `bash artifacts/handoff/<script>` or `py -3.14
 artifacts/handoff/<script>`. The base settings' `ask` rules cover those two
-spellings, and the same under `.claude/worktrees/<slug>/` from the main
-checkout, and nothing wider, so Claude Code prompts for each, under auto mode
+spellings, `py` with the version a move is leaving too, and the same under
+`.claude/worktrees/<slug>/` from the main checkout, and nothing wider, so Claude Code prompts for each, under auto mode
 too, where the classifier would otherwise decide it unasked; the Telegram
 channel relays that prompt to the owner with Allow and Deny
 (`claude/channel/permission`), where a `!` line could not be pasted. Allow is

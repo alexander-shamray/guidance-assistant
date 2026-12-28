@@ -8,6 +8,7 @@ import ast
 import importlib
 import importlib.util
 import json
+import os
 import re
 import sys
 import tempfile
@@ -54,9 +55,10 @@ def listing_units(text):
     """
     lines = text.splitlines()
     classes = [node for node in ast.parse(text).body if isinstance(node, ast.ClassDef)]
-    units = [(node.name if any(isinstance(item, ast.FunctionDef) and item.name.startswith("test")
-                               for item in node.body) else None,
-              "\n".join(lines[node.lineno - 1:node.end_lineno])) for node in classes]
+    units = [(
+        node.name if any(isinstance(item, ast.FunctionDef) and item.name.startswith("test")
+                         for item in node.body) else None,
+        "\n".join(lines[node.lineno - 1:node.end_lineno])) for node in classes]
     inside = {number for node in classes for number in range(node.lineno, node.end_lineno + 1)}
     units.append((None, "\n".join(line for number, line in enumerate(lines, 1) if number not in inside)))
     return units
@@ -81,11 +83,12 @@ def unplaced_listings(held, readers):
 
 
 # What every path selects: the suites that read the whole tracked tree.
-ANYWHERE = {"test_harness_denies.TheBaseDeniesAnEditOfTheGitDirectoryAlone",
-            "test_harness_denies.TheRepositoryTracksNoSymbolicLink",
-            "test_harness_legs.WhatTheDecisionLooksAtTests",
-            "test_sweep_slices.TheCheckout",
-            "test_sweep_slices.TheCheckoutReadsEachFileOnce"}
+ANYWHERE = {
+    "test_harness_denies.TheBaseDeniesAnEditOfTheGitDirectoryAlone",
+    "test_harness_denies.TheRepositoryTracksNoSymbolicLink",
+    "test_harness_legs.WhatTheDecisionLooksAtTests",
+    "test_sweep_slices.TheCheckout",
+    "test_sweep_slices.TheCheckoutReadsEachFileOnce"}
 
 
 def everywhere(_path):
@@ -147,11 +150,18 @@ class WhatAChangeSelects(unittest.TestCase):
     def test_a_helper_selects_the_suites_that_name_it_and_those_of_its_callers(self):
         chosen, why = self.select([".claude/scripts/leaf.sh"])
         self.assertIsNone(why)
-        self.assertEqual({"test_leaf", "test_caller", "test_here_string_band", "test_step6_reads.EveryHelperOfStep6",
-                          "test_private_names.EveryWriterRefusesTheName",
-                          "test_gh_limit.TheShellReadsTheSame",
-                          "test_git_rebase_onto_main.TheArgumentGuardsEachHaveTheirOwnCase",
-                          "test_pr_helpers.NoHelperNeedsBash4", "test_pick_python.NoOtherCopy"} | ANYWHERE, chosen)
+        self.assertEqual(
+            {
+                "test_leaf",
+                "test_caller",
+                "test_here_string_band",
+                "test_step6_reads.EveryHelperOfStep6",
+                "test_private_names.EveryWriterRefusesTheName",
+                "test_gh_limit.TheShellReadsTheSame",
+                "test_git_rebase_onto_main.TheArgumentGuardsEachHaveTheirOwnCase",
+                "test_pr_helpers.NoHelperNeedsBash4",
+                "test_pick_python.NoOtherCopy"} | ANYWHERE,
+            chosen)
 
     def test_a_python_module_is_named_by_its_import(self):
         chosen, _ = self.select([".claude/scripts/lib_mod.py"])
@@ -162,9 +172,23 @@ class WhatAChangeSelects(unittest.TestCase):
         # The table check among them, since a listing added to a suite is what it exists to catch.
         chosen, why = self.select([".claude/scripts/test_other.py"])
         self.assertIsNone(why)
-        self.assertEqual({"test_other", "test_ci_suites", "test_python_hygiene", "test_ship_sync.TheSyncRow",
-                          "test_pr_helpers.NoHelperNeedsBash4", "test_suite_select.TheTablesNameWhatTheSuitesHold"}
-                         | ANYWHERE, chosen)
+        self.assertEqual(
+            {
+                "test_other",
+                "test_ci_suites",
+                "test_python_hygiene",
+                "test_ship_sync.TheSyncRow",
+                "test_pr_helpers.NoHelperNeedsBash4",
+                "test_suite_select.TheTablesNameWhatTheSuitesHold",
+                "test_suite_side.WhatTestsWindowsStaysThere"}
+            | ANYWHERE,
+            chosen)
+
+    def test_a_changed_suite_selects_the_suites_that_import_it(self):
+        self.modules["test_borrower"] = "from test_leaf import Fixture\n"
+        chosen, _ = self.select([".claude/scripts/test_leaf.py"])
+        self.assertLessEqual({"test_leaf", "test_borrower"}, chosen)
+        self.assertNotIn("test_caller", chosen)
 
     def test_a_path_outside_the_reach_selects_only_what_reads_every_path(self):
         self.assertEqual((ANYWHERE, None), self.select(["src/Product/Thing.cs"], reach=nowhere))
@@ -199,12 +223,17 @@ class WhatAChangeSelects(unittest.TestCase):
 
     def config(self, keys, paths=(".harness/config.json",)):
         """What a change of the config that moves `keys` selects, and what is nearest it."""
-        for path, text in {".claude/scripts/steps.sh": "jq '.runner_steps[]' .harness/config.json\n",
-                           ".claude/scripts/tasks.py": 'LIST = read(".harness/config.json")["task_list"]\n'}.items():
+        for path, text in {
+            ".claude/scripts/steps.sh": "jq '.runner_steps[]' .harness/config.json\n",
+            ".claude/scripts/tasks.py": 'LIST = read(".harness/config.json")["task_list"]\n'
+        }.items():
             (self.root / path).write_text(text, encoding="utf-8")
             self.code.append(path)
-        self.modules |= {"test_steps": 'HELPER = SCRIPTS / "steps.sh"\n', "test_named": 'KEPT = {"runner_steps": []}\n',
-                         "test_tasks": "import tasks\n", "test_any": 'CONFIG = ".harness/config.json"\n'}
+        self.modules |= {
+            "test_steps": 'HELPER = SCRIPTS / "steps.sh"\n',
+            "test_named": 'KEPT = {"runner_steps": []}\n',
+            "test_tasks": "import tasks\n",
+            "test_any": 'CONFIG = ".harness/config.json"\n'}
         chosen, why = select_mod.select(list(paths), self.modules, self.root, everywhere, self.code, keys)
         return chosen, why, select_mod.near(paths, self.modules, keys)
 
@@ -234,11 +263,21 @@ class WhatAChangeSelects(unittest.TestCase):
         self.assertEqual({"test_any"} | ANYWHERE, near)
 
     def test_a_path_suites_elsewhere_test_is_placed_by_them(self):
-        chosen, why = select_mod.select(["viewer/page.html"], self.modules, self.root, everywhere, self.code,
-                                        placed={"viewer/page.html": {"viewer/test_page.py"}})
+        chosen, why = select_mod.select(
+            ["viewer/page.html"],
+            self.modules,
+            self.root,
+            everywhere,
+            self.code,
+            placed={"viewer/page.html": {"viewer/test_page.py"}})
         self.assertEqual((ANYWHERE, None), (chosen, why))
-        both, _ = select_mod.select(["viewer/page.html", ".claude/scripts/lib_mod.py"], self.modules, self.root,
-                                    everywhere, self.code, placed={"viewer/page.html": {"viewer/test_page.py"}})
+        both, _ = select_mod.select(
+            ["viewer/page.html", ".claude/scripts/lib_mod.py"],
+            self.modules,
+            self.root,
+            everywhere,
+            self.code,
+            placed={"viewer/page.html": {"viewer/test_page.py"}})
         self.assertIn("test_user", both)
         self.assertNotIn("test_leaf", both)
 
@@ -248,8 +287,9 @@ class WhatAChangeSelects(unittest.TestCase):
         self.assertNotIn("test_caller", near)
 
     def test_a_suite_named_for_a_changed_file_is_its_own(self):
-        self.assertLessEqual({"test_git_branch_drop", "test_other"},
-                             select_mod.own([".claude/scripts/git-branch-drop.sh", ".claude/scripts/test_other.py"]))
+        self.assertLessEqual(
+            {"test_git_branch_drop", "test_other"},
+            select_mod.own([".claude/scripts/git-branch-drop.sh", ".claude/scripts/test_other.py"]))
 
 
 class AnIdIsChosenByItsModuleOrClass(unittest.TestCase):
@@ -319,13 +359,27 @@ class TheTablesNameWhatTheSuitesHold(unittest.TestCase):
         self.assertEqual(["test_e"], unplaced_listings(mixin, set()))
 
     def test_the_pattern_finds_each_listing_spelling_and_no_fixture_read(self):
-        found = ['sorted(COMMANDS.glob("*.md"))', "(root / tree).rglob(", 'SKILL_DIR.rglob("*.md")',
-                 'Path(__file__).parent.glob("*.py")', 'self.source.glob("run-guard.*")',
-                 'self.LAUNCHER.parent.glob("x")', '["git", "ls-files"]', '[GIT, "ls-files", "-s"]',
-                 'sorted(PAYLOAD.rglob("*.md"))', "(CLAUDE / \"hooks\").iterdir()", 'REPO_TREE.glob("*")']
-        missed = ['(self.root / "system-temp").iterdir()', "self.dir.iterdir()", '"git ls-files -s"',
-                  "os.listdir(directory)", "(worktree / CACHE).iterdir()", "self.cache.iterdir()",
-                  "box.cache.iterdir()", "run_path.iterdir()"]
+        found = [
+            'sorted(COMMANDS.glob("*.md"))',
+            "(root / tree).rglob(",
+            'SKILL_DIR.rglob("*.md")',
+            'Path(__file__).parent.glob("*.py")',
+            'self.source.glob("run-guard.*")',
+            'self.LAUNCHER.parent.glob("x")',
+            '["git", "ls-files"]',
+            '[GIT, "ls-files", "-s"]',
+            'sorted(PAYLOAD.rglob("*.md"))',
+            "(CLAUDE / \"hooks\").iterdir()",
+            'REPO_TREE.glob("*")']
+        missed = [
+            '(self.root / "system-temp").iterdir()',
+            "self.dir.iterdir()",
+            '"git ls-files -s"',
+            "os.listdir(directory)",
+            "(worktree / CACHE).iterdir()",
+            "self.cache.iterdir()",
+            "box.cache.iterdir()",
+            "run_path.iterdir()"]
         for text in found:
             with self.subTest(text=text):
                 self.assertRegex(text, LISTING)
@@ -386,13 +440,15 @@ class ATargetNamesItsOwnListings(unittest.TestCase):
 
     def test_a_misshapen_declaration_is_refused_rather_than_read(self):
         # A bare string selector would iterate as its characters and select nothing a reader could see.
-        for source in ('TREE_READERS = (("**", "test_own"),)\n',
-                       'TREE_READERS = [("**", ("test_own",))]\n',
-                       'TREE_READERS = (("**", ()),)\n',
-                       'TREE_READERS = (("", ("test_own",)),)\n',
-                       'TREE_READERS = (("**", ("own",)),)\n',
-                       'TREE_READERS = (("**", ("test_own",), "extra"),)\n',
-                       'TREE_READERS = {"**": ("test_own",)}\n'):
+        for source in (
+            'TREE_READERS = (("**", "test_own"),)\n',
+            'TREE_READERS = [("**", ("test_own",))]\n',
+            'TREE_READERS = (("**", ()),)\n',
+            'TREE_READERS = (("", ("test_own",)),)\n',
+            'TREE_READERS = (("**", ("own",)),)\n',
+            'TREE_READERS = (("**", ("test_own",), "extra"),)\n',
+            'TREE_READERS = {"**": ("test_own",)}\n'
+        ):
             with self.subTest(source=source):
                 with self.assertRaises(TypeError):
                     select_mod.local_tree_readers(self.module(source))
@@ -413,16 +469,107 @@ echo c > committed.txt && git add -A && git commit -qm work
 class TheChangeIsReadAgainstTheBase(unittest.TestCase):
 
     def test_commits_edits_and_untracked_files_are_all_the_change(self):
-        work = Path(copy_template(self, fixture_template(BUILD, "R", GIT_CONFIG_GLOBAL="/dev/null",
-                                                         GIT_CONFIG_NOSYSTEM="1"))) / "work"
+        work = Path(copy_template(
+            self,
+            fixture_template(BUILD, "R", GIT_CONFIG_GLOBAL="/dev/null", GIT_CONFIG_NOSYSTEM="1"))) / "work"
         (work / "edited.txt").write_text("changed\n", encoding="utf-8")
         (work / "new.txt").write_text("new\n", encoding="utf-8")
         self.assertEqual(["committed.txt", "edited.txt", "new.txt"], select_mod.changed(work, "base"))
 
     def test_a_base_that_does_not_resolve_is_unread(self):
-        work = Path(copy_template(self, fixture_template(BUILD, "R", GIT_CONFIG_GLOBAL="/dev/null",
-                                                         GIT_CONFIG_NOSYSTEM="1"))) / "work"
+        work = Path(copy_template(
+            self,
+            fixture_template(BUILD, "R", GIT_CONFIG_GLOBAL="/dev/null", GIT_CONFIG_NOSYSTEM="1"))) / "work"
         self.assertIsNone(select_mod.changed(work, "no-such-base"))
+
+
+class TheTreeIsNamedByWhatTheFilesHold(unittest.TestCase):
+
+    def setUp(self):
+        self.work = Path(copy_template(
+            self,
+            fixture_template(BUILD, "R", GIT_CONFIG_GLOBAL="/dev/null", GIT_CONFIG_NOSYSTEM="1"))) / "work"
+
+    def git(self, *args):
+        done = select_mod._git(self.work, *args)
+        self.assertIsNotNone(done, args)
+        return done.strip()
+
+    def tree(self):
+        return select_mod.standing(self.work, "base")["tree"]
+
+    def test_an_edit_a_new_file_and_a_removal_each_make_another_tree_and_leave_the_index_alone(self):
+        seen = [self.tree()]
+        self.assertEqual(self.git("rev-parse", "HEAD^{tree}"), seen[0])
+        (self.work / "edited.txt").write_text("changed\n", encoding="utf-8")
+        seen.append(self.tree())
+        (self.work / "new.txt").write_text("new\n", encoding="utf-8")
+        seen.append(self.tree())
+        (self.work / "kept.txt").unlink()
+        seen.append(self.tree())
+        self.assertEqual(4, len(set(seen)))
+        self.assertEqual("", self.git("diff", "--cached", "--name-only"))
+        self.assertEqual(["edited.txt"], select_mod.since(seen[0], seen[1], self.work))
+        self.assertEqual(["kept.txt", "new.txt"], select_mod.since(seen[1], seen[3], self.work))
+
+    def test_a_commit_of_what_was_there_keeps_the_tree(self):
+        (self.work / "new.txt").write_text("new\n", encoding="utf-8")
+        before = select_mod.standing(self.work, "base")
+        self.git("add", "-A")
+        self.git("commit", "-qm", "new")
+        self.assertEqual(before, select_mod.standing(self.work, "base"))
+
+    def test_an_edit_of_the_same_size_in_the_tick_of_the_index_is_seen(self):
+        path, tick = self.work / "same.txt", (1_700_000_000, 1_700_000_000)
+        path.write_bytes(b"one\n")
+        os.utime(path, tick)
+        self.git("add", "same.txt")
+        os.utime(self.git("rev-parse", "--path-format=absolute", "--git-path", "index"), tick)
+        before = self.tree()
+        path.write_bytes(b"two\n")
+        os.utime(path, tick)
+        self.assertNotEqual(before, self.tree())
+
+    def test_what_git_cannot_say_is_unread(self):
+        self.assertIsNone(select_mod.standing(self.work, "no-such-base"))
+        self.assertIsNone(select_mod.since("0" * 40, self.tree(), self.work))
+
+
+class TheLastGreenRunIsOneOfThisChange(unittest.TestCase):
+
+    NOW = {"repository": "r", "branch": "b", "fork": "f", "host": "h", "python": "3", "tree": "t2"}
+
+    def last(self, *runs, modes=("whole", "selective")):
+        return select_mod.last_green(
+            [{**self.NOW, "mode": "selective", "exit": 0, **run} for run in runs],
+            self.NOW,
+            modes)
+
+    def test_the_newest_green_is_taken_and_a_red_over_another_tree_leaves_it(self):
+        self.assertEqual("t1", self.last({"tree": "t0"}, {"tree": "t1"}, {"tree": "t2", "exit": 1})["tree"])
+
+    def test_a_tree_a_later_run_failed_on_is_green_no_more(self):
+        self.assertEqual("t0", self.last({"tree": "t0"}, {"tree": "t2"}, {"tree": "t2", "exit": 1})["tree"])
+        self.assertEqual("t2", self.last({"tree": "t2", "exit": 1}, {"tree": "t2"})["tree"])
+
+    def test_a_selection_clears_no_red_of_a_whole_run(self):
+        red = {"tree": "t2", "mode": "whole", "exit": 1}
+        self.assertIsNone(self.last(red, {"tree": "t2"}))
+        self.assertEqual("t1", self.last({"tree": "t1"}, red, {"tree": "t2"}, {"tree": "t3"})["tree"])
+        whole = {"tree": "t2", "mode": "whole"}
+        self.assertEqual("t2", self.last(red, whole)["tree"])
+        self.assertEqual("t3", self.last(red, whole, {"tree": "t3"})["tree"])
+
+    def test_a_run_of_anything_else_says_nothing_here(self):
+        for key in select_mod.SAME:
+            with self.subTest(key=key):
+                self.assertIsNone(self.last({key: "other"}))
+        self.assertIsNone(self.last({"tree": None}))
+        self.assertIsNone(self.last({"mode": "slice 1/2"}))
+
+    def test_the_whole_suite_rests_on_a_whole_run_alone(self):
+        self.assertIsNone(self.last({}, modes=("whole",)))
+        self.assertEqual("whole in Ubuntu", self.last({"mode": "whole in Ubuntu"}, modes=("whole",))["mode"])
 
 
 # A target whose config names `viewer/` as its own, with a suite over a page only another file there reads.
@@ -449,8 +596,9 @@ git add -A && git commit -qm base
 class WhatIsReadFromTheTarget(unittest.TestCase):
 
     def setUp(self):
-        self.work = Path(copy_template(self, fixture_template(TARGET, "R", GIT_CONFIG_GLOBAL="/dev/null",
-                                                              GIT_CONFIG_NOSYSTEM="1"))) / "work"
+        self.work = Path(copy_template(
+            self,
+            fixture_template(TARGET, "R", GIT_CONFIG_GLOBAL="/dev/null", GIT_CONFIG_NOSYSTEM="1"))) / "work"
 
     def keys(self, text):
         (self.work / ".harness/config.json").write_text(text, encoding="utf-8")
@@ -459,9 +607,17 @@ class WhatIsReadFromTheTarget(unittest.TestCase):
     def test_the_keys_added_removed_and_changed_are_the_changed_ones(self):
         config = json.loads((self.work / ".harness/config.json").read_text(encoding="utf-8"))
         self.assertEqual({"runner_steps"}, self.keys(json.dumps({**config, "runner_steps": ["a", "b"]}, indent=4)))
-        self.assertEqual({"runner_steps", "private"},
-                         self.keys(json.dumps({"local": config["local"], "private": None})))
+        self.assertEqual(
+            {"runner_steps", "private"},
+            self.keys(json.dumps({"local": config["local"], "private": None})))
         self.assertEqual(set(), self.keys(json.dumps(config, indent=4)))
+
+    def test_the_keys_are_read_against_an_earlier_tree_where_one_is_given(self):
+        config = json.loads((self.work / ".harness/config.json").read_text(encoding="utf-8"))
+        self.keys(json.dumps({**config, "private": None}))
+        tree = select_mod.standing(self.work, "base")["tree"]
+        self.keys(json.dumps({**config, "private": None, "runner_steps": []}))
+        self.assertEqual({"runner_steps"}, select_mod.config_keys(self.work, tree=tree))
 
     def test_a_config_that_is_no_object_on_either_side_has_no_keys_to_go_by(self):
         for text in ("{", "[]"):
@@ -471,14 +627,18 @@ class WhatIsReadFromTheTarget(unittest.TestCase):
 
     def test_the_targets_own_suites_outside_are_found_and_no_other(self):
         (self.work / "viewer/test_new.py").write_text("", encoding="utf-8")
-        self.assertEqual({"viewer/test_serve.py", "viewer/test_else.py", "viewer/test_new.py"},
-                         set(select_mod.outside_suites(self.work)))
+        self.assertEqual(
+            {"viewer/test_serve.py", "viewer/test_else.py", "viewer/test_new.py"},
+            set(select_mod.outside_suites(self.work)))
 
     def test_a_path_is_tested_by_the_suites_beside_it_that_reach_it(self):
         suites = select_mod.outside_suites(self.work)
-        self.assertEqual({"viewer/page.html": {"viewer/test_serve.py"}, "viewer/test_else.py": {"viewer/test_else.py"}},
-                         select_mod.outside(["viewer/page.html", "viewer/test_else.py", "viewer/lone.txt",
-                                             "other/page.html", "README.md"], suites, self.work))
+        self.assertEqual(
+            {"viewer/page.html": {"viewer/test_serve.py"}, "viewer/test_else.py": {"viewer/test_else.py"}},
+            select_mod.outside(
+                ["viewer/page.html", "viewer/test_else.py", "viewer/lone.txt", "other/page.html", "README.md"],
+                suites,
+                self.work))
 
 
 if __name__ == "__main__":

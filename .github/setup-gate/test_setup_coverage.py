@@ -29,8 +29,9 @@ class ShellTests(unittest.TestCase):
         self.assertEqual(commands(script), {"gh"})
 
     def test_the_program_a_runner_starts_is_read_past_its_options(self) -> None:
-        self.assertEqual(commands("timeout 30 git fetch\nxargs -n 1 rm\nsudo -E apt install x\ncommand -v jq\n"),
-                         {"timeout", "git", "xargs", "rm", "sudo", "apt", "jq"})
+        self.assertEqual(
+            commands("timeout 30 git fetch\nxargs -n 1 rm\nsudo -E apt install x\ncommand -v jq\n"),
+            {"timeout", "git", "xargs", "rm", "sudo", "apt", "jq"})
 
     def test_quoted_text_comments_heredocs_and_arithmetic_start_nothing(self) -> None:
         script = ("# grep here is prose\necho 'sed -n 1p' \"awk is quoted\"\ncat <<'EOF'\nnot a; command\nEOF\n"
@@ -64,8 +65,9 @@ class WorkflowTests(unittest.TestCase):
                 "      - name: Two\n        shell: pwsh\n        run: Get-Item x; gh pr list\n"
                 "      - name: Three\n        run: |\n          jq . f\n          echo \"${{ github.sha }}\"\n"
                 "      - run: 'tee out'\n        shell: bash\n")
-        self.assertEqual(setup_coverage.workflow_scripts(text),
-                         ["git status", "          jq . f\n          echo \"${{ github.sha }}\"", "tee out"])
+        self.assertEqual(
+            setup_coverage.workflow_scripts(text),
+            ["git status", "          jq . f\n          echo \"${{ github.sha }}\"", "tee out"])
 
     def test_a_default_shell_decides_a_step_that_names_none(self) -> None:
         text = ("defaults:\n  run:\n    shell: pwsh\njobs:\n  a:\n    steps:\n      - run: Get-Item x\n"
@@ -99,12 +101,15 @@ class Repository(unittest.TestCase):
         self.write("scripts/run.sh", "#!/usr/bin/env bash\ngit status\nhelper() { :; }\nhelper\n")
         self.write("scripts/lib.sh", "shared() {\n  :\n}\n")
         self.write("scripts/use.sh", "shared\n")
-        self.write("hooks/guard", "#!/bin/sh\npython3.12 -c pass\n")
+        self.write("hooks/guard", "#!/bin/sh\npython3.14 -c pass\n")
         self.write("notes/plain", "docker is mentioned in prose\n")
         self.write("tool.py", 'import subprocess\nsubprocess.run(["gh", "pr", "view"])\nshutil.which("brew")\n')
         self.write(".github/workflows/ci.yml", "jobs:\n  a:\n    steps:\n      - run: jq . x\n")
-        self.write("web/package.json", json.dumps({"scripts": {"lint": "eslint . && npm test", "fmt": "prettier"},
-                                                   "devDependencies": {"eslint": "9", "@scope/prettier": "3"}}))
+        self.write(
+            "web/package.json",
+            json.dumps({
+                "scripts": {"lint": "eslint . && npm test", "fmt": "prettier"},
+                "devDependencies": {"eslint": "9", "@scope/prettier": "3"}}))
         self.write("node_modules/dep/run.sh", "unlisted\n")
 
     def write(self, rel: str, text: str) -> None:
@@ -123,7 +128,7 @@ class Repository(unittest.TestCase):
 
     def test_every_kind_of_script_is_read_and_functions_and_installed_packages_are_not_programs(self) -> None:
         found = setup_coverage.programs(self.root)
-        self.assertEqual(sorted(found), ["brew", "gh", "git", "jq", "npm", "python3.12"])
+        self.assertEqual(sorted(found), ["brew", "gh", "git", "jq", "npm", "python3.14"])
         self.assertEqual(found["gh"], ["tool.py"])
         self.assertEqual(found["npm"], ["web/package.json"])
 
@@ -133,7 +138,7 @@ class Repository(unittest.TestCase):
         self.assertIn("`gh` runs in tool.py", out)
         self.assertIn("`jq` runs in .github/workflows/ci.yml", out)
         self.assertNotIn("`git`", out, "a tool's key covers its program")
-        self.assertNotIn("`python3.12`", out, "a check's program is covered")
+        self.assertNotIn("`python3.14`", out, "a check's program is covered")
 
     def test_provides_and_not_programs_cover_the_rest(self) -> None:
         self.body["tools"]["git"]["provides"] = ["gh", "jq"]
@@ -142,8 +147,9 @@ class Repository(unittest.TestCase):
         self.assertEqual(self.main(), (0, ""))
 
     def test_a_file_the_harness_sync_manages_is_not_this_repository_s_to_document(self) -> None:
-        self.write(".harness/manifest.json", json.dumps({"harness_commit": "0" * 40,
-                                                         "files": {"tool.py": "0" * 64, "web/package.json": "0" * 64}}))
+        self.write(
+            ".harness/manifest.json",
+            json.dumps({"harness_commit": "0" * 40, "files": {"tool.py": "0" * 64, "web/package.json": "0" * 64}}))
         found = setup_coverage.programs(self.root)
         self.assertNotIn("gh", found)
         self.assertNotIn("npm", found)
