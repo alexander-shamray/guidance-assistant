@@ -54,11 +54,13 @@ BLOCK_BREAK = re.compile(r"\n[^\S\n]*\n|\n(?=[ \t]*(?:(?:[-*+]|\d{1,9}[.)]|#{1,6
 # An issue in Depends on is written #n, after n, waits on n or n's; a bare number is a count, not an issue.
 # Without a # it takes two digits, so a count of 3 is none; after an explicit # one digit names an issue.
 # A #n written straight after a name is another repository's, `FOREIGN_REF`'s to read or left as text, and the far end
-# of a range, `#n-#m`, is left as text too, since its two ends are not every issue it names.
+# of a range, `#n-#m`, is left as text too, since its two ends are not every issue it names. Only a bare number may be
+# a length of time, whose unit is a whole word: `after 71 Minimal` names an issue.
 ISSUE_REF = re.compile(
-    r"(?:(?<![\w-])#(\d{1,6})|\b(?:after|waits on|wait on|waiting on|blocked by)\s+#?(\d{2,6}))\b"
-    r"(?!\s*(?:day|week|hour|month|min))"
-    r"|(?<![\w/#-])(\d{2,6})'s\b", re.IGNORECASE)
+    r"(?:(?<![\w-])#(\d{1,6})|\b(?:after|waits on|wait on|waiting on|blocked by)\s+"
+    r"(?:#(\d{2,6})|(\d{2,6})\b(?!\s*(?:days?|weeks?|hours?|months?|min(?:ute)?s?)\b)))\b"
+    r"|(?<![\w/#-])(\d{2,6})'s\b",
+    re.IGNORECASE)
 # The one form of another repository's issue the board reads. A range or a `/#m` after it is no such form, since what
 # follows may be that repository's too, and so stays text.
 FOREIGN_REF = re.compile(r"(?<![\w./-])([A-Za-z0-9][A-Za-z0-9-]*/[\w.-]+)#(\d{1,6})(?![\w/-])", re.ASCII)
@@ -79,9 +81,16 @@ PLACED = ("task", "labels", "depends", "model", "conflicts")
 BRANCH_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._/()-]*")
 CHILD_TIMEOUT = 120
 # The helpers that only read GitHub, so a failure on GitHub's side may be read again; a helper that writes never is.
-READ_HELPERS = frozenset({"gh-issue-text.sh", "gh-issue-list.sh", "gh-issue-state.sh", "gh-issue-owned.sh",
-                          "gh-issue-closed.sh", "gh-issue-depends.sh", "pr-for-branch.sh", "pr-state.sh",
-                          "pr-closure-input.sh"})
+READ_HELPERS = frozenset({
+    "gh-issue-text.sh",
+    "gh-issue-list.sh",
+    "gh-issue-state.sh",
+    "gh-issue-owned.sh",
+    "gh-issue-closed.sh",
+    "gh-issue-depends.sh",
+    "pr-for-branch.sh",
+    "pr-state.sh",
+    "pr-closure-input.sh"})
 # GitHub answering 5xx, as gh words it for REST and for GraphQL, or a connection that dropped; such a read is made again
 # after each pause here. The words are gh-read-bound.sh's DROPPED, which a test holds equal.
 GITHUB_DROPPED = re.compile(
@@ -112,6 +121,10 @@ def __getattr__(name):
 
 class Refusal(Exception):
     pass
+
+
+class Unanswered(Refusal):
+    """A child that never answered, timed out or not started, which says nothing of what it was asked."""
 
 
 class GitHubDown(Refusal):
@@ -500,7 +513,9 @@ def _firm(cell):
         paths = [word for word in words if extract_paths(f"`{word}`")]
         ids = [word for word in words if ROW_GROUP.fullmatch(word) or NUMBER.fullmatch(word)]
         return all(word in paths or word in ids or word.casefold() in SHARES for word in words) and bool(paths or not ids)
-    clauses = [text for text in re.split(r"\band with\b|\bconflicts with\b", cell) if not all(map(shares, text.split(";")))]
+    clauses = [text for text in re.split(r"\band with\b|\bconflicts with\b", cell) if not all(map(
+        shares,
+        text.split(";")))]
     return {name for text in clauses for name in (*ROW_GROUP.findall(text), *_numbers(text))}
 
 
@@ -521,14 +536,23 @@ def group_claim(group, bodies, own=frozenset(), alone=False):
         named |= set(ROW_GROUP.findall(row.cells[CONFLICTS])) - {group.id}
         issues |= _numbers(row.cells[CONFLICTS]) - own
         firm |= _firm(row.cells[CONFLICTS]) - own - {group.id}
-        names |= code_names(f"{row.cells[TASK]}\n\n{bodies.get(row.number, '')}")
+        body = part_text(bodies.get(row.number, ""))
+        names |= code_names(f"{row.cells[TASK]}\n\n{body}")
         if later:
             continue
-        paths |= extract_paths(row.cells[CONFLICTS])
         unknown = unknown or (row.number is not None and row.number not in bodies)
-        paths |= issue_paths(row.cells[TASK], bodies.get(row.number, ""))
-    return Claim(unshared(paths), frozenset(named), frozenset(issues), unknown or not paths or EVERYWHERE in paths,
-                 firm=frozenset(firm), names=frozenset(names), alone=alone)
+        paths |= issue_paths(row.cells[TASK], body)
+        # A batch's cell was written of the whole batch, or of a part landed since.
+        if not (is_batch(body) and extract_paths(body)):
+            paths |= extract_paths(row.cells[CONFLICTS])
+    return Claim(
+        unshared(paths),
+        frozenset(named),
+        frozenset(issues),
+        unknown or not paths or EVERYWHERE in paths,
+        firm=frozenset(firm),
+        names=frozenset(names),
+        alone=alone)
 
 
 def row_branch(row):
@@ -538,22 +562,44 @@ def row_branch(row):
     return token if BRANCH_NAME.fullmatch(token) else None
 
 
+# How a branch says its whole work is a document: `/branch` names one so, and no other kind of branch says it.
+DOCS_BRANCH = "docs/"
+
+
+def documents_alone(branch, paths):
+    """Whether a branch that changed `paths` is about documents and nothing more: it is named `docs/…` and each path is
+    under `docs/`, or a Markdown file outside `.claude/`, whose Markdown is commands. One that changed nothing yet has
+    only begun, so nothing says what it will hold."""
+    return bool(paths) and (branch or "").startswith(DOCS_BRANCH) and all(
+        f"{path}/".startswith("docs/") or path.endswith(".md") and ".claude" not in path.split("/") for path in paths)
+
+
 def in_progress_claim(row, bodies, branch_paths=frozenset()):
     # Another session's row often names no file; what its branch already changed is the best claim there is.
-    task, body = row.cells[TASK_AT["In progress"]], bodies.get(row.number, "")
+    task, body = row.cells[TASK_AT["In progress"]], part_text(bodies.get(row.number, ""))
     # Only an executor asks `held` before a file `issue_paths` leaves out, so another session's row claims every path.
     dispatched = row.cells[HEADERS["In progress"].index("State")].startswith("dispatched")
     paths = (issue_paths(task, body) if dispatched else extract_paths(task) | extract_paths(body)) | set(branch_paths)
     unknown = row.number is not None and row.number not in bodies
     if isinstance(branch_paths, Part):
         paths, unknown = branch_paths, EVERYWHERE in branch_paths
+    elif not dispatched and documents_alone(row_branch(row), branch_paths):
+        # Code its issue names is what the document is about, and a change to any ends this reading.
+        paths, unknown = frozenset(branch_paths) | {"docs"}, False
     left = unshared(paths)
     # Another session asks nothing, so where shared documents are all its row names, the rest of its work is unknown.
     unknown = unknown or not (paths if dispatched else left) or EVERYWHERE in paths
     issues = frozenset() if row.number is None else frozenset({row.number})
     ident = row.group or ""
-    return Claim(left, frozenset({ident} - {""}), issues, unknown, ident, firm=issues | ({ident} - {""}),
-                 names=code_names(f"{task}\n\n{body}"), alone=not dispatched)
+    return Claim(
+        left,
+        frozenset({ident} - {""}),
+        issues,
+        unknown,
+        ident,
+        firm=issues | ({ident} - {""}),
+        names=code_names(f"{task}\n\n{body}"),
+        alone=not dispatched)
 
 
 # The pull request body `/pr` writes in a checkout before it opens or edits the pull request.
@@ -561,6 +607,23 @@ PR_BODY = Path("artifacts") / "pr" / "body.md"
 TOUCH_ROW = re.compile(r"^\| *Touch set *\|(.*)$", re.MULTILINE)
 # A Touch set glob that ranges over the whole tree, as `*.md` does: a claim holding it overlaps every other.
 EVERYWHERE = ""
+
+
+def _touch_tokens(cell):
+    """The tokens of a Touch set cell in pr-locality.sh's grammar: in backticks or bare, parted by commas outside braces,
+    a reason in parentheses after a space left out, and a brace glob spelled out as each path it stands for."""
+    bare = re.sub(r"`[^`]+`|\s\((?:[^()]|\([^()]*\))*\)", " ", cell)
+    # A bare word holding neither is no path there, so it is prose.
+    tokens = [token for token in re.findall(r"(?:\{(?:[^{}]|\{[^{}]*\})*\}|[^,\s])+", bare)
+              if re.search(r"[/.]", token.rstrip("."))]
+    tokens += [token for span in re.findall(r"`([^`]+)`", cell) for token in span.split()]
+    while tokens:
+        token = tokens.pop()
+        group = re.search(r"\{([^{}]*)\}", token)
+        if group:
+            tokens += [token[:group.start()] + part + token[group.end():] for part in group[1].split(",")]
+        else:
+            yield token
 
 
 def touch_set(tree):
@@ -572,9 +635,9 @@ def touch_set(tree):
         return frozenset()
     found = set()
     for row in TOUCH_ROW.findall(_read(body)):
-        for piece in (piece for span in re.findall(r"`([^`]+)`", row) for piece in span.split()):
+        for piece in _touch_tokens(row):
             parts = _normalise(piece).split("/")
-            cut = next((i for i, part in enumerate(parts) if re.search(r"[*?\[]", part)), len(parts))
+            cut = next((i for i, part in enumerate(parts) if re.search(r"[*?\[{}]", part)), len(parts))
             found.add("/".join(parts[:cut]))
     return frozenset(found)
 
@@ -881,9 +944,12 @@ def runnable(group, owned, open_issues, today, berserk=False, kept=frozenset(), 
 BATCH_TITLE = "Low findings batch"
 BATCH_ITEMS = 5
 BATCH_DAYS = 3
+# The most open items one pull request takes, unless `.harness/config.json` sets its own under `batch_part`.
+BATCH_PART = 15
 # What opens the reason a batch is held for, by which `wake` tells it from a row's own.
 BATCH_HELD = "a low findings batch"
 OPEN_ITEM = re.compile(r"^[ \t]*[-*+][ \t]+\[ \][ \t]+(\S.*)$", re.MULTILINE)
+TICKED_ITEM = re.compile(r"^[ \t]*[-*+][ \t]+\[[xX]\][ \t]+\S", re.MULTILINE)
 # The date that helper ends an item on.
 ITEM_ADDED = re.compile(r"\(added (\d{4}-\d{2}-\d{2})\)\s*$")
 
@@ -898,6 +964,115 @@ def batch_items(text):
         except ValueError:
             days.append(None)
     return days
+
+
+# What `gh-issue-batch.sh tick` knows an item by where it opens on one.
+ITEM_KEY = re.compile(r"`?([\w./][^`\s]*:\d+)`?(?!\d)")
+
+
+def _item_key(item):
+    match = ITEM_KEY.match(item)
+    return match[1] if match else None
+
+
+def is_batch(text):
+    """Whether an issue's text, its title the first line, is the `Low findings batch`."""
+    return text.split("\n", 1)[0].strip() == BATCH_TITLE
+
+
+def part_size(root):
+    """The most items a part takes: `BATCH_PART`, or the target's own. One out of shape is the drift gate's to refuse."""
+    try:
+        own = json.loads(_read(Path(root) / ".harness" / "config.json")).get("batch_part")
+    except (Refusal, OSError, ValueError, AttributeError):
+        own = None
+    return own if type(own) is int and own > 0 else BATCH_PART
+
+
+def _above(paths):
+    """Every directory over a file of `paths`, so that how near two sets lie is one intersection however many files a
+    text names."""
+    parted = [path.split("/")[:-1][:SEGMENT_CAP] for path in paths]
+    return {"/".join(parts[:n]) for parts in parted for n in range(1, len(parts) + 1)}
+
+
+@functools.lru_cache(maxsize=64)
+def batch_part(text, size):
+    """(the open items of a batch's text one pull request takes, those it leaves), each in the text's order. A part
+    starts on the file most items name and grows by the item that shares a file with it and adds the fewest others;
+    where none shares one, it starts so again, on the nearest directory of files named as often. An item naming no
+    file comes after every one that does."""
+    items = tuple(item.rstrip() for item in OPEN_ITEM.findall(text))
+    files = [extract_paths(item) for item in items]
+    above = [_above(paths) for paths in files]
+    left, taken, held, near = list(range(len(items))), set(), set(), set()
+    while left and len(taken) < size:
+        named = collections.Counter(path for i in left for path in files[i])
+
+        def worth(i):
+            shares, new = bool(files[i] & held), -len(files[i] - held)
+            most = max((named[path] for path in files[i]), default=0)
+            deepest = max((each.count("/") + 1 for each in above[i] & near), default=0)
+            return (shares, new, most, -i) if shares else (shares, most, deepest, new, -i)
+        best = max(left, key=worth)
+        left.remove(best)
+        taken.add(best)
+        held |= files[best]
+        near |= above[best]
+    return tuple(items[i] for i in sorted(taken)), tuple(items[i] for i in left)
+
+
+def part_text(text):
+    """What of an issue's text its claim is read from: of a batch, the items its next pull request takes, and of any
+    other issue all of it. Each text a `TEXT_BREAK` joined has a part of its own, since an executor started on one."""
+    if not is_batch(text):
+        return text
+    parts = [(each, batch_part(each, part_size(ROOT))[0]) for each in text.split(TEXT_BREAK)]
+    return TEXT_BREAK.join("\n\n".join((BATCH_TITLE, *part)) if part else each for each, part in parts)
+
+
+def part_lines(number, text, size):
+    """What `batch` prints: the part's items whole, then the opening of each item left on a file of theirs, which one
+    fix may settle too, and each `file:line` that two open items open on, by which `tick` would settle both."""
+    if not is_batch(text):
+        raise Refusal(f"#{number} is not a `{BATCH_TITLE}`")
+    part, left = batch_part(text, size)
+    if not part:
+        return [f"#{number} holds no open item in its body: what the owner's comments hold is the part"]
+    held = frozenset().union(*map(extract_paths, part))
+    beside = [item for item in left if extract_paths(item) & held]
+    keys = collections.Counter(map(_item_key, (*part, *left)))
+    twice = sorted({key for item in (*part, *beside) if (key := _item_key(item)) and keys[key] > 1})
+    out = [f"part of #{number}: {len(part)} of {_items(len(part) + len(left))}, {len(left)} left for later parts"]
+    out += [f"- [ ] {item}" for item in part]
+    out += [f"tick by its whole line, since two open items open so: {key}" for key in twice]
+    if beside:
+        out += ["left on the same files, for a fix of the part that settles one too:"]
+        for item in beside:
+            key = _item_key(item)
+            if key is None or keys[key] > 1:
+                # Only its whole line ticks it, so it is printed as `tick` takes one.
+                out.append(f"- [ ] {item}")
+            else:
+                out.append(f"  {item[:ITEM_SHOWN]}{'…' if len(item) > ITEM_SHOWN else ''}")
+    return out
+
+
+# How much of an item left for a later part `batch` prints.
+ITEM_SHOWN = 160
+
+
+def ticked_items(text):
+    """How many items of an issue's checklist are ticked, or None where its text is no checklist: one holds items and no
+    heading above the owner's decisions, as a batch does. A form's answers may hold boxes too, which no merge ticks."""
+    from issue_decisions import ANY_HEADING, HEADING
+    lines = [line.rstrip("\r") for line in text.split("\n")]
+    above = lines[:lines.index(HEADING)] if HEADING in lines else lines
+    own = "\n".join(above)
+    if any(map(ANY_HEADING.match, above)) or not (OPEN_ITEM.search(own) or TICKED_ITEM.search(own)):
+        return None
+    # The whole text, since a tick adds an item only a comment held at the end, below the decisions.
+    return len(TICKED_ITEM.findall(text))
 
 
 def _small_batch(group, open_issues, today):
@@ -919,8 +1094,18 @@ def _items(count):
     return f"{count} open item{'' if count == 1 else 's'}"
 
 
-def ready_groups(candidates, owned, open_issues, today, berserk=False, kept=frozenset(), restored=None, first=(),
-                 mode="economy", waiting=None):
+def ready_groups(
+    candidates,
+    owned,
+    open_issues,
+    today,
+    berserk=False,
+    kept=frozenset(),
+    restored=None,
+    first=(),
+    mode="economy",
+    waiting=None
+):
     """{group id: (whether it may launch, why not)}: `runnable` of each, and then a small `Low findings batch` held
     while any other group is ready. One in `first`, which the owner's script or approval resumed, is never held so, nor
     is any in `speed`, where a free pair goes to whatever can start. `waiting` is {group id: why} for each that waits on
@@ -1030,8 +1215,10 @@ class Weights:
         and the ring is cut where it closes, so the count stays finite."""
         if key not in self.chains:
             path = path | {key}
-            self.chains[key] = max((1 + self.chain(other, path) for other in self.behind.get(key, ())
-                                    if other not in path), default=0)
+            self.chains[key] = max(
+                (1 + self.chain(other, path) for other in self.behind.get(key, ())
+                 if other not in path),
+                default=0)
         return self.chains[key]
 
     def of(self, slug, numbers):
@@ -1088,42 +1275,63 @@ REST_PASSES = 2
 YIELD_DUE = float("inf")
 
 
-def pick(candidates, ready_map, claims, running, taken, slots, lifted=(), first=(), weights=None, urgent=(),
-         rests=None, waited=None, mode="economy"):
-    """Up to `slots` group ids to launch, of `candidates`, running ones included: one in `first`, which the owner's
-    script or approval resumed; then one in `urgent`, whose cause turns `main` red and so holds every launch; then the
-    heaviest by `weights`, {group id: Weight}; then the earliest wave, within it a group in `lifted` last, so a limit
-    ends the night on the riskier work, then what overlaps fewest of the free ones, then table order. `rests` and
-    `waited` are docs/commands/dispatch.md's, *When a session goes on to another part*, and `mode`, *The mode*."""
+def pick(
+    candidates,
+    ready_map,
+    claims,
+    running,
+    taken,
+    slots,
+    lifted=(),
+    first=(),
+    weights=None,
+    urgent=(),
+    rests=None,
+    waited=None,
+    mode="economy",
+    landing=(),
+    reserved=()
+):
+    """Up to `slots` group ids to launch, of `candidates`, running ones included, in this order: `landing`, which has
+    only to be merged and waits for no claim; `first`; `urgent`, whose cause turns `main` red; the heaviest by
+    `weights`, {group id: Weight}; the earliest wave, in it one in `lifted` last; what overlaps fewest of the free
+    ones. `rests` and `waited` are docs/commands/dispatch.md's, *When a session goes on to another part*, and `mode`,
+    *The mode*. What overlaps one in `reserved`, which waits for its merge, is not launched."""
     meets = MODES[mode]
     held = [(claims[g.id], g.id, _own_issues(g)) for g in candidates if g.id in running and g.id in claims]
     held += [(claim, claim.ident, set(claim.issues)) for claim in taken]
+    held += _reserved(candidates, claims, reserved)
     unknown = Claim(frozenset(), frozenset(), frozenset(), True)
     chosen = []
     weights, rests, waited = weights or {}, rests or {}, waited or {}
 
     def rank(i):
         gid = candidates[i].id
-        return gid not in first, gid not in urgent, rests.get(gid, 0) < REST_PASSES, weights.get(gid, Weight()).rank
+        ahead = tuple(gid not in group for group in (landing, first, urgent))
+        return *ahead, rests.get(gid, 0) < REST_PASSES, weights.get(gid, Weight()).rank
 
     def meet(i, j):
         a, b = candidates[i], candidates[j]
-        return meets(claims.get(a.id, unknown), a.id, _own_issues(a),
-                     claims.get(b.id, unknown), b.id, _own_issues(b))
+        return meets(claims.get(a.id, unknown), a.id, _own_issues(a), claims.get(b.id, unknown), b.id, _own_issues(b))
 
     waiting = {i for i, g in enumerate(candidates) if g.id not in running and ready_map.get(g.id, (False, ""))[0]}
     # What a running group or an In progress row holds waits whichever of the others launches, so it counts for none.
-    free = [i for i in waiting if not any(meets(claims.get(candidates[i].id, unknown), candidates[i].id,
-                                                _own_issues(candidates[i]), *other) for other in held)]
+    free = [i for i in waiting if candidates[i].id in landing or not any(meets(
+        claims.get(candidates[i].id, unknown),
+        candidates[i].id,
+        _own_issues(candidates[i]),
+        *other) for other in held)]
     holds = {i: sum(meet(i, j) for j in free if j != i) for i in free}
-    order = sorted(range(len(candidates)),
-                   key=lambda i: (*rank(i), candidates[i].wave, candidates[i].id in lifted, holds.get(i, 0), i))
+    order = sorted(
+        range(len(candidates)),
+        key=lambda i: (*rank(i), candidates[i].wave, candidates[i].id in lifted, holds.get(i, 0), i))
     for rest in [i for i in order if i in waiting and 0 <= rests.get(candidates[i].id, -1) < REST_PASSES]:
         spots = [at for at, i in enumerate(order)
                  if i == rest or i in waiting and rank(i) == rank(rest) and meet(i, rest)]
         # "~" sorts after every stamp: a group no wake has left waiting yet has waited least, and a rest least of all.
-        turns = sorted((order[at] for at in spots),
-                       key=lambda i: (waited.get(candidates[i].id, "~"), candidates[i].id in rests))
+        turns = sorted(
+            (order[at] for at in spots),
+            key=lambda i: (waited.get(candidates[i].id, "~"), candidates[i].id in rests))
         for at, i in zip(spots, turns):
             order[at] = i
     for i in order:
@@ -1133,14 +1341,22 @@ def pick(candidates, ready_map, claims, running, taken, slots, lifted=(), first=
         if group.id in running or not ready_map.get(group.id, (False, ""))[0]:
             continue
         claim, issues = claims.get(group.id, unknown), _own_issues(group)
-        by = [oid for other, oid, oissues in held if meets(claim, group.id, issues, other, oid, oissues)]
+        by = [oid for other, oid, oissues in held
+              if group.id not in landing and meets(claim, group.id, issues, other, oid, oissues)]
         if by:
-            if _reserves(group, claim, by, {*running, *chosen}, rests):
+            if _reserves(group, claim, by, {*running, *chosen, *reserved}, rests):
                 held.append((claim, group.id, issues))
             continue
         chosen.append(group.id)
         held.append((claim, group.id, issues))
     return chosen
+
+
+def _reserved(candidates, claims, reserved):
+    """The claims `pick` keeps for the groups in `reserved`. One whose paths are unknown would hold every other, so it
+    keeps none."""
+    return [(claims[g.id], g.id, _own_issues(g)) for g in candidates
+            if g.id in reserved and g.id in claims and not claims[g.id].unknown]
 
 
 def _reserves(group, claim, by, ours, rests):
@@ -1149,10 +1365,25 @@ def _reserves(group, claim, by, ours, rests):
     return rests.get(group.id, 0) >= REST_PASSES and not claim.unknown and bool(by) and set(by) <= ours
 
 
-def held_back(candidates, ready_map, claims, running, taken, chosen, rests=None, mode="economy"):
+# Why a ready group of unknown paths waits, whoever holds it.
+PATHS_UNKNOWN = "its paths are unknown, so it runs beside nothing"
+
+
+def held_back(
+    candidates,
+    ready_map,
+    claims,
+    running,
+    taken,
+    chosen,
+    rests=None,
+    mode="economy",
+    landing=(),
+    reserved=()
+):
     """{group id: why} for each ready group `pick` left out of `chosen`, as `pick`'s arguments read: the running group,
-    In progress row or chosen group whose claim its own overlaps, its own paths unknown, a rest in `rests` it overlaps
-    that goes next, or no slot left."""
+    In progress row or chosen group whose claim its own overlaps, its own paths unknown, a group in `reserved` or a rest
+    in `rests` it overlaps that goes next, or no slot left, the one thing one in `landing` waits for."""
     meets = MODES[mode]
     held = [(claims[g.id], g.id, _own_issues(g)) for g in candidates
             if (g.id in running or g.id in chosen) and g.id in claims]
@@ -1160,19 +1391,27 @@ def held_back(candidates, ready_map, claims, running, taken, chosen, rests=None,
     unknown = Claim(frozenset(), frozenset(), frozenset(), True)
     waiting = [(g, claims.get(g.id, unknown), _own_issues(g)) for g in candidates
                if g.id not in running and g.id not in chosen and ready_map.get(g.id, (False, ""))[0]]
-    holders = {g.id: [oid for other, oid, oissues in held if meets(claim, g.id, issues, other, oid, oissues)]
-               for g, claim, issues in waiting}
-    due = [(claim, g.id, issues) for g, claim, issues in waiting
-           if _reserves(g, claim, holders[g.id], {*running, *chosen}, rests or {})]
+
+    def met(others, group, claim, issues):
+        return [oid for other, oid, oissues in others if group.id not in landing and oid != group.id
+                and meets(claim, group.id, issues, other, oid, oissues)]
+    holders = {g.id: met(held, g, claim, issues) for g, claim, issues in waiting}
+    kept = _reserved(candidates, claims, reserved)
+    due = [(claim, g.id, issues) for g, claim, issues in waiting if _reserves(
+        g,
+        claim,
+        holders[g.id] + met(kept, g, claim, issues),
+        {*running, *chosen, *reserved},
+        rests or {})]
     out = {}
     for group, claim, issues in waiting:
         by = [oid or "an In progress row" for oid in holders[group.id]]
-        after = [oid for other, oid, oissues in due
-                 if oid != group.id and meets(claim, group.id, issues, other, oid, oissues)]
+        merges, after = met(kept, group, claim, issues), met(due, group, claim, issues)
         yielded = after and rests[after[0]] == YIELD_DUE
         turn = "it yielded its seat" if yielded else f"a rest passed over {REST_PASSES} times"
-        out[group.id] = (f"{after[0]} goes next, {turn}" if after and not by
-                         else "no slot left" if not by else "its paths are unknown, so it runs beside nothing"
+        out[group.id] = (f"{merges[0]} goes next, it is ready to merge" if merges and not by
+                         else f"{after[0]} goes next, {turn}" if after and not by
+                         else "no slot left" if not by else PATHS_UNKNOWN
                          if claim.unknown else f"overlaps {', '.join(dict.fromkeys(by))}")
     return out
 
@@ -1243,8 +1482,14 @@ def move_to_in_progress(text, group, branch, worktree, today):
     for row in group.rows:
         if row.line not in present:
             raise Refusal(f"{row.key} is not in Remaining as {group.id} expects it")
-    new = [_line((group.id, f"#{r.number}" if r.number is not None else OWED, r.cells[TASK],
-                  f"`{branch}`, `{worktree}`", f"dispatched {today.isoformat()}"), cr)
+    new = [_line(
+        (
+            group.id,
+            f"#{r.number}" if r.number is not None else OWED,
+            r.cells[TASK],
+            f"`{branch}`, `{worktree}`",
+            f"dispatched {today.isoformat()}"),
+        cr)
            for r in group.rows]
     _remove(lines, "Remaining", {r.key for r in group.rows})
     _append(lines, "In progress", new)
@@ -1362,10 +1607,15 @@ def place(text, wave, group, issue, task=None, labels=None, depends=None, model=
         depends = _beside_mark(old) if old else "none"
         if _judged(depends).casefold() == "none":
             depends = _beside("OWNER", depends)
-    cells = (str(wave), group, str(issue), task or (old.cells[TASK] if old else "Filed by /dispatch; read the issue"),
-             labels or (old.cells[LABELS] if old else "code"), depends,
-             model or (existing.model if existing else old.cells[MODEL] if old else "Opus"),
-             conflicts or (old.cells[CONFLICTS] if old else "none"))
+    cells = (
+        str(wave),
+        group,
+        str(issue),
+        task or (old.cells[TASK] if old else "Filed by /dispatch; read the issue"),
+        labels or (old.cells[LABELS] if old else "code"),
+        depends,
+        model or (existing.model if existing else old.cells[MODEL] if old else "Opus"),
+        conflicts or (old.cells[CONFLICTS] if old else "none"))
     if sent_back is not None:
         cells = _owner_marked(cells, sent_back)
     _place(lines, _line(cells, _cr(lines)))
@@ -1407,8 +1657,7 @@ def split_rows(text, number, parts, taken):
     result, said = "\n".join(lines), []
     for (issue, title, labels), gid in zip(parts, gids):
         if f"#{issue}" not in placed:
-            result = place(result, row.wave, gid, issue, title.strip(), labels, "none", row.cells[MODEL],
-                           apart)
+            result = place(result, row.wave, gid, issue, title.strip(), labels, "none", row.cells[MODEL], apart)
         said.append(f"#{issue} as {placed.get(f'#{issue}', gid)}")
     cells = list(row.cells)
     cells[TASK] += "; split into parts, so once they are closed check that nothing is left, and close it"
@@ -1501,8 +1750,10 @@ def start_issue(text, number, branch, worktree, what=None):
         if what is None:
             raise Refusal("work with no issue takes --what for its In progress row")
         lines = _lines(text)
-        _append(lines, "In progress", [_line(("—", OWED, _one_line(what, "--what"),
-                                              f"`{branch}`, `{worktree.strip()}`", "started"), _cr(lines))])
+        _append(
+            lines,
+            "In progress",
+            [_line(("—", OWED, _one_line(what, "--what"), f"`{branch}`, `{worktree.strip()}`", "started"), _cr(lines))])
         return _checked("\n".join(lines)), None
     for name, bucket in (("Tracking", tasks.tracking), ("Paused", tasks.paused)):
         if any(r.key == key for r in bucket):
@@ -1516,8 +1767,10 @@ def start_issue(text, number, branch, worktree, what=None):
     else:
         group, task = source.group if re.fullmatch(ROW_GROUP.pattern, source.group) else "—", source.cells[TASK]
         _remove(lines, "Remaining", {key})
-    _append(lines, "In progress", [_line((group, key, task, f"`{branch}`, `{worktree.strip()}`", "started"),
-                                         _cr(lines))])
+    _append(
+        lines,
+        "In progress",
+        [_line((group, key, task, f"`{branch}`, `{worktree.strip()}`", "started"), _cr(lines))])
     return _checked("\n".join(lines)), source.line if source else None
 
 
@@ -1556,7 +1809,12 @@ def return_issue(text, number, saved, issue=None, cells=None, owned=frozenset())
     row = _row("Remaining", saved)
     if row.key != key:
         raise Refusal(f"the row saved for {key} is {row.key}'s")
-    _place(lines, _line(row.cells, _cr(lines)))
+    # A re-cut since the start may have moved its group, which spans no wave and no model, so the row follows it.
+    group = next((g for g in groups(parse_tasks("\n".join(lines))) if g.id == row.group), None)
+    kept = list(row.cells)
+    if group is not None:
+        kept[WAVE], kept[MODEL] = str(group.wave), group.model
+    _place(lines, _line(kept, _cr(lines)))
     # A row someone wrote for the issue since its start is a clash `board`'s parser names here.
     return _checked("\n".join(lines), text)
 
@@ -1564,6 +1822,8 @@ def return_issue(text, number, saved, issue=None, cells=None, owned=frozenset())
 def set_issue_state(text, number, state, branch=None):
     """The list with only `#number`'s State cell changed, or None when it already reads `state`."""
     state = _one_line(state, "state")
+    if state.startswith("dispatched"):
+        raise Refusal(f"state {state!r} opens on `dispatched`, which marks a /dispatch run's row, no day session's")
     held = _in_progress_row(parse_tasks(text), _key(number), branch)
     if held is None:
         raise Refusal(f"{_name(number, branch)} has no In progress row; tasks start writes one")
@@ -1616,8 +1876,11 @@ def issues_from(data):
         names = (label.get("name") if isinstance(label, dict) else label for label in labels)
         # GitHub's label names are case-insensitive, so `Paused` files a row as `paused` does.
         names = (name.casefold() if isinstance(name, str) else name for name in names)
-        found[item["number"]] = Issue(item["number"], item["title"], item.get("state") == "OPEN",
-                                      tuple(name for name in names if isinstance(name, str) and name))
+        found[item["number"]] = Issue(
+            item["number"],
+            item["title"],
+            item.get("state") == "OPEN",
+            tuple(name for name in names if isinstance(name, str) and name))
     return found
 
 
@@ -1630,12 +1893,16 @@ def where(issue):
     return "Tracking" if "tracking" in issue.labels else "Remaining"
 
 
+def _piped(text):
+    # A title or a label can hold a pipe, which would split the row; `_cells` reads an escaped one as text.
+    return text.replace("|", "\\|")
+
+
 def _title_cell(title):
-    # A title can hold a pipe, which would split the row; `_cells` reads an escaped one as text.
     text = " ".join(title.split())
     if not text:
         raise Refusal("the issue's title is empty")
-    return text.replace("|", "\\|")
+    return _piped(text)
 
 
 ITEM_COUNT = re.compile(r" \(\d+ open items?\)$")
@@ -1717,7 +1984,7 @@ def _cells_for(section, issue, tasks, cells, old=None, owned=frozenset()):
     then what the issue says. A row nobody placed waits as unplaced, and a `question` as OWNER. A title neither the
     owner nor an admitted workflow wrote never reaches the list, which the dispatcher reads: the cell says whose it is
     instead."""
-    labels = ", ".join(issue.labels) or "none"
+    labels = _piped(", ".join(issue.labels)) or "none"
     title = _title_cell(issue.title) if issue.number in owned else f"Issue #{issue.number}, {NOT_OWNERS}"
     task = _counted(cells.get("task") or (old.cells[TASK_AT[old.section]] if old else title), issue)
     if section == "Paused":
@@ -1744,8 +2011,15 @@ def _cells_for(section, issue, tasks, cells, old=None, owned=frozenset()):
     model = cells.get("model") or (existing.model if existing else None) or (kept.cells[MODEL] if kept else None)
     if section == "Remaining" and model not in MODELS:
         model = "Opus"
-    return (wave, group or "—", str(issue.number), task, labels, depends, model or "—",
-            cells.get("conflicts") or (kept.cells[CONFLICTS] if kept else "none"))
+    return (
+        wave,
+        group or "—",
+        str(issue.number),
+        task,
+        labels,
+        depends,
+        model or "—",
+        cells.get("conflicts") or (kept.cells[CONFLICTS] if kept else "none"))
 
 
 def _insert(lines, section, cells):
@@ -1754,6 +2028,20 @@ def _insert(lines, section, cells):
         _append(lines, section, [line])
     else:
         _place(lines, line, section)
+
+
+def drop_gone(text, number):
+    """The list without the row of `#number`, which the whole issue list does not hold, a deleted issue's; None where it
+    has no row. An In progress one is its session's to end with `done`."""
+    row = next((r for r in _rows(parse_tasks(text)) if r.number == number), None)
+    if row is None:
+        return None
+    if row.section == "In progress":
+        _a_day_row(row)
+        raise Refusal(f"#{number} is not an issue in this repository; tasks done {number} ends its In progress row")
+    lines = _lines(text)
+    _remove(lines, row.section, {row.key})
+    return _checked("\n".join(lines), text)
 
 
 def _rewrite_cells(text, row, issue, cells, owned):
@@ -1931,8 +2219,15 @@ def odd_depends(tasks, today):
     return found
 
 
-def reconcile(text, issues, merged=lambda _branch: False, owned=frozenset(), ends=lambda _row: None,
-              depends=lambda text: (text, [], []), today=None):
+def reconcile(
+    text,
+    issues,
+    merged=lambda _branch: False,
+    owned=frozenset(),
+    ends=lambda _row: None,
+    depends=lambda text: (text, [], []),
+    today=None
+):
     """(the list with every deterministic rule applied, one line per change, one per row left for a person).
 
     `issues` is every issue; `merged(branch)` whether its pull request merged; `owned` the issues `gh-issue-owned.sh`
@@ -1965,7 +2260,7 @@ def reconcile(text, issues, merged=lambda _branch: False, owned=frozenset(), end
             if row.number is None:
                 continue
             if row.number not in issues:
-                kept.append(f"kept {row.key} in {section}: no such issue here")
+                kept.append(f"kept {row.key} in {section}: no such issue here; tasks sync {row.number} deletes its row")
                 continue
             result, done = settle(text, issues[row.number], owned=owned)
             if result is not None:
@@ -2009,9 +2304,12 @@ def rewrite_day(live, read, rebuilt):
 
 
 # What `tasks init` puts above the sections: where the rules are, never the rules themselves.
-PREAMBLE = ("# Task list", "",
-            "Written only through `dispatch_board.py tasks`; the shape and the rules are "
-            "`docs/harness/task-list.md`.", "")
+PREAMBLE = (
+    "# Task list",
+    "",
+    "Written only through `dispatch_board.py tasks`; the shape and the rules are "
+    "`docs/harness/task-list.md`.",
+    "")
 EMPTY = "\n".join((*PREAMBLE, *(part for name in SECTIONS for part in (f"## {name}", "", "none", "")))).rstrip("\n") \
     + "\n"
 
@@ -2031,7 +2329,7 @@ def init(text):
 def _read_or_refuse(path):
     try:
         return _read(path)
-    except OSError as error:
+    except (OSError, UnicodeDecodeError) as error:
         raise Refusal(f"could not read {path}: {error}") from None
 
 
@@ -2126,9 +2424,14 @@ def _whole_list(args, path, issues_source, merged_source, owned_source, sections
         return foreign_state(".", *ref) == "OPEN"
 
     def edit(text):
-        result, done, kept = reconcile(text, issues, merged_source, owned,
-                                       lambda row: row_end(main_checkout("."), path, row),
-                                       lambda text: settle_depends(text, sections, slug, is_open), date.today())
+        result, done, kept = reconcile(
+            text,
+            issues,
+            merged_source,
+            owned,
+            lambda row: row_end(main_checkout("."), path, row),
+            lambda text: settle_depends(text, sections, slug, is_open),
+            date.today())
         notes[:] = done + kept
         return result if result != text else None
     _swap(path, edit)
@@ -2152,10 +2455,17 @@ def _day_command(args, issues_source, merged_source, owned_source, sections_sour
         return
     if args.action in ("place", "sync"):
         number = _issue(args.issue)
-        issue = issues_source().get(number)
-        if issue is None:
-            raise Refusal(f"#{number} is not an issue in this repository")
+        issues = issues_source()
+        issue = issues.get(number)
         cells = {name: getattr(args, name, None) for name in CALLER_CELLS}
+        if issue is None:
+            # gh-issue-list.sh refuses a list that may be cut, but one with nothing in it says nothing of any row.
+            if args.action == "sync" and issues and not any(cells.values()) and _swap(
+                    path,
+                    lambda text: drop_gone(text, number)):
+                print(f"deleted #{number}: no such issue here")
+                return
+            raise Refusal(f"#{number} is not an issue in this repository")
         owned, said = owned_source(), []
 
         def settled(text):
@@ -2234,17 +2544,25 @@ def _day_command(args, issues_source, merged_source, owned_source, sections_sour
 
 # Command line
 
-def _read(path):
-    with open(path, encoding="utf-8", newline="") as handle:
-        return handle.read()
-
-
 # Windows refuses a replace while any other handle on the target withholds delete sharing, which Python's own `open`
 # always does, so a process reading the file for a moment fails the write with ERROR_ACCESS_DENIED or
-# ERROR_SHARING_VIOLATION. The replace is tried again this many times, this far apart, before that is a refusal.
+# ERROR_SHARING_VIOLATION. The replace is tried again this many times, this far apart, before that is a refusal, and so
+# is a read, which meets the same refusal where it lands inside another process's replace.
 REPLACE_TRIES = 10
 REPLACE_PAUSE = 0.1
 HELD_OPEN = (5, 32)
+
+
+def _read(path):
+    for attempt in range(1, REPLACE_TRIES + 1):
+        try:
+            with open(path, encoding="utf-8", newline="") as handle:
+                return handle.read()
+        except PermissionError:
+            # `open` gives no winerror, so a directory, refused the same way, is told apart here.
+            if os.name != "nt" or attempt == REPLACE_TRIES or os.path.isdir(path):
+                raise
+        time.sleep(REPLACE_PAUSE)
 
 
 def _replace(source, target):
@@ -2277,6 +2595,10 @@ def _kept(cache, number, now):
     return _read(copy) if copy.is_file() and (now is None or (stamp.is_file() and _read(stamp) == now)) else None
 
 
+# How gh answers for an issue that is deleted, or a number no issue holds.
+ISSUE_GONE = re.compile(r"HTTP 410|Could not resolve to an? issue|issue was deleted", re.IGNORECASE)
+
+
 def _bodies(tasks, run, fetch, updated=None):
     """Each row's issue text, from the run's copy while the list's `updatedAt` for it is the one the copy was read
     at, and read again once it moves: an edit made during the night, adding a file another group claims, reaches the
@@ -2293,7 +2615,12 @@ def _bodies(tasks, run, fetch, updated=None):
         if kept is not None:
             found[n] = kept
             continue
-        found[n] = fetch(n)
+        try:
+            found[n] = fetch(n)
+        except Refusal as refused:
+            if type(refused) is Refusal and ISSUE_GONE.search(str(refused)):
+                raise Refusal(f"{refused}; if #{n} was deleted, tasks sync {n} deletes its row") from None
+            raise
         if cached:
             cached.parent.mkdir(parents=True, exist_ok=True)
             earlier = cache / f"{n}.earlier.txt"
@@ -2351,18 +2678,40 @@ def _resume_held(gid, resume, why):
     return f"{held_by} held {worktree}: {gid} is not ready: {why}"
 
 
-def board(text, today, bodies, open_issues, branch_source=lambda _branch: frozenset(), berserk=False,
-          kept=frozenset(), *, owned, resumed=None, restored=None, held_bodies=None, narrow=None, running=None,
-          yielded=None, mode="economy", waiting=None):
-    """One line per Remaining group, then a `low batch` line per wave and model where two or more groups of one, each
-    ready, free and labelled `low`, may share a group, a `Low findings batch` never among them, then, from `resumed` (group id to its line and its worktree), a
-    `resumed`, `approved` or `green` line for each such group that is ready and a `resume held` or like line for each
-    that is not: one a restored question still holds is the interview's, as any row waiting on a human is. `narrow`
-    is `_held`'s and `running` `dispatch_run.running_holds`', so a group holds here what `wake` holds it to by `mode`."""
+def board(
+    text,
+    today,
+    bodies,
+    open_issues,
+    branch_source=lambda _branch: frozenset(),
+    berserk=False,
+    kept=frozenset(),
+    *,
+    owned,
+    resumed=None,
+    restored=None,
+    held_bodies=None,
+    narrow=None,
+    running=None,
+    yielded=None,
+    mode="economy",
+    waiting=None,
+    landing=(),
+    reserved=None,
+    red=frozenset()
+):
+    """One line per Remaining group, then a `low batch` line per wave and model where two or more groups, each ready,
+    free and labelled `low`, may share one, a `Low findings batch` never among them, then, from `resumed` (group id to
+    its line and its worktree), that line for each such group that is ready and a `resume held` or like one for each
+    that is not. `narrow` is `_held`'s and `running` `dispatch_run.running_holds`', so a group holds here what `wake`
+    holds it to by `mode`, as do `pick`'s `landing` and `reserved`, {group id: paths}, which bar all but the fix of `red`."""
     tasks = parse_tasks(text)
     held = _held(tasks, bodies if held_bodies is None else held_bodies, branch_source, narrow, bodies)
-    out, resumed, ready_resumed, lows = [], resumed or {}, [], {}
+    out, resumed, ready_resumed, lows, reserved = [], resumed or {}, [], {}, reserved or {}
     ready_map = ready_groups(groups(tasks), owned, open_issues, today, berserk, kept, restored, resumed, mode, waiting)
+    gone_on = {**reserved, **(yielded or {})}
+    kept = [(group_claim(g, bodies, reserved[g.id], True), g.id, _own_issues(g)) for g in groups(tasks)
+            if g.id in reserved and ready_map[g.id] == (False, (waiting or {}).get(g.id))]
     for group in groups(tasks):
         # A stranger's group never launches, so nothing is read from the text of its issues.
         if strangers(group, owned):
@@ -2371,20 +2720,29 @@ def board(text, today, bodies, open_issues, branch_source=lambda _branch: frozen
                 ready_resumed.append(_resume_held(group.id, resumed[group.id], ready_map[group.id][1]))
             continue
         # `yielded`: the paths a group that gave its seat up claims beside its texts, as `wake` reads it.
-        claim = group_claim(group, bodies, (yielded or {}).get(group.id, frozenset()), group.id in (yielded or {}))
+        claim = group_claim(group, bodies, gone_on.get(group.id, frozenset()), group.id in gone_on)
         ok, why = ready_map[group.id]
         lifted = released([group], {group.id: (ok, why)}, open_issues, today, restored).get(group.id)
         own = _own_issues(group)
         # A running group's recorded rows hold first, as `wake` reads them, then each In progress row.
         holders = [(c, gid, issues) for gid, (c, issues) in (running or {}).items()]
         holders += [(c, c.ident or r.key, set(c.issues)) for c, r in held]
-        by = next((who for c, who, issues in holders if MODES[mode](claim, group.id, own, c, who, issues)), None)
+        fixes = len(red) == 1 and own == red
+        holders += [each for each in kept if each[1] != group.id and not each[0].unknown and not fixes]
+        by = next(
+            (who for c, who, issues in holders
+             if group.id not in landing and MODES[mode](claim, group.id, own, c, who, issues)),
+            None)
         # The line opens on which of the four it is, `resumed`, `approved`, `green` or `yielded`.
         lifting = resumed[group.id][0].split()[0] if group.id in resumed else None
         readiness = (f"released: {lifted}" if lifted else lifting if ok and lifting
                      else "ready" if ok else f"not ready: {why}")
-        out.append(" | ".join((group.id, f"wave {group.wave}", readiness,
-                               "free" if by is None else f"taken by {by}", f"{len(claim.paths)} paths")))
+        out.append(" | ".join((
+            group.id,
+            f"wave {group.wave}",
+            readiness,
+            "free" if by is None else f"taken by {by}",
+            f"{len(claim.paths)} paths")))
         if (readiness == "ready" and by is None and len(group.rows) == 1 and _low(group.rows[0], open_issues)
                 and group.rows[0].number not in getattr(open_issues, "batches", ())):
             lows.setdefault((group.wave, group.model), []).append(group.id)
@@ -2440,27 +2798,72 @@ def _placement(directory, issue):
 
 def _tasks_command(args, today, open_from, bodies_from, owned_from, branch_from):
     # The run's state.json is dispatch_run's, which imports this module, so it is reached at call time.
-    from dispatch_run import (GITHUB_WAIT, RESUME_RECORD, YIELDED, _close, _field, _note_held, _note_placed, _record_move,
-                              _split_records, _texts, answered, berserk, cut_short, left_open, load_state, looped,
-                              note_loop, part_lines, parts_spent, record_handback, record_stop, rest_held,
-                              reused, run_dir, split_issue, split_placed, still_blocked)
+    from dispatch_run import (
+        GITHUB_WAIT,
+        RESUME_RECORD,
+        YIELDED,
+        _close,
+        _field,
+        _note_held,
+        _note_placed,
+        _note_ticked,
+        _record_move,
+        _split_records,
+        _texts,
+        answered,
+        bare_answered,
+        berserk,
+        cut_short,
+        left_open,
+        load_state,
+        launch_ticks,
+        looped,
+        note_loop,
+        owners_rows,
+        part_lines,
+        parts_spent,
+        record_handback,
+        record_stop,
+        rest_held,
+        reused,
+        run_dir,
+        split_issue,
+        split_placed,
+        still_blocked,
+        ticked_since)
     directory = run_dir(args.root, args.run)
     # Only a run `start` opened is written to, so a mistyped name leaves no phantom state.json behind.
     state = load_state(directory)
     after, undo, returned = [], [], []
     # Filed before the list is read for its write, since a filing takes as long as GitHub does.
-    parts = (split_issue(args.root, args.run, _issue(args.issue), args.tasks, today, bodies_from, open_from, owned_from,
-                         branch_from) if args.action == "split" else [])
+    parts = (split_issue(
+        args.root,
+        args.run,
+        _issue(args.issue),
+        args.tasks,
+        today,
+        bodies_from,
+        open_from,
+        owned_from,
+        branch_from) if args.action == "split" else [])
     settled, notes = {}, []
+    # Read before the list is, as every GitHub read is.
+    answered_since = args.action == "place" and bare_answered(
+        left_open(state.get("groups", {}), args.issue),
+        args.issue,
+        bodies_from)
+    # Kept in this copy of the state, which `parts_spent` reads below, and in the file once the list is written.
+    ticked = (ticked_since(left_open(state.get("groups", {}), args.issue), args.issue, bodies_from)
+              if args.action == "place" else None)
     if args.action == "lift":
         # Step 0.5's release, made here so a dispatcher that skips reading an answer cannot leave its row held.
         if state.get("conducted") is not True:
             raise Refusal("tasks lift frees what a conductor's answers settle, and this run is not --conducted")
         # Every GitHub read is made on a first copy of the list, since another session may write it meanwhile.
-        text = _read(args.tasks)
+        text = _read_or_refuse(args.tasks)
         tasks, listed = parse_tasks(text), OpenIssues.of(open_from())
         bodies = _bodies(tasks, directory, bodies_from, listed.updated)
-        freed, kept = answered(args.root, tasks, bodies, listed)
+        freed, kept = answered(args.root, owners_rows(tasks, bodies, owned_from), bodies, listed)
         settled = settled_lines(tasks, freed)
         notes = kept + still_blocked(parse_tasks(lift(text, set(freed))), bodies, listed, today, owned_from)
 
@@ -2489,7 +2892,9 @@ def _tasks_command(args, today, open_from, bodies_from, owned_from, branch_from)
             cells = _placement(directory, args.issue)
             merges = left_open(state.get("groups", {}), args.issue)
             if merges:
-                why = rest_held(merges, args.issue)
+                if ticked is not None:
+                    after.append(lambda: _note_ticked(directory, next(reversed(merges)), args.issue, ticked))
+                why = rest_held(merges, args.issue, answered_since)
                 if why:
                     after.append(lambda: print(f"#{args.issue} waits on the owner: {why}"))
                     # Only the part limit: a merge that named no part left nothing for the conductor to read.
@@ -2497,8 +2902,13 @@ def _tasks_command(args, today, open_from, bodies_from, owned_from, branch_from)
                         after.append(lambda: _note_held(directory, args.issue, why))
                 # Left out over an obstacle, or its rest a human's, it is marked as `back` marks; else placed as given.
                 mark = why or OWNER.search(cells.get("depends") or "OWNER")
-                return place(text, args.wave, args.group, args.issue, sent_back=berserk(state)[0] if mark else None,
-                             **cells)
+                return place(
+                    text,
+                    args.wave,
+                    args.group,
+                    args.issue,
+                    sent_back=berserk(state)[0] if mark else None,
+                    **cells)
             after.append(lambda: _note_placed(directory, args.issue))
             return place(text, args.wave, args.group, args.issue, **cells)
         if args.action == "move":
@@ -2511,9 +2921,16 @@ def _tasks_command(args, today, open_from, bodies_from, owned_from, branch_from)
                 raise Refusal(f"split cut short: {', '.join(f'#{n}' for n in cut)}; {args.group} stays in Remaining "
                               "until its split is run again")
             slug = args.group.lower()
-            result = move_to_in_progress(text, group, args.branch or f"chore/dispatch-{slug}",
-                                         args.worktree or f".claude/worktrees/dispatch-{slug}", today)
+            result = move_to_in_progress(
+                text,
+                group,
+                args.branch or f"chore/dispatch-{slug}",
+                args.worktree or f".claude/worktrees/dispatch-{slug}",
+                today)
             moved = {"keys": [r.key for r in group.rows], "rows": [r.line for r in group.rows]}
+            ticks = launch_ticks(directory, group)
+            if ticks:
+                moved["launch_ticks"] = ticks
             undo.append(_record_move(directory, args.group, moved))
             return result
         # Another session's row may carry the same letter, so only the keys this run's move recorded are touched.
@@ -2551,8 +2968,9 @@ def _tasks_command(args, today, open_from, bodies_from, owned_from, branch_from)
             waited = _field(entry, args.group, "waits", lambda w: isinstance(w, dict) and _texts(w.get("paths")))
             lifted = entry.get("restored") if isinstance(entry.get("restored"), dict) else {}
             first, *rest = (lifted_to(line, lifted.get(_row("Remaining", line).key)) for line in rows)
-            return _checked(return_to_remaining(text, [needing(first, waited["paths"]), *rest], keys, marked=False),
-                            text)
+            return _checked(
+                return_to_remaining(text, [needing(first, waited["paths"]), *rest], keys, marked=False),
+                text)
         # The In progress row no longer holds the wave, labels, depends, model or conflicts, so `back` needs these.
         returned.append(entry)
         # An executor that ended with no reason recorded and no script for the owner asked nothing, so its rows go back
@@ -2563,7 +2981,10 @@ def _tasks_command(args, today, open_from, bodies_from, owned_from, branch_from)
             return _checked(return_to_remaining(text, rows, keys, marked=False), text)
         # Answered already and back for the same reason, it asks nobody again: `wake` holds it, and the conductor hears.
         loop = None if status == "running" or script or entry.get("verdict_sha256") else looped(
-            args.root, args.run, args.group, reason or entry.get("reason"))
+            args.root,
+            args.run,
+            args.group,
+            reason or entry.get("reason"))
         if loop:
             after.append(lambda: note_loop(directory, args.group, loop))
             return _checked(return_to_remaining(text, rows, keys, marked=False), text)
@@ -2571,7 +2992,7 @@ def _tasks_command(args, today, open_from, bodies_from, owned_from, branch_from)
 
     # The file is read here, at the moment of the write, so another session's edit since `board` is kept. A move's
     # record is written first and undone if the list write is refused, so neither is left without the other.
-    before = _read(args.tasks)
+    before = _read_or_refuse(args.tasks)
     text = update(before)
     try:
         if text != before:
@@ -2691,8 +3112,12 @@ def _start(argv, cwd, env, piped=False):
     """(process, job): the child, and on Windows the job holding it from its first instruction, so each process it
     starts joins the job whatever its parent. Parentage cannot do this: msys's `exec` leaves its process under a parent
     that has exited, which `taskkill /T` cannot walk past. The job is None off Windows, or where none can be made."""
-    pipes = {"cwd": cwd, "stdout": subprocess.PIPE, "stderr": subprocess.PIPE, "env": env,
-             "stdin": subprocess.PIPE if piped else None}
+    pipes = {
+        "cwd": cwd,
+        "stdout": subprocess.PIPE,
+        "stderr": subprocess.PIPE,
+        "env": env,
+        "stdin": subprocess.PIPE if piped else None}
     if os.name != "nt":
         return subprocess.Popen(argv, start_new_session=True, **pipes), None
     try:
@@ -2727,8 +3152,11 @@ def _end_tree(process, job):
     elif os.name == "nt":
         taskkill = os.path.join(os.environ.get("SystemRoot", r"C:\Windows"), "System32", "taskkill.exe")
         with contextlib.suppress(OSError, subprocess.SubprocessError):
-            subprocess.run([taskkill, "/F", "/T", "/PID", str(process.pid)], capture_output=True,
-                           timeout=DRAIN_TIMEOUT, check=False)
+            subprocess.run(
+                [taskkill, "/F", "/T", "/PID", str(process.pid)],
+                capture_output=True,
+                timeout=DRAIN_TIMEOUT,
+                check=False)
     else:
         with contextlib.suppress(OSError):
             os.killpg(process.pid, signal.SIGKILL)
@@ -2777,10 +3205,10 @@ def _child(argv, cwd):
     try:
         code, out, err = run_bounded(argv, cwd, CHILD_TIMEOUT)
     except subprocess.TimeoutExpired:
-        raise Refusal(f"{' '.join(Path(a).name if i == 0 else a for i, a in enumerate(argv))} "
-                      f"took over {CHILD_TIMEOUT} s") from None
+        raise Unanswered(f"{' '.join(Path(a).name if i == 0 else a for i, a in enumerate(argv))} "
+                         f"took over {CHILD_TIMEOUT} s") from None
     except OSError as error:
-        raise Refusal(f"could not start {Path(argv[0]).name}: {error}") from None
+        raise Unanswered(f"could not start {Path(argv[0]).name}: {error}") from None
     # Never text=True: on Windows that is cp1252, which drops an em dash or Cyrillic from the output.
     return code, out.decode("utf-8", errors="replace"), err.decode("utf-8", errors="replace")
 
@@ -2823,13 +3251,16 @@ def git(root, *args):
 
 
 def branch_paths(root, branch):
-    """What a branch has changed since it left origin/main, local first, then its remote copy; none if neither."""
+    """What a branch has changed since it left origin/main, local first, then its remote copy; none if neither
+    is there, and `EVERYWHERE` where git never answered, since then nothing says what it changed."""
     if not branch or not BRANCH_NAME.fullmatch(branch):
         return frozenset()
     for ref in (branch, f"origin/{branch}"):
         try:
             # --no-renames lists a move's vacated path too, and -z leaves a non-ASCII name unquoted.
             out = git(root, "diff", "--name-only", "--no-renames", "-z", f"origin/main...{ref}", "--")
+        except Unanswered:
+            return frozenset({EVERYWHERE})
         except Refusal:
             continue
         return frozenset(path for path in (_normalise(p) for p in out.split("\0")) if path)
@@ -2876,15 +3307,16 @@ def open_issues(root):
     if not isinstance(data, list):
         raise Refusal("gh-issue-list.sh did not print a list")
     issues = [item for item in data if isinstance(item, dict) and _number(item.get("number"))]
-    return OpenIssues((item["number"] for item in issues if item.get("state") == "OPEN"),
-                      known=(item["number"] for item in issues),
-                      labels={item["number"]: _label_names(item) for item in issues},
-                      updated={item["number"]: item["updatedAt"] for item in issues
-                               if isinstance(item.get("updatedAt"), str) and item["updatedAt"]},
-                      foreign=lambda repo, number: foreign_state(root, repo, number),
-                      batches=(item["number"] for item in issues
-                               if item.get("state") == "OPEN" and item.get("title") == BATCH_TITLE),
-                      items=lambda number: batch_items(issue_body(root, number)))
+    return OpenIssues(
+        (item["number"] for item in issues if item.get("state") == "OPEN"),
+        known=(item["number"] for item in issues),
+        labels={item["number"]: _label_names(item) for item in issues},
+        updated={item["number"]: item["updatedAt"] for item in issues
+                 if isinstance(item.get("updatedAt"), str) and item["updatedAt"]},
+        foreign=lambda repo, number: foreign_state(root, repo, number),
+        batches=(item["number"] for item in issues
+                 if item.get("state") == "OPEN" and item.get("title") == BATCH_TITLE),
+        items=lambda number: batch_items(issue_body(root, number)))
 
 
 def foreign_state(root, repo, number):
@@ -3005,6 +3437,8 @@ def _parser():
     # The run directory of an executor that has merged a part of its issue and would start the next on `paths`.
     h.add_argument("--part", metavar="RUN_DIR")
     h.add_argument("--today")
+    # What /ship takes of the `Low findings batch` before it reads any code.
+    sub.add_parser("batch").add_argument("issue", type=int)
     t = sub.add_parser("tasks")
     actions = t.add_subparsers(dest="action", required=True)
     # A day session's `done`, `back`, `place` and `rewrite` name no run; its list is the one the config names.
@@ -3052,8 +3486,19 @@ def _parser():
     return parser
 
 
-def main(argv=None, body_source=None, open_source=None, branch_source=None, weekly_source=None, owned_source=None,
-         red_source=None, issues_source=None, merged_source=None, resumes_source=None, sections_source=None):
+def main(
+    argv=None,
+    body_source=None,
+    open_source=None,
+    branch_source=None,
+    weekly_source=None,
+    owned_source=None,
+    red_source=None,
+    issues_source=None,
+    merged_source=None,
+    resumes_source=None,
+    sections_source=None
+):
     import dispatch_run
     args = _parser().parse_args(argv)
     if args.command == "tasks" and args.action in ("done", "back") and args.run is None:
@@ -3061,7 +3506,7 @@ def main(argv=None, body_source=None, open_source=None, branch_source=None, week
     root = args.root
     bodies_from = body_source or (lambda number: issue_body(root, number))
     open_from = open_source or (lambda: open_issues(root))
-    branch_from = branch_source or (lambda branch: branch_paths(root, branch))
+    branch_from = branch_source or (lambda branch: dispatch_run.row_paths(root, branch))
     owned_from = owned_source or (lambda: owned_issues(root))
     red_from = red_source or (lambda: main_red(root))
     issues_from_ = issues_source or (lambda: all_issues(root))
@@ -3090,7 +3535,7 @@ def main(argv=None, body_source=None, open_source=None, branch_source=None, week
                 if args.berserk:
                     raise Refusal("--berserk is a dry run's: a run holds its own in state.json")
                 flag = dispatch_run.berserk(dispatch_run.load_state(directory))
-            text = _read(args.tasks)
+            text = _read_or_refuse(args.tasks)
             if directory is not None:
                 # What this board read is the only base `tasks rewrite` accepts a rebuild from, so it is kept
                 # before anything below can refuse: a list the board refuses is the one a rebuild must repair.
@@ -3103,18 +3548,33 @@ def main(argv=None, body_source=None, open_source=None, branch_source=None, week
             gone_on, stranded = dispatch_run.yields(root, groups(tasks), branch_from, listed)
             stuck = {}
             green, red = dispatch_run.greens(root, groups(tasks), {**found, **approved}, bodies.__getitem__, stuck)
-            found, holds = ({**gone_on, **found, **approved, **green},
-                            holds + dispatch_run.approval_lines(unapproved) + stranded + red)
+            found, holds = (
+                {**gone_on, **found, **approved, **green},
+                holds + dispatch_run.approval_lines(unapproved) + stranded + red)
             stuck = {**dispatch_run.loop_holds(root, groups(tasks), found, bodies.__getitem__), **stuck}
             lines = {gid: (dispatch_run.resumed_line(gid, r), r.worktree) for gid, r in found.items()}
             narrow = dispatch_run.narrowed(root, directory, tasks, branch_from) if directory is not None else None
             running = (dispatch_run.running_holds(root, directory, tasks, bodies, branch_from)
                        if directory is not None else None)
-            out = board(text, today, bodies, listed, branch_from, *flag, owned=owned_from(), resumed=lines,
-                        restored=dispatch_run.restored(found), held_bodies=_every_text(directory, bodies),
-                        narrow=narrow, running=running, yielded=dispatch_run.yielded_claims(found),
-                        waiting={**stuck, **dispatch_run.runner_waits(found)},
-                        mode=mode_of(dispatch_run.load_state(directory) if directory is not None else {})) + holds
+            out = board(
+                text,
+                today,
+                bodies,
+                listed,
+                branch_from,
+                *flag,
+                owned=owned_from(),
+                resumed=lines,
+                restored=dispatch_run.restored(found),
+                held_bodies=_every_text(directory, bodies),
+                narrow=narrow,
+                running=running,
+                yielded=dispatch_run.yielded_claims(found),
+                waiting={**stuck, **dispatch_run.runner_waits(found)},
+                landing=dispatch_run.landing(found),
+                reserved=dispatch_run.reserving(found),
+                red=dispatch_run.awaited_red(found) & set(listed),
+                mode=mode_of(dispatch_run.load_state(directory) if directory is not None else {})) + holds
             if directory is not None and dispatch_run.load_state(directory).get("conducted") is True:
                 out += dispatch_run.unanswered(root, tasks, bodies)
             if resumes_source is None:
@@ -3124,23 +3584,35 @@ def main(argv=None, body_source=None, open_source=None, branch_source=None, week
             print("\n".join(out))
         elif args.command == "to-place":
             listed = OpenIssues.of(open_from())
-            holds = dispatch_run.filing_holds(dispatch_run.load_state(dispatch_run.run_dir(root, args.run)),
-                                              listed) if args.run else None
-            text = _read(args.tasks)
+            holds = dispatch_run.filing_holds(
+                dispatch_run.load_state(dispatch_run.run_dir(root, args.run)),
+                listed) if args.run else None
+            text = _read_or_refuse(args.tasks)
             print("\n".join(to_place(text, listed, holds, scope_lists(root, parse_tasks(text))) or ["none"]))
+        elif args.command == "batch":
+            print("\n".join(part_lines(args.issue, bodies_from(args.issue), part_size(ROOT))))
         elif args.command == "held":
             # What another executor holds uncommitted, or declared in its Touch set, is held as its commits are.
-            held_from = branch_source or (lambda branch: dispatch_run.checked_out(root, branch))
-            text = _read(args.tasks or task_list(root))
+            held_from = branch_source or (lambda branch: dispatch_run.held_by(root, branch))
+            text = _read_or_refuse(args.tasks or task_list(root))
             lines = held_paths(text, args.group, args.paths, bodies_from, held_from)
             if args.part is not None and not lines:
-                lines = dispatch_run.next_part(root, args.part, args.group, args.paths, text, today, bodies_from,
-                                               open_from, branch_from, owned_from, merged_from)
+                lines = dispatch_run.next_part(
+                    root,
+                    args.part,
+                    args.group,
+                    args.paths,
+                    text,
+                    today,
+                    bodies_from,
+                    open_from,
+                    branch_from,
+                    owned_from,
+                    merged_from)
             print("\n".join(lines or ["free" if args.part is None else "go on"]))
             return 1 if lines else 0
         elif args.command == "tasks" and getattr(args, "run", None) is None:
-            _day_command(args, issues_from_, merged_from, owned_from,
-                         sections_source or (lambda: issue_sections(root)))
+            _day_command(args, issues_from_, merged_from, owned_from, sections_source or (lambda: issue_sections(root)))
         elif args.command == "tasks":
             # The granted `tasks` prefixes reach --run, whose state.json and handbacks.json decide what the
             # dispatcher launches; an executor's `--root` could name the main checkout's.
@@ -3153,10 +3625,21 @@ def main(argv=None, body_source=None, open_source=None, branch_source=None, week
                 raise Refusal(f"tasks rewrite --run starts from the {READ_COPY} its board kept, not --read")
             _tasks_command(args, today, open_from, bodies_from, owned_from, branch_from)
         else:
-            return dispatch_run.command(args, today, bodies_from, open_from, branch_from, weekly_source, owned_from,
-                                        red_from)
+            return dispatch_run.command(
+                args,
+                today,
+                bodies_from,
+                open_from,
+                branch_from,
+                weekly_source,
+                owned_from,
+                red_from)
     except Refusal as refusal:
         print(f"refused: {refusal}", file=sys.stderr)
+        return 2
+    except (OSError, UnicodeDecodeError) as error:
+        # A traceback exits 1, which is `held`'s answer that a path is held.
+        print(f"refused: {type(error).__name__}: {error}", file=sys.stderr)
         return 2
     return 0
 

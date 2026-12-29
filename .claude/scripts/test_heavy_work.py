@@ -21,8 +21,9 @@ import heavy_work as hw
 
 EASY = {"use": 60, "queue": 5, "start": 0.06}
 FULL = {"use": 100, "queue": 137, "start": 0.4}
-RESULTS = {"one": "C:/w/one/artifacts/dispatch/20261224-084938/L1.json",
-           "two": "C:/w/two/artifacts/dispatch/20261224-090000/E2.json"}
+RESULTS = {
+    "one": "C:/w/one/artifacts/dispatch/20261224-084938/L1.json",
+    "two": "C:/w/two/artifacts/dispatch/20261224-090000/E2.json"}
 # The owner's own stacks, which stand beside whatever a case raises.
 OWNERS = ("blueprint-backend", "ci-runner", "harness-heavy")
 
@@ -37,19 +38,22 @@ class Machine(unittest.TestCase):
         self.addCleanup(held.cleanup)
         self.home, self.load, self.downs, self.code = Path(held.name).resolve() / "heavy-work", EASY, [], 0
         self.stacks, self.clock, self.on_sleep = set(OWNERS), 0.0, []
-        self.procs = {1: hang_watch.Proc(1, 0, 1.0, 0, "explorer.exe")}
+        self.procs, self.births = {1: hang_watch.Proc(1, 0, 1.0, 0, "explorer.exe")}, {}
         for pid in self.SESSIONS.values():
             self.live(pid)
-        for patch in (mock.patch.object(hw, "HOME", self.home),
-                      mock.patch.object(hw, "machine", lambda: {"at": hw.stamp(), **self.load}),
-                      mock.patch.object(hw, "alive", lambda pid: pid in self.procs),
-                      mock.patch.object(hang_watch, "processes", lambda: dict(self.procs)),
-                      mock.patch.object(hw, "main_checkout", lambda root: Path("C:/dev/blueprint-admin")),
-                      mock.patch.object(hw, "path_which", lambda name: f"/bin/{name}"),
-                      mock.patch.object(hw, "run_bounded", self.docker),
-                      mock.patch.object(hw, "CLOCK", lambda: self.clock),
-                      mock.patch.object(hw, "SLEEP", self.sleep),
-                      mock.patch.dict(os.environ)):
+        for patch in (
+            mock.patch.object(hw, "HOME", self.home),
+            mock.patch.object(hw, "machine", lambda: {"at": hw.stamp(), **self.load}),
+            mock.patch.object(hw, "alive", lambda pid: pid in self.procs),
+            mock.patch.object(hang_watch, "processes", lambda: dict(self.procs)),
+            mock.patch.object(hang_watch, "birth", lambda pid: self.births.get(pid)),
+            mock.patch.object(hw, "main_checkout", lambda root: Path("C:/dev/blueprint-admin")),
+            mock.patch.object(hw, "path_which", lambda name: f"/bin/{name}"),
+            mock.patch.object(hw, "run_bounded", self.docker),
+            mock.patch.object(hw, "CLOCK", lambda: self.clock),
+            mock.patch.object(hw, "SLEEP", self.sleep),
+            mock.patch.dict(os.environ)
+        ):
             patch.start()
             self.addCleanup(patch.stop)
         self.as_session("one")
@@ -121,10 +125,12 @@ class TheReading(unittest.TestCase):
         pdh.PdhCloseQuery.side_effect = lambda query: self.open.remove(query.value)
         kernel = mock.Mock()
         kernel.GetSystemTimes.side_effect = self.times
-        for patch in (mock.patch.object(ctypes, "WinDLL", {"pdh": pdh, "kernel32": kernel}.get, create=True),
-                      mock.patch.object(hw, "git_bash", lambda: "C:/Git/bin/bash.exe"),
-                      mock.patch.object(hw, "run_bounded", lambda *_: (0, b"", b"")),
-                      mock.patch.object(hw, "SAMPLE_PAUSE", 0)):
+        for patch in (
+            mock.patch.object(ctypes, "WinDLL", {"pdh": pdh, "kernel32": kernel}.get, create=True),
+            mock.patch.object(hw, "git_bash", lambda: "C:/Git/bin/bash.exe"),
+            mock.patch.object(hw, "run_bounded", lambda *_: (0, b"", b"")),
+            mock.patch.object(hw, "SAMPLE_PAUSE", 0)
+        ):
             patch.start()
             self.addCleanup(patch.stop)
 
@@ -168,9 +174,13 @@ class TheReading(unittest.TestCase):
         for missing, values, code in ((self.BUSY, {}, "0xc0000bb8"), (None, {self.BUSY: None}, "0xc0000bc6")):
             with self.subTest(code=code):
                 self.missing, self.values = missing, {**self.values, **values}
-                self.assertEqual({"use": 44, "queue": 112, "start": mock.ANY,
-                                  "fallback": f"the processor's counters could not be read: PDH error {code}"},
-                                 hw._sampled())
+                self.assertEqual(
+                    {
+                        "use": 44,
+                        "queue": 112,
+                        "start": mock.ANY,
+                        "fallback": f"the processor's counters could not be read: PDH error {code}"},
+                    hw._sampled())
                 self.assertEqual(set(), self.open)
 
     def test_without_the_queue_there_is_no_reading(self):
@@ -196,29 +206,42 @@ class TheLock(Machine):
         self.assertNotEqual(first, second)
         self.assertEqual(60, self.clock)
         self.assertEqual("blueprint-admin 20261224-090000 E2", self.holder()["who"])
-        self.assertRegex(seen[0], rf"^heavy work: a whole stack, {first}, held by blueprint-admin 20261224-084938 L1 "
-                                  r"since \S+, counted as 2 more seats$")
-        self.assertRegex(seen[1], r"^heavy work: blueprint-admin 20261224-090000 E2 waits since \S+: a whole stack is "
-                                  r"held by blueprint-admin 20261224-084938 L1 since ")
+        self.assertRegex(
+            seen[0],
+            rf"^heavy work: a whole stack, {first}, held by blueprint-admin 20261224-084938 L1 "
+            r"since \S+, counted as 2 more seats$")
+        self.assertRegex(
+            seen[1],
+            r"^heavy work: blueprint-admin 20261224-090000 E2 waits since \S+: a whole stack is "
+            r"held by blueprint-admin 20261224-084938 L1 since ")
         # It waits no more.
         self.assertEqual(1, len(hw.lines()))
 
     def test_a_queue_past_its_limit_counts_with_a_second_sign_or_far_past_it_alone(self):
         self.assertLess(hw.START_SLOW, hw.START_LIMIT)
         self.assertLess(hw.QUEUE_LIMIT, hw.QUEUE_ALONE)
-        for read, queue, limit in (({}, 120, None), ({}, hw.QUEUE_ALONE, None), ({}, hw.QUEUE_ALONE + 1, hw.QUEUE_ALONE),
-                                   ({"start": hw.START_SLOW, "use": hw.USE_FULL}, 120, None),
-                                   ({"start": hw.START_SLOW + 0.01}, 120, hw.QUEUE_LIMIT),
-                                   ({"use": hw.USE_FULL + 1}, 120, hw.QUEUE_LIMIT),
-                                   ({"start": hw.START_SLOW + 0.01, "use": 100}, hw.QUEUE_LIMIT, None)):
+        for read, queue, limit in (
+            ({}, 120, None),
+            ({}, hw.QUEUE_ALONE, None),
+            ({}, hw.QUEUE_ALONE + 1, hw.QUEUE_ALONE),
+            ({"start": hw.START_SLOW, "use": hw.USE_FULL}, 120, None),
+            ({"start": hw.START_SLOW + 0.01}, 120, hw.QUEUE_LIMIT),
+            ({"use": hw.USE_FULL + 1}, 120, hw.QUEUE_LIMIT),
+            ({"start": hw.START_SLOW + 0.01, "use": 100}, hw.QUEUE_LIMIT, None)
+        ):
             with self.subTest(read=read, queue=queue):
-                self.assertEqual(limit and f"the machine is overloaded: {queue} threads wait for the processor, over "
-                                           f"{limit}", hw.overload({**EASY, **read, "queue": queue}))
+                self.assertEqual(
+                    limit and f"the machine is overloaded: {queue} threads wait for the processor, over "
+                              f"{limit}",
+                    hw.overload({**EASY, **read, "queue": queue}))
         # A start past its own limit counts whatever waits, and each value past its limit is named.
-        self.assertEqual("the machine is overloaded: a process takes 0.40 s to start, over 0.3",
-                         hw.overload({**EASY, "start": 0.4}))
-        self.assertEqual("the machine is overloaded: 137 threads wait for the processor, over 100 and a process takes "
-                         "0.40 s to start, over 0.3", hw.overload(FULL))
+        self.assertEqual(
+            "the machine is overloaded: a process takes 0.40 s to start, over 0.3",
+            hw.overload({**EASY, "start": 0.4}))
+        self.assertEqual(
+            "the machine is overloaded: 137 threads wait for the processor, over 100 and a process takes "
+            "0.40 s to start, over 0.3",
+            hw.overload(FULL))
 
     def test_none_starts_past_the_load_limits_and_the_wait_has_a_limit(self):
         for self.load in ({**EASY, "queue": 137, "use": 100}, {**EASY, "queue": 301}, {**EASY, "start": 0.4}):
@@ -279,11 +302,22 @@ class TheLock(Machine):
 
     def test_a_state_file_nobody_can_read_is_no_free_lock(self):
         self.home.mkdir()
-        shaped = {"id": "a", "kind": "stack", "who": "w", "since": "s", "pid": 1, "started": 1.0, "project": None,
-                  "result": None}
-        for text in ("{", '{"holder": {"id": "a"}, "waiting": {}}', json.dumps({"holder": {**shaped, "pid": "1"}}),
-                     json.dumps({"holder": {**shaped, "started": None}}),
-                     json.dumps({"holder": {**shaped, "kind": []}})):
+        shaped = {
+            "id": "a",
+            "kind": "stack",
+            "who": "w",
+            "since": "s",
+            "pid": 1,
+            "started": 1.0,
+            "project": None,
+            "result": None}
+        for text in (
+            "{",
+            '{"holder": {"id": "a"}, "waiting": {}}',
+            json.dumps({"holder": {**shaped, "pid": "1"}}),
+            json.dumps({"holder": {**shaped, "started": None}}),
+            json.dumps({"holder": {**shaped, "kind": []}})
+        ):
             (self.home / "state.json").write_text(text, encoding="utf-8")
             with self.subTest(text=text):
                 self.assertEqual(2, self.cli("take", "stack")[0])
@@ -305,8 +339,10 @@ class TheLockBesideASession(Machine):
         with self.assertRaises(KeyError), hw.beside("the suites") as why:
             self.assertIsNone(why)
             self.assertEqual(hw.SEATS, hw.seats())
-            self.assertRegex(hw.lines()[0], "^heavy work: a load run, held by blueprint-admin 20261224-084938 L1, "
-                                            "the suites since ")
+            self.assertRegex(
+                hw.lines()[0],
+                "^heavy work: a load run, held by blueprint-admin 20261224-084938 L1, "
+                "the suites since ")
             raise KeyError
         self.assertIsNone(self.holder())
         self.assertEqual([], self.downs)
@@ -378,6 +414,24 @@ class TheStack(Machine):
         self.assertIn(f"{left} taken down", hw.sweep())
         self.assertIsNone(hw.sweep())
 
+    def test_a_clock_that_steps_takes_no_live_session_for_a_dead_one(self):
+        pid = self.SESSIONS["one"]
+        self.births[pid] = "boot 7"
+        project = self.raised()
+        # `ps` gives an age, so every start moves with the clock.
+        self.live(pid, started=pid + 3600.0)
+        self.assertIsNone(hw.sweep())
+        self.assertEqual(project, self.raised())
+        self.births.clear()
+        self.assertIsNone(hw.sweep())
+        self.assertEqual([], self.downs)
+
+    def test_a_birth_that_differs_is_another_process_however_near_its_start(self):
+        self.births[self.SESSIONS["one"]] = "boot 7"
+        left = self.raised()
+        self.births[self.SESSIONS["one"]] = "boot 8"
+        self.assertIn(f"{left} taken down", hw.sweep())
+
     def test_a_live_session_that_cannot_be_read_keeps_its_stack(self):
         self.raised()
         with mock.patch.object(hang_watch, "processes", dict):
@@ -425,8 +479,12 @@ class TheDispatcher(Machine):
     def test_a_night_of_its_own_counts_the_seats_and_a_conducted_one_leaves_them_to_the_pool(self):
         self.assertEqual(4, dispatch_run.shared_pairs({"pairs": 4}))
         self.raised()
-        for state, pairs in (({"pairs": 4}, 2), ({"pairs": 1}, 1), ({"pairs": 4, "conducted": True}, 4),
-                             ({"pairs": None}, None)):
+        for state, pairs in (
+            ({"pairs": 4}, 2),
+            ({"pairs": 1}, 1),
+            ({"pairs": 4, "conducted": True}, 4),
+            ({"pairs": None}, None)
+        ):
             with self.subTest(state=state):
                 self.assertEqual(pairs, dispatch_run.shared_pairs(state))
 
@@ -438,8 +496,8 @@ class TheDispatcher(Machine):
         self.assertIn("was not taken down", err.getvalue())
 
     def test_a_wait_for_the_lock_is_a_named_wait_and_no_hang(self):
-        self.assertTrue(hang_watch.NAMED_WAITS.search("py -3.12 .claude/scripts/heavy_work.py take stack"))
-        self.assertFalse(hang_watch.NAMED_WAITS.search("py -3.12 .claude/scripts/heavy_work.py status"))
+        self.assertTrue(hang_watch.NAMED_WAITS.search("py -3.14 .claude/scripts/heavy_work.py take stack"))
+        self.assertFalse(hang_watch.NAMED_WAITS.search("py -3.14 .claude/scripts/heavy_work.py status"))
 
 
 if __name__ == "__main__":
