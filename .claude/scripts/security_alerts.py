@@ -15,8 +15,16 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import issue_filing
-from dispatch_board import (CHILD_TIMEOUT, DISPATCHED, Refusal, _read, _write, git_bash, main_checkout, one_line,
-                            run_bounded)
+from dispatch_board import (
+    CHILD_TIMEOUT,
+    DISPATCHED,
+    Refusal,
+    _read,
+    _write,
+    git_bash,
+    main_checkout,
+    one_line,
+    run_bounded)
 from dispatch_run import _note_placed, load_state, run_dir, state_lock
 
 READER, WRITER = "gh-security-alerts.sh", "gh-issue-alert.sh"
@@ -25,8 +33,13 @@ CODE, DEPENDABOT = "code-scanning", "dependabot"
 KINDS = {CODE: "Code scanning", DEPENDABOT: "Dependabot"}
 SEVERITIES = ("critical", "high", "medium", "low")
 # A rule with no security severity has its level alone.
-LEVELS = {**{name: name for name in SEVERITIES}, "moderate": "medium", "error": "medium", "warning": "low",
-          "note": "low", "none": "low"}
+LEVELS = {
+    **{name: name for name in SEVERITIES},
+    "moderate": "medium",
+    "error": "medium",
+    "warning": "low",
+    "note": "low",
+    "none": "low"}
 # What of an alert an issue repeats: a name and a path hold no space, so neither can hold a sentence, and no backtick.
 NAME = re.compile(r"[A-Za-z0-9@][A-Za-z0-9_./@:+-]{0,99}")
 PLACE = re.compile(r"[A-Za-z0-9_.@(\[][A-Za-z0-9_./@+()\[\]~-]{0,199}")
@@ -93,10 +106,15 @@ def alerts_of(kind, scan):
     alerts = []
     for each in scan["alerts"]:
         line, scanned = each.get("line"), each.get("scan")
-        alerts.append(Alert(kind, int(each["number"]), shown(each["tool"]), shown(each["rule"]),
-                            LEVELS.get(str(each["severity"]).lower(), "medium"), shown(each["path"], PLACE),
-                            line if isinstance(line, int) else None,
-                            (datetime.fromisoformat(scanned["at"]), scanned["head"] is True) if scanned else None))
+        alerts.append(Alert(
+            kind,
+            int(each["number"]),
+            shown(each["tool"]),
+            shown(each["rule"]),
+            LEVELS.get(str(each["severity"]).lower(), "medium"),
+            shown(each["path"], PLACE),
+            line if isinstance(line, int) else None,
+            (datetime.fromisoformat(scanned["at"]), scanned["head"] is True) if scanned else None))
     return alerts
 
 
@@ -139,13 +157,15 @@ def tracks(issue, cause):
 
 def judge(cause, issues, repo, now, recent):
     """The steps one cause needs, from the owner's `security` issues and from `recent`, {a cause's line: its issue} for
-    each filed too lately to be listed."""
+    each filed too lately to be listed, the issue None where the filing's answer was lost."""
     said = f"`{cause.rule}` {cause.severity}"
-    if cause.line in recent:
+    if recent.get(cause.line):
         return [Step(None, f"tracked #{recent[cause.line]} {said}: filed just now", cause)]
     names, keys = {issue["number"]: names_of(repo, issue) for issue in issues}, {alert.key for alert in cause.alerts}
     tracking = [issue for issue in issues if issue["state"] == "OPEN"
                 and (names[issue["number"]] & keys or tracks(issue, cause))]
+    if cause.line in recent and not tracking:
+        return [Step(None, f"waits {said}: it may have been filed just now, and GitHub lists no issue yet", cause)]
     named = set().union(*(names[issue["number"]] for issue in tracking))
     held = [alert for alert in cause.alerts if alert.key in named]
     steps, new, back = [], [], []
@@ -159,8 +179,11 @@ def judge(cause, issues, repo, now, recent):
         last = max(closed, key=lambda issue: datetime.fromisoformat(issue["closed"]))
         number = last["number"]
         if last["reason"] in ("NOT_PLANNED", "DUPLICATE"):
-            steps.append(Step(None, f"left #{number} {said}: closed as {last['reason'].lower().replace('_', ' ')} with "
-                                    f"{numbers([alert])} open; dismissing it is the owner's", cause))
+            steps.append(Step(
+                None,
+                f"left #{number} {said}: closed as {last['reason'].lower().replace('_', ' ')} with "
+                f"{numbers([alert])} open; dismissing it is the owner's",
+                cause))
         elif came_back(alert, datetime.fromisoformat(last["closed"]), now):
             back.append((number, alert))
         else:
@@ -263,12 +286,20 @@ def row(root, action, number):
 def do(root, step, repo, managed):
     """(the issue, what is said) once the step is made on GitHub."""
     if step.act == "file":
-        number, _ = issue_filing.create(root, repo, filed_text(step.cause, step.alerts, repo, managed), "security",
-                                        step.cause.severity, area(step.alerts), "hand")
+        number, _ = issue_filing.create(
+            root,
+            repo,
+            filed_text(step.cause, step.alerts, repo, managed),
+            "security",
+            step.cause.severity,
+            area(step.alerts),
+            "hand")
         return number, step.line.replace("filed ", f"filed #{number} ", 1) + row(root, "place", number)
     try:
-        _run([git_bash(), f".claude/scripts/{WRITER}", step.act, str(step.issue)], root,
-             added_text(step, repo, managed))
+        _run(
+            [git_bash(), f".claude/scripts/{WRITER}", step.act, str(step.issue)],
+            root,
+            added_text(step, repo, managed))
     except Refusal as error:
         # The issue may be open with its comment unmade, and the next read, which finds it open, moves no row.
         raise Refusal(f"{error}{row(root, 'sync', step.issue) if step.act == 'reopen' else ''}") from None
@@ -355,6 +386,10 @@ def _survey(root, directory, run, write):
         except Refusal as error:
             whole = False
             lines.append(f"not done, {step.line}: {one_line(error, 300)}")
+            if step.act == "file" and not isinstance(error, issue_filing.NotFiled):
+                # It may be open all the same, so another filing waits until GitHub would list it.
+                filed[step.cause.line] = [None, now.isoformat()]
+                keep()
             continue
         lines.append(said)
         if step.act == "file":

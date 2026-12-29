@@ -827,6 +827,18 @@ auditor was denied, so a finding written to steer one is caught by step
 5's verification or not at all, as with `branch-reviewer`. The audit command's
 denies stay on it for a person who invokes it alone.
 
+**The agents run in the foreground, here and in step 5.** The session has
+nothing to do until they answer, so the results of the message that started
+them are its one wake. An executor that started four in the background instead
+wrote a script to watch their transcripts, which stood 25 minutes over agents
+that had ended in 84 seconds (blueprint-harness#1687). Both forms were tried
+under `claude -p` on Claude Code 2.1.358, on 2026-12-27, two `check-auditor`
+agents a run. In the foreground the session's next step came nine seconds after
+the last one ended. In the background it lived through the turns it ended while
+they ran, and its next step came four seconds after the last, but each notice
+was a wake of its own. So the foreground is the form named, and it is named in
+full because an agent runs in the background unless told otherwise.
+
 **One check holds whatever the class: a fix to a script under
 `.claude/` carries its case.** `docs/harness/working-rules.md`'s
 *Tests and gates* owns the rule, and this step reads it because it runs before
@@ -967,6 +979,36 @@ A refused fast-forward is divergence rather than staleness, and it stops
 the chain. Step 6's rebase helper does not resolve it: it refuses a remote
 carrying commits this checkout did not start from, which is this case, and
 a lease would be satisfied by them because they have been fetched.
+
+### Between rounds
+
+**A fix runs what it reaches, and the whole set runs once, on the head that
+merges.** A round's fixes are replaced by the next round's, so a whole run
+after each proves heads nobody merges. Over 143 sessions that merged in
+blueprint-harness from 2026-12-25 to 2026-12-28, a session ran suites 8 times
+at the median and 19 at the ninetieth percentile, 45 hours in all
+(blueprint-harness#1746). Told apart, most of that was already narrow: 430
+calls of one class took 10.9 hours and 822 of whole modules 26.2, against 57
+of a directory's suites or the runner's whole one with 6.0. So the rule holds
+what sessions mostly do, and names the tool for it: `--selective`, which after a
+green run takes only what changed since and skips a tree that did not change
+(`docs/harness-boundaries.md`, *The suite's shard runner*). What a fix breaks
+further off is CI's to find, on each push and on the head that merges.
+
+**A round and the checks of its head run side by side.** The reviewer reads the
+diff, which no check changes, so waiting first only adds the wait. Of the 318
+waits of those sessions 169 were on a head pushed over later. They are mostly
+short, 3.6 of 20.5 hours, since the push ended them, but each is a wake that
+sends the whole context again. The checks are read once before a push, so a
+failure CI has found already is mended in that push and costs no round of its
+own. That read's exits, 8 for one pending included, are answers and not the
+stops of step 6. A failure the runner caused is left to step 6's wait, which
+reruns it.
+
+**What does not change is the last head.** Step 6 still waits for every
+required check on it, runs the merge-time guard and passes over no red, and
+merges no head a round did not read, but for a plan's (*A plan is reviewed once,
+for contradiction*).
 
 **The reviewer gets the diff, not this session's conclusions**: a reviewer
 told what the author thinks is a second copy of the author. Step 6 refuses a
@@ -1631,6 +1673,11 @@ passes only when the list names every required check and `mergeable` reads
 `MERGEABLE`; an absent check is
 a failure of the wait, reported as what it is.
 
+**A suite CI does not run is run whole here, beside the wait.** Between rounds
+only its affected part ran (*Between rounds*), so without this nothing would
+have run the rest over the head that merges. A red there is a finding: its fix
+is a new head, which step 6 has rechecked.
+
 **The required checks are the target's, named in `docs/harness-local.md`
 *Ship checks*.** The list was backend's own job names — `changes`,
 `build`, `locality-gate`, `commits` among them — and in a target whose CI
@@ -1800,6 +1847,14 @@ the pull request's head moving between the read and the start, which returns
 to the top of the step as any moved head does; 5 is the guard refusing to
 judge, below. One failed read while it looks for the run or waits on it is not
 a 2, since the run goes on without it: several in a row are (#1216).
+
+**A dispatched group lets a sync beside it merge first.** Under
+`HARNESS_DISPATCHED` the helper asks `dispatch_board.py merge-turn` before it
+starts the workflow, and waits while a sync runs beside the group, for 25
+minutes at most. It is here and not a step of its own because the guard is the
+last gate before the landing and already a background wait, and because what the
+guard judges should be a merge onto the `main` the sync left
+(`docs/commands/dispatch.md`, *Beside a sync*).
 
 **A guard whose runner failed is started once more.** Three times one pull
 request was stopped by a run cancelled in `Set up job`, the runner unable to
@@ -2088,6 +2143,33 @@ owner's comments an unticked checklist line, or a line opening with a
 backticked `file:line`, is an item too: it holds the batch open until the body
 holds it, which a tick arranges. `dispatch_board.py` counts the body's items
 alone, so a comment's neither ages a batch nor counts towards its five.
+
+**One pull request takes one part, at most 15 open items.** On 2026-12-28 one
+session of blueprint-admin took every item of two projects from a batch of 83:
+84 files in one pull request, its context compacted 7 times in 1 h 24 min,
+where no other session of that day was compacted more than three times
+(blueprint-harness#1767). `dispatch_board.py batch` picks the part, so the
+choice has a test and costs the session no reading of the whole issue: it
+starts on the file most open items name, grows by the item that shares a file
+and adds the fewest others, and leaves an item naming no file for last, since
+nothing says where it belongs. 15 is an estimate: the compactions of a batch's
+session and the time from its start to its merge say whether it holds. It is
+`BATCH_PART`, beside the batch's other two numbers, and `batch_part` in
+`.harness/config.json` is a target's own.
+
+**A fix may settle an item outside its part**, and then ticks it too, since the
+finding is gone whoever took it; `batch` prints the opening of each item left
+on the part's files for that. Where two open items open on one `file:line`,
+each is ticked by its whole line, or the tick would settle both. So is an item
+that opens on none and names one later, since the tick would go to the item
+that opens on it.
+
+**A fresh session takes the next part**, dispatched or not. *When a session goes
+on to another part* (`docs/commands/dispatch.md`) keeps a session for the
+reading it saves, but here that reading is what filled the context, and a part
+gathers the items of its files, so the next one mostly reads others. A new
+session starts with none of the first's. The option rejected was asking
+`held --part`, as any other issue does.
 
 **A fixed item is ticked after the merge, a filed one at once.** A tick says
 the finding is settled. A fix on a branch that never lands settles nothing, and
@@ -2380,8 +2462,8 @@ executor's temp directory, which `dispatch_run.py` removes when it exits.
 The tree is committed clean first and the record names the `head` and the
 `paths`, because the dispatcher records the hand-back only from a clean
 tree at that head and resumes only that head plus exactly those edits, a
-path outside the worktree aside; anything else is work it cannot account
-for. The executor writes the
+path outside the worktree or one git ignores there aside; anything else is
+work it cannot account for. The executor writes the
 record through `dispatch_board.py handoff`, never by hand: one hand-written
 record named the receipt `<name>.receipt` for a script `<name>.py`, which
 `tasks back` refused only after the executor had exited, so the owner's

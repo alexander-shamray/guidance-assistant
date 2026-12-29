@@ -1,6 +1,6 @@
 """One lock for the machine's heavy work, a whole Compose stack or a load run, over every repository on it.
 
-Usage: py -3.12 .claude/scripts/heavy_work.py take stack|load, release or status. Exit 2 is a refusal, and 3 a `take`
+Usage: py -3.14 .claude/scripts/heavy_work.py take stack|load, release or status. Exit 2 is a refusal, and 3 a `take`
 that waited to WAIT_LIMIT and took nothing. Why it is shaped so is docs/commands/ship.md's, *Step 2: a whole stack*.
 """
 
@@ -130,8 +130,11 @@ def _sampled():
     finally:
         for each in opened:
             pdh.PdhCloseQuery(each)
-    return {"use": use, "queue": median(queues), "start": round(median(starts), 3),
-            **({"fallback": fallback} if fallback else {})}
+    return {
+        "use": use,
+        "queue": median(queues),
+        "start": round(median(starts), 3),
+        **({"fallback": fallback} if fallback else {})}
 
 
 def queue_limit(read):
@@ -188,7 +191,15 @@ def _dead(holder):
     if not alive(holder["pid"]):
         return True
     found = hang_watch.processes().get(holder["pid"])
-    return found is not None and abs(found.started - holder["started"]) > hang_watch.START_TOLERANCE
+    return found is not None and not _began(holder, found)
+
+
+def _began(holder, proc):
+    """Whether the live process `proc`, of the holder's pid, is the one that took the lock. Its birth decides where the
+    record has one: a table that counts the start back from the clock moves it with the clock."""
+    if holder.get("birth"):
+        return hang_watch.birth(proc.pid) in (None, holder["birth"])
+    return abs(holder["started"] - proc.started) <= hang_watch.START_TOLERANCE
 
 
 def _session():
@@ -205,7 +216,7 @@ def _session():
 
 
 def _held_by(holder, me):
-    return holder["pid"] == me.pid and abs(holder["started"] - me.started) <= hang_watch.START_TOLERANCE
+    return holder["pid"] == me.pid and _began(holder, me)
 
 
 def _who():
@@ -275,9 +286,16 @@ def _try(me, kind, who):
         if overload(read):
             return None, overload(read)
         if read:
-            holder = {"id": uuid.uuid4().hex, "kind": kind, "who": who, "since": stamp(), "pid": me.pid,
-                      "started": me.started, "project": _project() if kind == "stack" else None,
-                      "result": os.environ.get(RESULT_ENV)}
+            holder = {
+                "id": uuid.uuid4().hex,
+                "kind": kind,
+                "who": who,
+                "since": stamp(),
+                "pid": me.pid,
+                "started": me.started,
+                "birth": hang_watch.birth(me.pid),
+                "project": _project() if kind == "stack" else None,
+                "result": os.environ.get(RESULT_ENV)}
             _save(holder, waiting)
             return holder, None
     # Freed since the first look, so no load was read for it yet.
