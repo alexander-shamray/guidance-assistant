@@ -105,8 +105,11 @@ own call, such as `tasks done --run`, read from its `state.json`.
   `wake` hold that group until the issue has five open items or one added
   three days ago, or nothing else in *Remaining* is ready, and its *Task*
   cell ends on its open items, `(3 open items)`, as the last `tasks
-  reconcile`, `sync` or run-less `place` counted them
-  (`docs/commands/dispatch.md`, *The low findings batch*).
+  reconcile`, `sync` or run-less `place` counted them. A pull request takes at
+  most 15 of them, or the target's `batch_part`, and the row claims that part's
+  files, read from the issue: neither its *Task* nor its *Parallel with /
+  conflicts* cell names one (`docs/commands/dispatch.md`, *The low findings
+  batch*).
 - **A split issue** (`docs/commands/dispatch.md`, *A long issue split*) keeps
   its row, whose *Depends on* names its parts. `tasks split --run` gives each
   part, an issue of its own, a row in a new group of the same wave and model,
@@ -179,7 +182,7 @@ refused then.
 | Work starts with no issue | `tasks start owed --branch <b> --worktree <w> --what <text>` |
 | A pull request opens | `tasks state <n> 'PR #<p> open'`, or `state owed … --branch <b>` |
 | A pull request merges | `tasks done <n>`, or `done owed --branch <b>` |
-| Work ends with its issue open | `tasks back <n>`; a row `tasks start` saved no line for goes where its labels put it, unplaced, or placed by `--wave`, `--group` and the other cells |
+| Work ends with its issue open | `tasks back <n>`; a row `tasks start` saved no line for goes where its labels put it, unplaced, or placed by `--wave`, `--group` and the other cells; a saved row whose group a re-cut moved takes that group's wave and model |
 | An issue is filed | The filing helper calls `tasks place <n>`; a session placing it itself adds `--wave`, `--group` and the other cells |
 | An issue is closed, reopened, paused or unpaused, or its `tracking` label changes | `tasks sync <n>`; `issue_decisions.py` runs it after `close` and `unblock` |
 | Any doubt about the whole list | `tasks reconcile` |
@@ -201,8 +204,10 @@ refused then.
   rows moved by label, a low findings batch's items counted, and open issues
   with no row added unplaced. It names
   each change, and each row it leaves for a person: one naming no issue
-  here; an *In progress* row whose issue closed or whose owed work merged,
-  with the `done` that ends it; and an open issue whose pull request merged
+  here, as a deleted issue's does, which outside *In progress* stops a night
+  until `tasks sync <n>` deletes it, and there ends through `tasks done` or
+  its run's own call; an *In progress* row whose issue closed or whose owed
+  work merged, with the `done` that ends it; and an open issue whose pull request merged
   without closing it. Of the rows a `/dispatch` or `/deps` run moved it
   names only one whose issue closed and whose executor is not running:
   `done --run` for a merge the run verified, `verify` before it for one

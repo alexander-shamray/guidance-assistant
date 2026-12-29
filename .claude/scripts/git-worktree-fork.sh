@@ -56,6 +56,11 @@ heads=$(git for-each-ref --format='%(refname)' refs/heads/ | tr '[:upper:]' '[:l
   { echo "branch already exists: $branch, or a spelling of it that differs only in case" >&2; exit 3; }
 git show-ref --verify --quiet refs/remotes/origin/main ||
   { echo "no refs/remotes/origin/main — fetch first (step 1)" >&2; exit 4; }
+# 5 where the name holds a private target's and the repository is public, 6 where that could not be judged.
+named=0
+. "$(dirname "$0")/private-names.sh"
+refuse_private_branch "$branch" || named=$?
+case "$named" in 0) ;; 5) exit 5 ;; *) exit 6 ;; esac
 # origin/main is fixed because step 5 forks only from the fetched base, and read
 # once because another session's fetch can move it: the branch is cut at the oid
 # the cleanup below compares. An oid names no branch to track, so it gets no
@@ -85,8 +90,10 @@ if [ "$added" -ne 0 ]; then
   fi
   exit "$added"
 fi
-# pick-python.sh's choice, the one rule every launcher takes; with none, the
-# approval is not copied and the index is not seeded, each said below.
+# pick-python.sh's choice, the one rule every launcher takes. With none, a
+# checkout holding `.harness/config.json` or `targets.json` was refused above,
+# exit 6, since the branch's name could not be judged; elsewhere the fork goes
+# on, the approval not copied, which is said below, and the index not seeded.
 . "$(dirname "$0")/pick-python.sh"
 pick_python || :
 # A session started in the worktree reads that directory's own untracked local

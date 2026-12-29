@@ -10,8 +10,8 @@ is* hold their reasons and detail and cite this file for the rule.
 
 ## Hard rules
 
-- **`py -3.12`, not `python`**: CI pins 3.12 and the local default is
-  newer.
+- **`py -3.14`, not `python`**: `.harness/python-version` names what CI
+  pins, and the local default may differ.
 - **File permission rules take `Edit(...)`, never `Write(...)`**: a
   `Write(path)` rule matches nothing and stops Claude Code from starting
   (`docs/harness-boundaries.md`, *Edit denies and agent self-protection*).
@@ -79,11 +79,13 @@ loads*).
   Small tasks run with `executing-plans`; under
   `subagent-driven-development`, each reviewer is handed its task's diff,
   not the tree.
-- **A wait wakes once.** A session about to wait on CI, a background agent
-  or a scheduled check-in runs it as one background task whose exit is
-  the only wake; a headless session names its `timeout`. Never hand a
-  wait to a subagent: its Bash is cut at 180 seconds and its own
-  background task wakes nobody (`docs/harness/token-rules.md`, *Waits*).
+- **A wait wakes once.** CI or a scheduled check-in is waited for in one
+  background task whose exit is the only wake; a headless session names
+  its `timeout`. Agents take none: a batch starts in one message, in the
+  foreground, or beside other work in the background, and notices
+  wake. Never poll a transcript, nor hand a wait to a subagent,
+  whose background task wakes nobody (`docs/harness/token-rules.md`,
+  *Waits*).
 - **A comment sweep** hands each agent what `.github/comment-gate/` finds
   in its files with `--tree`, not whole suites to read.
 - **One task per session**: `/clear` between tasks.
@@ -113,7 +115,7 @@ loads*).
   applies all its edits or none and names the file on a miss; dry-run the
   anchors and say they matched. Name it without underscores.
 - **With a channel connected, the session runs the script itself**, as
-  `bash` or `py -3.12` and its path under `artifacts/handoff/`: an `ask`
+  `bash` or `py -3.14` and its path under `artifacts/handoff/`: an `ask`
   rule prompts for it under auto mode too, the channel relays the prompt,
   and the owner's Allow is the approval. A script running a command the
   deny core denies or editing outside the checkout, and a refused run, go
@@ -122,7 +124,7 @@ loads*).
   pastes straight into the prompt and its output lands in the session. A
   pasted line loses `_` and `*`, so a command holding either goes in a
   checked script and the line is `! bash <script>` or
-  `! py -3.12 <script>`. A `!` line runs in Git Bash, so a Windows path
+  `! py -3.14 <script>`. A `!` line runs in Git Bash, so a Windows path
   with backslashes loses them and the line dies on its first word with no
   output: give the script's path with forward slashes.
 - **The script writes a receipt beside itself**, in the one shape
