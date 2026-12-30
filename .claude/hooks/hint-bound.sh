@@ -15,6 +15,8 @@ here="${BASH_SOURCE[0]%[\\/]*}"
 . "$here/../scripts/pick-python.sh"
 . "$here/held-output.sh"
 HINT_BOUND_SECONDS="${HINT_BOUND_SECONDS:-10}"
+# The hints' `timeout` in settings.json, which the harness counts from before this shell starts.
+HINT_LIMIT_SECONDS=15
 event="${1:?event}"
 HINT_HOOK="${2:?hook}"
 # A closed set, as index-hook.sh's: the name reaches runpy.run_path under .claude/hooks/, so `../x.py` would run any
@@ -28,6 +30,11 @@ hold_output hint-bound
 trap 'rm -f "$out"' EXIT
 # The interpreter is chosen inside the bound, since each candidate it starts is one a stalled launcher would hold:
 # none found is 127, into the line below. `run_hook` is a function, so the bound is the watchdog's and no shell starts.
+# `SECONDS` is the shell's age, a start held by a slow host name included, so what that start took comes off the bound,
+# with 2 s left to print the line in.
+left=$((HINT_LIMIT_SECONDS - 2 - SECONDS))
+[ "$left" -ge 1 ] || left=1
+[ "$left" -ge "$HINT_BOUND_SECONDS" ] || HINT_BOUND_SECONDS=$left
 rc=0
 bounded "$HINT_BOUND_SECONDS" run_hook "$HINT_HOOK" >"$out" || rc=$?
 if [ "$rc" -eq 0 ]; then
@@ -40,4 +47,4 @@ fi
 # The file is cleared by `rm` in place of this shell, saving the fork an exit trap takes; `rm -f` leaves 0 or 1,
 # never the 2 that erases the prompt.
 trap - EXIT
-exec rm -f "$out"
+exec rm -f "$out" ${left_over[@]+"${left_over[@]}"}
