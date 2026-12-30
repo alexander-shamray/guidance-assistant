@@ -47,8 +47,20 @@ GATE_FILES = (
     ".github/workflows/gates.yml",
 )
 # The config's keys, as harness_sync.config takes them; `manifests` is read past, as it is there.
-_TOP_KEYS = ("repo", "task_list", "settings", "local", "exclude", "manifests", "deps_hold", "own_words",
-             "shared_documents", "runner_steps", "local_suites", "battery_floor")
+_TOP_KEYS = (
+    "repo",
+    "task_list",
+    "settings",
+    "local",
+    "exclude",
+    "manifests",
+    "deps_hold",
+    "own_words",
+    "shared_documents",
+    "runner_steps",
+    "local_suites",
+    "battery_floor",
+    "batch_part")
 _HOOK_TOKEN = re.compile(
     r"(?<![\w$.-])(?P<path>[\w.-]+(?:/[\w.-]+)+)"
     r"|(?<![\w$./-])(?P<bare>[\w-][\w.-]*\.(?:py|sh))(?![\w/.-])"
@@ -225,7 +237,9 @@ def _git_listed(root: Path) -> tuple[list[str], list[str]] | None:
         return None
     try:
         top = subprocess.run(
-            [git, "-C", str(root), "rev-parse", "--show-toplevel"], capture_output=True, check=True
+            [git, "-C", str(root), "rev-parse", "--show-toplevel"],
+            capture_output=True,
+            check=True
         ).stdout.decode("utf-8").strip()
         if not top or not os.path.samefile(top, root):
             return None
@@ -378,6 +392,9 @@ def config_problems(raw: object) -> list[str]:
     # awake.py reads it as a percent; a bool is an int to Python.
     if type(least) is not int or not 0 <= least <= 100:
         problems.append(f"{CONFIG} 'battery_floor' must be a whole percent, 0 to 100")
+    part = raw.get("batch_part", 1)
+    if type(part) is not int or part < 1:
+        problems.append(f"{CONFIG} 'batch_part' must be a whole number of items, 1 or more")
     words = raw.get("own_words", [])
     # Each is a digest, so a copy of the config made by mistake spells no word; the harness's own leaves the list out.
     if not isinstance(words, list) or not all(
@@ -495,7 +512,12 @@ def _check_local_copy(root: Path, rel: str, digest: str, problems: list[str]) ->
 
 
 def _check_payload(
-    root: Path, payload: Path, files: dict[str, str], local: list[str], exclude: list[str], problems: list[str]
+    root: Path,
+    payload: Path,
+    files: dict[str, str],
+    local: list[str],
+    exclude: list[str],
+    problems: list[str]
 ) -> None:
     """Compare the manifest with the payload the sync should have copied; this mirrors apply's own rules."""
     if not payload.is_dir():
@@ -532,7 +554,10 @@ def _check_payload(
 
 
 def _render_module(
-    root: Path, files: dict[str, str] | None, payload: Path | None, problems: list[str]
+    root: Path,
+    files: dict[str, str] | None,
+    payload: Path | None,
+    problems: list[str]
 ) -> types.ModuleType | None:
     """The tree's renderer, executed only if its bytes are the manifest's and, with a payload, the payload's."""
     reason = None

@@ -58,6 +58,11 @@ reason and its limits.
   block makes the pull request own all of it. It reads committed state:
   run it after the commit, and amend the unpushed commit if it finds a
   block over its limit.
+- **A list is on one line or has one line for each element**, in C#,
+  TypeScript and Python: `docs/harness/list-shape.md` owns the rule and
+  `.github/list-shape-gate/` judges each list a pull request touches, whole.
+  Its `--fix` rewrites them, so run that before the commit rather than
+  laying a list out again by hand.
 
 ## Pull requests
 
@@ -126,14 +131,17 @@ reason and its limits.
 
 ## Review
 
-- **Every pull request runs the review loop before it merges**, bar one
-  wholly Dependabot's, every commit its own, which the night lands on its
-  settled checks (`docs/commands/deps.md`, *Green is settled green*), or
-  the owner by hand where the target holds it (*A held dependency is a
-  person's* there), and
-  an inline self-review does not replace a round
-  (`.harness/agent-rules.md`, *Subagents, review rounds and plans*). A
-  zero-review merge of any other pull request is never allowed.
+- **Every pull request runs the review loop before it merges**, bar two
+  kinds. One is wholly Dependabot's, every commit its own, which the night
+  lands on its settled checks (`docs/commands/deps.md`, *Green is settled
+  green*), or the owner by hand where the target holds it (*A held
+  dependency is a person's* there). The other is `blueprint-harness`'s
+  refresh of its copies of the targets' configs, which `sync_pr.py
+  land-copies` merges for a night on a proof that stands in for the review
+  (`docs/commands/dispatch.md`, *The copies of the targets' configs*). A
+  zero-review merge of any other pull request is never allowed, and an
+  inline self-review does not replace a round (`.harness/agent-rules.md`,
+  *Subagents, review rounds and plans*).
 - **Green gates say nothing about prose.** The gates read paths, diffs and
   code; none reads a sentence for meaning, so a specification change can
   be green everywhere and contradict its peers. The review is what reads
@@ -241,10 +249,16 @@ keeping the guide's *Comments* rules be reworded, completed or expanded.
   so on the issue and labels it `agent-skip`, so no night launches a fix or a
   revert for it, until a run of another event is red. The retry leaves a green
   try's close to the owner while a run of another event of that workflow is red,
-  or a `Red again` comment on the issue names one. It closes a push run's issue
-  on a newer green push run too, with no try, where GitHub's record shows all of
-  this: in every attempt of each push run red since, the runner or the network
-  alone made each job red, by the same rule; the newer commit contains theirs;
+  or a `Red again` comment on the issue names one. An issue the retry closed
+  before and a person reopened is theirs to close, after a green try too. A
+  green try of a run other than the issue's own, or beside a red of a later
+  one, closes only where that green, or the event's newest, answers for the
+  other reds as a newer green push run must, below; else the retry comments
+  `Left open:`. It closes a push
+  run's issue on a newer green push run too, with no try, where GitHub's record
+  shows all of this: in every attempt of each push run red since, the runner or
+  the network alone made each job red, by the same rule; the newer commit
+  contains theirs;
   and no job of the newer run is red and each job that was red is green there,
   not skipped, with every step it left red or did not reach in success there: a
   job passes too with its publish skipped by a path filter. A step past the
@@ -295,8 +309,8 @@ keeping the guide's *Comments* rules be reworded, completed or expanded.
 - **A check red on a pull request that touched none of it belongs to
   `main`**, whether or not `main` ran red: a fix can land before `main` runs
   again, and `closure-gate`, `comment-gate`, `commit-gate`,
-  `duplication-gate` and `harness-drift` run on `pull_request` alone, so
-  `main` never runs them.
+  `duplication-gate`, `harness-drift` and `list-shape-gate` run on
+  `pull_request` alone, so `main` never runs them.
   *None of it* means a fault outside what the pull request changed, so a
   gate's refusal of its own commits, body or added lines is its own to fix.
   A rerun comes first, and one that turns green is a flake, as above. Failing
@@ -336,6 +350,8 @@ keeping the guide's *Comments* rules be reworded, completed or expanded.
 - **Run the touched suites before each commit**: the suites whose text
   names a path the change touches. The full suite is CI's, and a green CI
   run is the full-suite evidence; say so rather than claim a local run.
+  Between review rounds a fix runs only what it reaches, and no round waits
+  for the checks (`docs/commands/ship.md`, *Between rounds*).
   A change to line endings or subprocess handling carries a
   Windows-shaped case in its own suite.
 - **A test that puts an executable on `PATH` writes both forms**: a
@@ -391,12 +407,13 @@ keeping the guide's *Comments* rules be reworded, completed or expanded.
   limit, and stands (*CI*, above).
 - **Nothing published in a public repository names a private target**: no
   issue, comment, batch item, recorded decision, pull request title or
-  description, or commit message holds its repository or a word its
-  `.harness/config.json` lists under `own_words`; write `a private target`
-  in its place. GitHub keeps every earlier text, so a later edit hides
-  nothing. `gh-issue-create.sh`, `gh-issue-harness.sh`,
-  `gh-issue-sibling.sh` and `gh-issue-batch.sh` refuse such a text with exit
-  5 before anything is published, `gh-pr-create.sh` and `gh-pr-body.sh` with
+  description, branch name or commit message holds its repository or a word
+  its `.harness/config.json` lists under `own_words`, inside a compound
+  identifier or in the plural either; write `a private target` in its place.
+  GitHub keeps every earlier text, so a later edit hides nothing.
+  `gh-issue-create.sh`, `gh-issue-harness.sh`, `gh-issue-sibling.sh` and
+  `gh-issue-batch.sh` refuse such a text with exit 5 before anything is
+  published, `gh-pr-create.sh` and `gh-pr-body.sh` with
   4, `commit-form.sh` with 1, `git-reword-pr.sh` with 9 and
   `issue_decisions.py` with 2, taking the
   private targets, by each repository's visibility, from this checkout's
@@ -499,10 +516,10 @@ a person:
 
 **With a channel connected, the session runs its own script**
 (`.harness/agent-rules.md`, *Deciding and handing over*). It writes it under
-`artifacts/handoff/` and runs `bash artifacts/handoff/<script>` or `py -3.12
+`artifacts/handoff/` and runs `bash artifacts/handoff/<script>` or `py -3.14
 artifacts/handoff/<script>`. The base settings' `ask` rules cover those two
-spellings, and the same under `.claude/worktrees/<slug>/` from the main
-checkout, and nothing wider, so Claude Code prompts for each, under auto mode
+spellings, `py` with the version a move is leaving too, and the same under
+`.claude/worktrees/<slug>/` from the main checkout, and nothing wider, so Claude Code prompts for each, under auto mode
 too, where the classifier would otherwise decide it unasked; the Telegram
 channel relays that prompt to the owner with Allow and Deny
 (`claude/channel/permission`), where a `!` line could not be pasted. Allow is

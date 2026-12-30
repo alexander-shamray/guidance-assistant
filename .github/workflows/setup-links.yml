@@ -2,7 +2,7 @@ name: Setup links
 
 # Every external URL in `setup/manifest.json` and the documents under
 # `docs/setup/`, download pages included, must answer 2xx after its
-# redirects; each dead on two tries is filed once, as an issue titled for its
+# redirects, but for a private repository's own, which are not asked; each dead on two tries is filed once, as an issue titled for its
 # URL. A target with no manifest runs only the checkout:
 # .github/setup-gate/README.md, *The link check*.
 on:
@@ -31,7 +31,7 @@ jobs:
         id: setup
         if: ${{ hashFiles('setup/manifest.json') != '' }}
         with:
-          python-version: '3.12'
+          python-version: '3.14'
 
       # In blueprint-harness the payload's generator: the rendered root's copy
       # is a sync behind this commit.
