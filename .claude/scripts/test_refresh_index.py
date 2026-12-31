@@ -34,8 +34,15 @@ SCRIPTS = Path(__file__).resolve().parent
 NO_CWD_SEARCH = "NoDefaultCurrentDirectoryInExePath"
 # Every variable a case here sets or pops itself, for the canary to compare at the end. Only these: the rest of
 # the environment is the host's and the runner's, and a helper's patch (sign_nothing's) is restored by its own.
-PATCHED_VARIABLES = ("CBX_NO_SKILL_AUTO_UPDATE", "CLAUDE_PROJECT_DIR", "GIT_DIR", "GIT_WORK_TREE", NO_CWD_SEARCH,
-                     "PATH", "PATHEXT", "PYTHONPATH")
+PATCHED_VARIABLES = (
+    "CBX_NO_SKILL_AUTO_UPDATE",
+    "CLAUDE_PROJECT_DIR",
+    "GIT_DIR",
+    "GIT_WORK_TREE",
+    NO_CWD_SEARCH,
+    "PATH",
+    "PATHEXT",
+    "PYTHONPATH")
 ORIGINAL_VARIABLES = {name: os.environ.get(name) for name in PATCHED_VARIABLES}
 HOOK = SCRIPTS.parent / "hooks" / "refresh-index.py"
 WRAPPER = SCRIPTS.parent / "hooks" / "index-hook.sh"
@@ -60,8 +67,11 @@ def launch(event: str, payload: bytes, environment: dict, timeout: int):
     this interpreter, so the worker the hook starts is this one too."""
     with tempfile.TemporaryDirectory() as shim:
         return subprocess.run(
-            [BASH, str(WRAPPER), *hook_arguments(command(event), WRAPPER.name)], input=payload,
-            capture_output=True, timeout=timeout, check=False,
+            [BASH, str(WRAPPER), *hook_arguments(command(event), WRAPPER.name)],
+            input=payload,
+            capture_output=True,
+            timeout=timeout,
+            check=False,
             env=python_as_py(environment, shim))
 
 
@@ -76,8 +86,7 @@ def git(*arguments, cwd):
     """Run git in `cwd`, with nothing in the environment aiming it elsewhere."""
     environment = {name: value for name, value in os.environ.items()
                    if not name.upper().startswith("GIT_")}
-    subprocess.run(["git", *arguments], cwd=str(cwd), env=environment, check=True,
-                   capture_output=True)
+    subprocess.run(["git", *arguments], cwd=str(cwd), env=environment, check=True, capture_output=True)
 
 
 def entries_running_the_hook(settings: Path) -> dict:
@@ -115,7 +124,7 @@ class _Child:
 
 
 class _Stdin:
-    """`sys.stdin` for one call as Windows hands it to `py -3.12`: the bytes
+    """`sys.stdin` for one call as Windows hands it to `py -3.14`: the bytes
     as sent, and text decoded in the ANSI code page."""
 
     def __init__(self, body):
@@ -141,20 +150,17 @@ class Base(unittest.TestCase):
         self.addCleanup(holder.cleanup)
         self.tmp = Path(holder.name)
         # The checkout the hook file sits in: the first one a case makes.
-        self.patch(mock.patch.object(
-            self.mod, "home", side_effect=lambda: self.owner or self.tmp / "no-owner"))
+        self.patch(mock.patch.object(self.mod, "home", side_effect=lambda: self.owner or self.tmp / "no-owner"))
         # Kept before the patch below, because the hook's `subprocess` is the
         # interpreter's own: a test that needs to start a real process has to
         # hold the real function rather than the stand-in.
         self.start_process = subprocess.Popen
         self.run_status = 0
-        self.patch(mock.patch.object(
-            self.mod.subprocess, "Popen", side_effect=self.record_start))
+        self.patch(mock.patch.object(self.mod.subprocess, "Popen", side_effect=self.record_start))
         # These checkouts are laid out by hand, so git has nothing to say about
         # them; `IgnoredPaths` asks a real repository.
         self.ignored = True
-        self.patch(mock.patch.object(
-            self.mod, "index_ignored", side_effect=lambda _root: self.ignored))
+        self.patch(mock.patch.object(self.mod, "index_ignored", side_effect=lambda _root: self.ignored))
 
     def record_start(self, *arguments, **keywords):
         """A worker as the hook starts it, or an update as the worker does:
@@ -229,7 +235,8 @@ class Base(unittest.TestCase):
             # The real `Popen`, which `setUp` replaces.
             junction = self.start_process(
                 ["cmd", "/c", "mklink", "/J", str(link), str(destination)],
-                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL)
             status = junction.wait(timeout=30)
             if status != 0:
                 self.fail(f"mklink /J exited {status} for {link}")
@@ -294,8 +301,7 @@ class ChoosingTheCheckout(Base):
         touched = edited / "src" / "Thing.cs"
         touched.parent.mkdir(parents=True)
 
-        self.run_event({"cwd": str(session),
-                        "tool_input": {"file_path": str(touched)}})
+        self.run_event({"cwd": str(session), "tool_input": {"file_path": str(touched)}})
 
         self.assertEqual([edited.resolve()], self.worker_roots())
 
@@ -307,8 +313,7 @@ class ChoosingTheCheckout(Base):
         session = self.checkout("worktree")
         (edited / "src").mkdir(parents=True)
 
-        self.run_event({"cwd": str(session),
-                        "tool_input": {"file_path": "../original/src/Thing.cs"}})
+        self.run_event({"cwd": str(session), "tool_input": {"file_path": "../original/src/Thing.cs"}})
 
         self.assertEqual([edited.resolve()], self.worker_roots())
 
@@ -316,8 +321,7 @@ class ChoosingTheCheckout(Base):
         session = self.checkout("worktree")
         (session / "src").mkdir(parents=True)
 
-        self.run_event({"cwd": str(session),
-                        "tool_input": {"file_path": "src/Thing.cs"}})
+        self.run_event({"cwd": str(session), "tool_input": {"file_path": "src/Thing.cs"}})
 
         self.assertEqual([session.resolve()], self.worker_roots())
 
@@ -641,8 +645,7 @@ class SeedingAWorktree(Base):
         worktree = self.linked(main)
         bare = self.tmp / "bare.git"
         (main / ".git").rename(bare)
-        (worktree / ".git").write_text(
-            f"gitdir: {bare / 'worktrees' / 'probe'}\n", encoding="utf-8")
+        (worktree / ".git").write_text(f"gitdir: {bare / 'worktrees' / 'probe'}\n", encoding="utf-8")
 
         self.assertIsNone(self.mod.main_checkout(worktree))
 
@@ -711,8 +714,7 @@ class OneRefreshAtATime(Base):
                 self.mod.request(root)
             return _Child(0)
 
-        self.patch(mock.patch.object(
-            self.mod.subprocess, "Popen", side_effect=refresh_and_edit))
+        self.patch(mock.patch.object(self.mod.subprocess, "Popen", side_effect=refresh_and_edit))
 
         self.mod.work(root)
 
@@ -734,8 +736,7 @@ class OneRefreshAtATime(Base):
                 self.mod.request(target)
             return answer
 
-        self.patch(mock.patch.object(
-            self.mod, "take_request", side_effect=look_then_edit))
+        self.patch(mock.patch.object(self.mod, "take_request", side_effect=look_then_edit))
 
         self.mod.work(root)
 
@@ -766,8 +767,7 @@ class OneRefreshAtATime(Base):
             self.ran.append((arguments, keywords))
             return _Child(1 if len(self.ran) == 1 else 0)
 
-        self.patch(mock.patch.object(
-            self.mod.subprocess, "Popen", side_effect=fail_once))
+        self.patch(mock.patch.object(self.mod.subprocess, "Popen", side_effect=fail_once))
 
         self.mod.work(root)
 
@@ -785,8 +785,7 @@ class OneRefreshAtATime(Base):
 
         self.mod.work(root)
 
-        self.assertEqual(
-            [self.mod.RETRY_PAUSE] * (self.mod.REFRESH_ATTEMPTS - 1), pauses)
+        self.assertEqual([self.mod.RETRY_PAUSE] * (self.mod.REFRESH_ATTEMPTS - 1), pauses)
 
     def work_apart(self, root, bound=15):
         """`work` on a thread, so a worker that spins fails here and does not
@@ -878,8 +877,7 @@ class OneRefreshAtATime(Base):
         release = self.tmp / "release"
         child = self.tmp / "child.py"
         child.write_text(
-            CHILD.format(hook=HOOK, root=root, ledger=ledger, release=release,
-                         holder=HOLDER, owner=self.owner),
+            CHILD.format(hook=HOOK, root=root, ledger=ledger, release=release, holder=HOLDER, owner=self.owner),
             encoding="utf-8")
 
         def recorded():
@@ -955,12 +953,10 @@ class TheWorkerJudgesItsRoot(Base):
             (root / INDEX).unlink()
 
         def leave_the_repository(root):
-            (root / ".git").write_text(
-                f"gitdir: {self.apart('elsewhere') / '.git'}\n", encoding="utf-8")
+            (root / ".git").write_text(f"gitdir: {self.apart('elsewhere') / '.git'}\n", encoding="utf-8")
 
         main = self.checkout("main")
-        for slug, change in {"index": lose_the_index,
-                             "repository": leave_the_repository}.items():
+        for slug, change in {"index": lose_the_index, "repository": leave_the_repository}.items():
             with self.subTest(slug):
                 self.ran.clear()
                 root = self.linked(main, name=slug)
@@ -972,8 +968,7 @@ class TheWorkerJudgesItsRoot(Base):
                     self.mod.request(root)
                     return _Child(0)
 
-                self.patch(mock.patch.object(
-                    self.mod.subprocess, "Popen", side_effect=update_and_change))
+                self.patch(mock.patch.object(self.mod.subprocess, "Popen", side_effect=update_and_change))
                 self.mod.request(root)
                 self.mod.work(root)
 
@@ -989,8 +984,7 @@ class TheWorkerJudgesItsRoot(Base):
             (root / INDEX).unlink(missing_ok=True)
             return _Child(1)
 
-        self.patch(mock.patch.object(
-            self.mod.subprocess, "Popen", side_effect=fail_and_lose_the_index))
+        self.patch(mock.patch.object(self.mod.subprocess, "Popen", side_effect=fail_and_lose_the_index))
         self.patch(mock.patch.object(self.mod.time, "sleep", lambda _pause: None))
         self.mod.request(root)
 
@@ -1013,8 +1007,7 @@ class OnlyARegisteredCheckout(Base):
         real = self.checkout("feature")
         forged = self.tmp / "forged"
         forged.mkdir()
-        (forged / ".git").write_text((real / ".git").read_text(encoding="utf-8"),
-                                     encoding="utf-8")
+        (forged / ".git").write_text((real / ".git").read_text(encoding="utf-8"), encoding="utf-8")
         self.index(forged)
 
         self.assertFalse(self.admitted(forged))
@@ -1073,8 +1066,7 @@ class OnlyARegisteredCheckout(Base):
         main = self.checkout("main")
         worktree = self.checkout("feature")
         admin = main / ".git" / "worktrees" / "feature"
-        (admin / "gitdir").write_text(
-            os.path.relpath(worktree / ".git", admin) + "\n", encoding="utf-8")
+        (admin / "gitdir").write_text(os.path.relpath(worktree / ".git", admin) + "\n", encoding="utf-8")
 
         self.assertTrue(self.mod.registered(worktree))
 
@@ -1182,8 +1174,7 @@ class OnlyAnIndexAtRest(Base):
         self.database(aimed, "elsewhere")
         kept = aimed.read_bytes()
         moved = self.tmp / "index.sqlite"
-        for name in ("index.sqlite", "index.sqlite-wal", "index.sqlite-shm",
-                     "index.sqlite-journal"):
+        for name in ("index.sqlite", "index.sqlite-wal", "index.sqlite-shm", "index.sqlite-journal"):
             with self.subTest(name):
                 path = root / CACHE / name
                 if name == "index.sqlite":
@@ -1298,8 +1289,7 @@ class IgnoredPaths(unittest.TestCase):
         git("init", "-q", cwd=self.main)
         (self.main / ".gitignore").write_text(".claude/cache/\n", encoding="utf-8")
         git("add", ".gitignore", cwd=self.main)
-        git("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "root",
-            cwd=self.main)
+        git("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "root", cwd=self.main)
         self.worktree = self.base / "feature"
         git("worktree", "add", "-q", "--detach", str(self.worktree), cwd=self.main)
         self.mod.home = lambda: self.main
@@ -1329,8 +1319,7 @@ class IgnoredPaths(unittest.TestCase):
         other.mkdir()
         git("init", "-q", cwd=other)
         (self.worktree / ".gitignore").write_text("", encoding="utf-8")
-        with mock.patch.dict(os.environ, {"GIT_DIR": str(other / ".git"),
-                                          "GIT_WORK_TREE": str(self.main)}):
+        with mock.patch.dict(os.environ, {"GIT_DIR": str(other / ".git"), "GIT_WORK_TREE": str(self.main)}):
             self.assertFalse(self.mod.index_ignored(self.worktree))
 
     def test_the_budget_is_started_once_from_git_budget(self):
@@ -1357,8 +1346,10 @@ class TheIndexIsCompactedAfterARefresh(unittest.TestCase):
         self.mod.home = lambda: self.root
         self.index = self.root / INDEX
         self.index.parent.mkdir(parents=True)
-        self.assertGreaterEqual(sqlite3.sqlite_version_info, (3, 37, 0),
-                                "the compaction cases need SQLite 3.37 or later")
+        self.assertGreaterEqual(
+            sqlite3.sqlite_version_info,
+            (3, 37, 0),
+            "the compaction cases need SQLite 3.37 or later")
 
     def build(self, *, segments=False, free=False):
         connection = sqlite3.connect(str(self.index), isolation_level=None)
@@ -1376,21 +1367,20 @@ class TheIndexIsCompactedAfterARefresh(unittest.TestCase):
             connection.execute("BEGIN")
             for i in range(1, 11):
                 connection.execute("INSERT INTO chunks VALUES (?, ?)", (i, f"chunk {i} alpha"))
-                connection.execute("INSERT INTO fts_chunks(rowid, content) VALUES (?, ?)",
-                                   (i, f"chunk {i} alpha"))
+                connection.execute("INSERT INTO fts_chunks(rowid, content) VALUES (?, ?)", (i, f"chunk {i} alpha"))
             connection.execute("COMMIT")
             if segments:
                 # A delete and an insert per transaction, each its own segment.
                 for n in range(200):
                     i = n % 10 + 1
-                    old = connection.execute("SELECT content FROM chunks WHERE id = ?",
-                                             (i,)).fetchone()[0]
+                    old = connection.execute("SELECT content FROM chunks WHERE id = ?", (i,)).fetchone()[0]
                     new = f"chunk {i} alpha round {n}"
-                    connection.execute("INSERT INTO fts_chunks(fts_chunks, rowid, content) "
-                                       "VALUES('delete', ?, ?)", (i, old))
+                    connection.execute(
+                        "INSERT INTO fts_chunks(fts_chunks, rowid, content) "
+                        "VALUES('delete', ?, ?)",
+                        (i, old))
                     connection.execute("UPDATE chunks SET content = ? WHERE id = ?", (new, i))
-                    connection.execute("INSERT INTO fts_chunks(rowid, content) VALUES (?, ?)",
-                                       (i, new))
+                    connection.execute("INSERT INTO fts_chunks(rowid, content) VALUES (?, ?)", (i, new))
             if free:
                 # Pages a dropped table gave back, which nothing reclaims.
                 connection.execute("CREATE TABLE filler (b BLOB)")
@@ -1518,8 +1508,7 @@ class TheIndexIsCompactedAfterARefresh(unittest.TestCase):
         suite; the index is left as it was, with its free pages."""
         before = self.snapshot()
         result = []
-        worker = threading.Thread(
-            target=lambda: result.append(self.mod.compact(self.root)), daemon=True)
+        worker = threading.Thread(target=lambda: result.append(self.mod.compact(self.root)), daemon=True)
         with mock.patch.object(self.mod, "COMPACT_TIMEOUT", -1):
             worker.start()
             worker.join(timeout=30)
@@ -1545,8 +1534,7 @@ class TheIndexIsCompactedAfterARefresh(unittest.TestCase):
     def test_the_copy_is_interrupted_between_its_steps(self):
         self.build(segments=True, free=True)
         before = self.snapshot()
-        with mock.patch.object(self.mod, "late",
-                               side_effect=sqlite3.OperationalError("deadline")) as late:
+        with mock.patch.object(self.mod, "late", side_effect=sqlite3.OperationalError("deadline")) as late:
             self.assertFalse(self.mod.compact(self.root))
         late.assert_called()
         self.assertEqual(before, self.snapshot())
@@ -1563,8 +1551,7 @@ class TheIndexIsCompactedAfterARefresh(unittest.TestCase):
                     return super().execute("SELECT 1 WHERE 0")
                 return super().execute(sql, *args)
 
-        with mock.patch.object(self.mod.sqlite3, "connect",
-                               lambda *a, **k: real_connect(*a, factory=Old, **k)):
+        with mock.patch.object(self.mod.sqlite3, "connect", lambda *a, **k: real_connect(*a, factory=Old, **k)):
             self.assertFalse(self.mod.compact(self.root))
         self.assertEqual(before, self.snapshot())
 
@@ -1577,8 +1564,7 @@ class TheIndexIsCompactedAfterARefresh(unittest.TestCase):
             def setconfig(self, *args):
                 return None
 
-        with mock.patch.object(self.mod.sqlite3, "connect",
-                               lambda *a, **k: real_connect(*a, factory=Stuck, **k)):
+        with mock.patch.object(self.mod.sqlite3, "connect", lambda *a, **k: real_connect(*a, factory=Stuck, **k)):
             self.assertFalse(self.mod.compact(self.root))
         self.assertEqual(before, self.snapshot())
 
@@ -1593,8 +1579,7 @@ class TheIndexIsCompactedAfterARefresh(unittest.TestCase):
                     return super().execute("SELECT 1 WHERE 0")
                 return super().execute(sql, *args)
 
-        with mock.patch.object(self.mod.sqlite3, "connect",
-                               lambda *a, **k: real_connect(*a, factory=Old, **k)):
+        with mock.patch.object(self.mod.sqlite3, "connect", lambda *a, **k: real_connect(*a, factory=Old, **k)):
             self.assertFalse(self.mod.compact(self.root))
         self.assertEqual(before, self.snapshot())
 
@@ -1638,15 +1623,16 @@ class TheIndexIsCompactedAfterARefresh(unittest.TestCase):
                 self.assertTrue(self.mod.compact(self.root))
                 connection = sqlite3.connect(str(self.index))
                 try:
-                    self.assertEqual(
-                        0, connection.execute("SELECT count(*) FROM fired").fetchone()[0])
+                    self.assertEqual(0, connection.execute("SELECT count(*) FROM fired").fetchone()[0])
                 finally:
                     connection.close()
 
     def test_a_view_or_a_name_outside_ascii_is_refused(self):
-        for change in ("DROP TABLE chunks; CREATE VIEW chunks AS SELECT 1 AS id",
-                       "CREATE VIEW fts_chunks_extra AS SELECT 1 AS x",
-                       'CREATE TABLE "chunKs_elsewhere" (x)'):
+        for change in (
+            "DROP TABLE chunks; CREATE VIEW chunks AS SELECT 1 AS id",
+            "CREATE VIEW fts_chunks_extra AS SELECT 1 AS x",
+            'CREATE TABLE "chunKs_elsewhere" (x)'
+        ):
             with self.subTest(change):
                 for suffix in ("", "-wal", "-shm"):
                     Path(str(self.index) + suffix).unlink(missing_ok=True)
@@ -1799,10 +1785,250 @@ class TheIndexIsCompactedAfterARefresh(unittest.TestCase):
         self.mod.request(self.root)
         with mock.patch.object(self.mod, "refresh", return_value=True), \
                 mock.patch.object(self.mod, "index_ignored", return_value=True), \
-                mock.patch.object(self.mod, "compact",
-                                  side_effect=lambda root: seen.append(self.mod.busy(root))):
+                mock.patch.object(self.mod, "compact", side_effect=lambda root: seen.append(self.mod.busy(root))):
             self.mod.work(self.root)
         self.assertEqual([True], seen)
+
+
+# The package's own tables, as `codebase-index` 2.0.0 writes them, cut to what a deleted symbol reaches.
+PACKAGE_SCHEMA = """
+CREATE TABLE symbols (
+    id INTEGER PRIMARY KEY, file_id INTEGER NOT NULL, name TEXT NOT NULL,
+    parent_id INTEGER REFERENCES symbols(id) ON DELETE SET NULL);
+CREATE INDEX idx_symbols_file ON symbols(file_id);
+CREATE TABLE chunks (
+    id INTEGER PRIMARY KEY, file_id INTEGER NOT NULL,
+    symbol_id INTEGER REFERENCES symbols(id) ON DELETE SET NULL, content TEXT NOT NULL);
+CREATE INDEX idx_chunks_file ON chunks(file_id);
+"""
+# What SQLite looks up for each symbol a changed file deletes, as its foreign keys word it.
+CASCADES = ("SELECT rowid FROM symbols WHERE parent_id = ?", "SELECT rowid FROM chunks WHERE symbol_id = ?")
+
+
+class ADeletedSymbolIsLookedUpByIndex(Base):
+    """The package indexes neither column a deleted symbol clears, so an update
+    read two whole tables per symbol and was ended at its limit every time."""
+
+    FILES, SYMBOLS = 100, 60
+
+    def package_index(self, root, schema=PACKAGE_SCHEMA):
+        """An index of `FILES` files with `SYMBOLS` symbols each, a chunk to each symbol."""
+        path = root / INDEX
+        path.parent.mkdir(parents=True, exist_ok=True)
+        connection = sqlite3.connect(str(path))
+        try:
+            connection.execute("PRAGMA journal_mode=WAL")
+            connection.executescript(schema)
+            if schema is PACKAGE_SCHEMA:
+                total = self.FILES * self.SYMBOLS
+                connection.executemany(
+                    "INSERT INTO symbols VALUES (?, ?, 'name', ?)",
+                    ((n, n // self.SYMBOLS, n - 1 if n % self.SYMBOLS else None)
+                     for n in range(total)))
+                connection.executemany(
+                    "INSERT INTO chunks VALUES (?, ?, ?, 'text')",
+                    ((n, n // self.SYMBOLS, n) for n in range(total)))
+            connection.commit()
+        finally:
+            connection.close()
+
+    def ask(self, root, question):
+        connection = sqlite3.connect(str(root / INDEX))
+        try:
+            return question(connection)
+        finally:
+            connection.close()
+
+    def plans(self, root):
+        return self.ask(
+            root,
+            lambda connection: [
+                " ".join(row[3] for row in connection.execute(f"EXPLAIN QUERY PLAN {lookup}", (1,)))
+                for lookup in CASCADES])
+
+    def indexes(self, root):
+        return self.ask(
+            root,
+            lambda connection: {
+                row[0] for row in connection.execute("SELECT name FROM sqlite_master WHERE type = 'index'")})
+
+    def deleting_a_file(self, root):
+        """How many thousands of SQLite's own steps deleting one file's symbols takes, whatever the machine's load."""
+        steps = []
+
+        def delete(connection):
+            connection.execute("PRAGMA foreign_keys=ON")
+            connection.set_progress_handler(lambda: steps.append(1), 1000)
+            connection.execute("DELETE FROM symbols WHERE file_id = 7")
+            connection.rollback()
+
+        self.ask(root, delete)
+        return len(steps)
+
+    def assert_indexed(self, root):
+        for plan in self.plans(root):
+            self.assertRegex(plan, r"^SEARCH .* INDEX idx_(symbols_parent|chunks_symbol) ")
+
+    def update(self, root):
+        self.mod.request(root)
+        self.assertEqual(0, self.mod.work(root))
+
+    def test_both_lookups_use_an_index_by_the_time_an_update_starts(self):
+        root = self.checkout("main", indexed=False)
+        self.package_index(root)
+        self.assertEqual(["SCAN symbols", "SCAN chunks"], self.plans(root))
+        seen = []
+
+        def start(*arguments, **keywords):
+            seen.append(self.plans(root))
+            return self.record_start(*arguments, **keywords)
+
+        self.patch(mock.patch.object(self.mod.subprocess, "Popen", side_effect=start))
+        self.update(root)
+
+        self.assertEqual(1, len(seen))
+        for plan in seen[0]:
+            self.assertIn("SEARCH", plan)
+        self.assert_indexed(root)
+
+    def test_a_file_of_many_symbols_is_deleted_in_bounded_work(self):
+        root = self.checkout("main", indexed=False)
+        self.package_index(root)
+        before = self.deleting_a_file(root)
+        self.mod.index_cascades(root)
+
+        after = self.deleting_a_file(root)
+
+        self.assertGreater(before, 1000, "the fixture is too small to show the whole-table reads")
+        self.assertLess(after, 20)
+
+    def test_a_seeded_worktree_ends_up_with_both(self):
+        main = self.checkout("main", indexed=False)
+        self.package_index(main)
+        worktree = self.linked(main)
+        self.run_event({"cwd": str(worktree)})
+
+        self.assertEqual(0, self.mod.work(worktree))
+
+        self.assert_indexed(worktree)
+
+    def test_an_index_a_full_build_wrote_anew_is_given_both_again(self):
+        root = self.checkout("main", indexed=False)
+        self.package_index(root)
+        self.update(root)
+        (root / INDEX).unlink()
+        self.package_index(root)
+
+        self.update(root)
+
+        self.assert_indexed(root)
+
+    def test_a_schema_without_a_column_is_left_as_it_is(self):
+        """Each is made on its own, so a schema that lost one still gets the other."""
+        root = self.checkout("main", indexed=False)
+        self.package_index(root, "CREATE TABLE symbols (id INTEGER); CREATE TABLE chunks (symbol_id INTEGER);")
+
+        self.update(root)
+
+        self.assertEqual({"idx_chunks_symbol"}, self.indexes(root))
+        self.assertEqual(1, len(self.ran))
+
+    def test_an_index_another_writer_holds_is_updated_without_them(self):
+        root = self.checkout("main", indexed=False)
+        self.package_index(root)
+        self.patch(mock.patch.object(self.mod, "CASCADE_WAIT", 0))
+        writer = sqlite3.connect(str(root / INDEX), isolation_level=None)
+        self.addCleanup(writer.close)
+        writer.execute("BEGIN IMMEDIATE")
+
+        self.update(root)
+
+        writer.execute("ROLLBACK")
+        self.assertNotIn("idx_symbols_parent", self.indexes(root))
+        self.assertEqual(1, len(self.ran))
+
+    def test_a_file_that_is_no_database_stops_nothing(self):
+        root = self.checkout("main", indexed=False)
+        (root / CACHE).mkdir(parents=True)
+        header = bytearray(b"not a database".ljust(200, b"x"))
+        header[18:20] = bytes((2, 2))
+        (root / INDEX).write_bytes(header)
+
+        self.update(root)
+
+        self.assertEqual(1, len(self.ran))
+
+
+class AnUpdateEndedAtItsLimitIsSaid(Base):
+    """The worker is detached with its streams gone, so an update ended at its
+    limit leaves a record, and the next call's own hook tells the session."""
+
+    def ended(self, root):
+        child = mock.Mock(pid=4242)
+        child.wait.side_effect = [subprocess.TimeoutExpired("codebase-index", 1), 0]
+        start = self.patch(mock.patch.object(self.mod.subprocess, "Popen", return_value=child))
+        self.patch(mock.patch.object(self.mod.time, "sleep", lambda _pause: None))
+        self.patch(mock.patch.object(self.mod, "console_script", lambda _root: None))
+        self.mod.request(root)
+        self.mod.work(root)
+        started = self.mod.subprocess.Popen.call_count
+        start.stop()
+        return started
+
+    def told(self, root, event="PostToolUse"):
+        out = io.StringIO()
+        with mock.patch.object(self.mod.sys, "stdout", out):
+            self.assertEqual(
+                0,
+                self.run_event({"cwd": str(root), "hook_event_name": event} if event
+                               else {"cwd": str(root)}))
+        return out.getvalue()
+
+    def test_the_next_call_is_told_once(self):
+        for event in ("PostToolUse", "SessionStart"):
+            with self.subTest(event):
+                root = self.checkout(event)
+                self.ended(root)
+
+                said = json.loads(self.told(root, event))["hookSpecificOutput"]
+
+                self.assertEqual(event, said["hookEventName"])
+                self.assertIn(f"limit of {self.mod.REFRESH_TIMEOUT} seconds", said["additionalContext"])
+                self.assertIn(str(root), said["additionalContext"])
+                self.assertEqual("", self.told(root, event))
+
+    def test_a_call_nobody_hears_leaves_the_record(self):
+        """`git-worktree-fork.sh` runs the hook with no event and its output discarded."""
+        root = self.checkout("main")
+        self.ended(root)
+
+        self.assertEqual("", self.told(root, event=None))
+
+        self.assertTrue(self.mod.ended_path(root).exists())
+
+    def test_an_update_that_finished_since_is_the_end_of_it(self):
+        root = self.checkout("main")
+        self.ended(root)
+        self.mod.work(root)
+
+        self.assertEqual("", self.told(root))
+
+    def test_an_ordinary_failure_is_not_said(self):
+        root = self.checkout("main")
+        self.run_status = 1
+        self.patch(mock.patch.object(self.mod.time, "sleep", lambda _pause: None))
+        self.mod.request(root)
+        self.mod.work(root)
+
+        self.assertEqual("", self.told(root))
+
+    def test_an_update_ended_at_its_limit_is_not_started_again_at_once(self):
+        """The same work would be ended there again, ten minutes of it each time; its request stays."""
+        root = self.checkout("main")
+
+        self.assertEqual(1, self.ended(root))
+
+        self.assertTrue(self.mod.pending_path(root).exists())
 
 
 class StateOutOfReach(Base):
@@ -1924,8 +2150,7 @@ class TheIndexerAKilledWorkerLeftBehind(Base):
 
     def child(self):
         """A process that runs until it is told not to, stopped by cleanup."""
-        child = self.start_process(
-            [sys.executable, "-P", "-c", "import sys; sys.stdin.read()"], stdin=subprocess.PIPE)
+        child = self.start_process([sys.executable, "-P", "-c", "import sys; sys.stdin.read()"], stdin=subprocess.PIPE)
 
         def stop():
             # Kill before waiting: a failing assertion must not leave the
@@ -2022,8 +2247,7 @@ class TheIndexerAKilledWorkerLeftBehind(Base):
         child = mock.Mock(pid=4242)
         child.wait.return_value = 0
         handle = self.hold(root)
-        self.patch(mock.patch.object(
-            self.mod, "note", side_effect=lambda _handle, text: notes.append(text)))
+        self.patch(mock.patch.object(self.mod, "note", side_effect=lambda _handle, text: notes.append(text)))
         self.patch(mock.patch.object(self.mod, "console_script", lambda _root: None))
         self.patch(mock.patch.object(self.mod.subprocess, "Popen", return_value=child))
 
@@ -2050,7 +2274,9 @@ class TheIndexerAKilledWorkerLeftBehind(Base):
         child.kill.side_effect = lambda: order.append("killed")
         handle = self.hold(root)
         self.patch(mock.patch.object(
-            self.mod, "note", side_effect=lambda _handle, text: order.append(f"note {text!r}")))
+            self.mod,
+            "note",
+            side_effect=lambda _handle, text: order.append(f"note {text!r}")))
         self.patch(mock.patch.object(self.mod, "console_script", lambda _root: None))
         self.patch(mock.patch.object(self.mod.subprocess, "Popen", return_value=child))
 
@@ -2065,8 +2291,7 @@ class TheIndexerAKilledWorkerLeftBehind(Base):
         child = mock.Mock(pid=4242)
         child.wait.side_effect = subprocess.TimeoutExpired("codebase-index", 1)
         handle = self.hold(root)
-        self.patch(mock.patch.object(
-            self.mod, "note", side_effect=lambda _handle, text: notes.append(text)))
+        self.patch(mock.patch.object(self.mod, "note", side_effect=lambda _handle, text: notes.append(text)))
         self.patch(mock.patch.object(self.mod, "console_script", lambda _root: None))
         self.patch(mock.patch.object(self.mod.subprocess, "Popen", return_value=child))
 
@@ -2166,7 +2391,7 @@ class Refreshing(Base):
             self.assertEqual(self.mod.subprocess.DEVNULL, keywords[stream])
 
     def test_a_missing_console_script_falls_back_to_the_module(self):
-        """`py -3.12 -m pip` is a supported install and need not put the
+        """`py -3.14 -m pip` is a supported install and need not put the
         console script on PATH, which is why both `cbx` wrappers fall back
         the same way."""
         attempts = []
@@ -2180,8 +2405,7 @@ class Refreshing(Base):
             self.ran.append(((command,), keywords))
             return _Child(0)
 
-        self.patch(mock.patch.object(
-            self.mod.subprocess, "Popen", side_effect=absent_script))
+        self.patch(mock.patch.object(self.mod.subprocess, "Popen", side_effect=absent_script))
 
         self.mod.refresh(self.checkout("main"))
 
@@ -2192,8 +2416,7 @@ class Refreshing(Base):
 
     def test_neither_form_running_is_silent(self):
         """An index that cannot refresh is not a reason to fail the edit."""
-        self.patch(mock.patch.object(
-            self.mod.subprocess, "Popen", side_effect=OSError("nothing runnable")))
+        self.patch(mock.patch.object(self.mod.subprocess, "Popen", side_effect=OSError("nothing runnable")))
 
         self.assertFalse(self.mod.refresh(self.checkout("main")))
         self.assertEqual([], self.ran)
@@ -2307,8 +2530,10 @@ class NothingIsFoundInTheWorkingDirectory(Base):
         answer = root / "answer.txt"
 
         # The control: without the variable the plant is what Windows finds.
-        self.start_process([sys.executable, "-P", "-m", "codebase_index"], cwd=str(root),
-                           env=dict(self.mod.os.environ)).wait(timeout=60)
+        self.start_process(
+            [sys.executable, "-P", "-m", "codebase_index"],
+            cwd=str(root),
+            env=dict(self.mod.os.environ)).wait(timeout=60)
         self.assertIn("planted", answer.read_text(encoding="utf-8"), "no plant to refuse")
         answer.unlink()
 
@@ -2335,9 +2560,11 @@ class FindingTheCli(Base):
 
     def search(self, *entries, cwd=None, root=None):
         root = root or self.checkout("main")
-        self.patch(mock.patch.dict(self.mod.os.environ, {
-            "PATH": os.pathsep.join(str(entry) for entry in entries),
-            "PATHEXT": ".COM;.EXE;.BAT;.CMD"}))
+        self.patch(mock.patch.dict(
+            self.mod.os.environ,
+            {
+                "PATH": os.pathsep.join(str(entry) for entry in entries),
+                "PATHEXT": ".COM;.EXE;.BAT;.CMD"}))
         self.patch(mock.patch.object(self.mod.Path, "cwd", lambda: Path(cwd or root)))
         return self.mod.console_script(root)
 
@@ -2488,8 +2715,7 @@ class DocumentedConfiguration(unittest.TestCase):
     at the moment it happens and everything to whoever copies it."""
 
     def test_the_example_is_the_installed_block(self):
-        self.assertEqual(
-            entries_running_the_hook(SETTINGS), entries_running_the_hook(EXAMPLE))
+        self.assertEqual(entries_running_the_hook(SETTINGS), entries_running_the_hook(EXAMPLE))
 
     def test_the_example_runs_this_hook_at_all(self):
         """The subject, because two empty lists are equal."""
@@ -2580,8 +2806,7 @@ class TheDetachedWorkerReallyRuns(unittest.TestCase):
         git("init", "-q", cwd=self.owner)
         (self.owner / ".gitignore").write_text(".claude/cache/\n", encoding="utf-8")
         git("add", ".gitignore", cwd=self.owner)
-        git("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "root",
-            cwd=self.owner)
+        git("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "root", cwd=self.owner)
         hooks = self.owner / ".claude" / "hooks"
         hooks.mkdir(parents=True)
         # With the grammar beside it, as every target has it: without it the hook refuses every path.
@@ -2610,8 +2835,11 @@ class TheDetachedWorkerReallyRuns(unittest.TestCase):
         installed = ("codebase-index.exe", "codebase-index.com") if sys.platform == "win32" else ("codebase-index",)
         path = [entry for entry in os.environ.get("PATH", "").split(os.pathsep)
                 if not any((Path(entry) / name).is_file() for name in installed)]
-        return dict(os.environ, CLAUDE_PROJECT_DIR=str(self.owner), PATH=os.pathsep.join(path),
-                    PYTHONPATH=str(self.base / "stand-in"))
+        return dict(
+            os.environ,
+            CLAUDE_PROJECT_DIR=str(self.owner),
+            PATH=os.pathsep.join(path),
+            PYTHONPATH=str(self.base / "stand-in"))
 
     def test_an_event_reaches_the_cli_through_the_detached_worker(self):
         event = json.dumps({"cwd": str(self.worktree), "hook_event_name": "PostToolUse"})

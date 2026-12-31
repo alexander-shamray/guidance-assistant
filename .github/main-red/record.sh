@@ -22,7 +22,7 @@ own_issue() {
 # Each job of the run's latest attempt that ended and did not pass; a job still running, as main-red is, has no
 # conclusion yet. The last column is the minutes a job no runner took spent in the queue, else 0.
 run_jobs() {
-  gh api "repos/$GH_REPO/actions/runs/$RUN_ID/jobs?per_page=100" --jq '.jobs[]
+  gh api "repos/$GH_REPO/actions/runs/$RUN_ID/jobs?per_page=100" --paginate --jq '.jobs[]
     | select(.conclusion != null and .conclusion != "success" and .conclusion != "skipped" and .conclusion != "neutral")
     | [.id, .name, .conclusion, (if .conclusion == "cancelled" and .steps == [] and (.runner_id // 0) == 0
         then ((.completed_at | fromdateiso8601) - (.created_at | fromdateiso8601)) / 60 | floor else 0 end)]
@@ -107,6 +107,16 @@ else
   why='- the pull requests could not be read, so none to ask about'$'\n'
 fi
 
+# A newer gh refuses a log that holds terminal escape sequences, as nearly every one does, unless told to allow
+# them, and an older one knows no such flag.
+allow=''
+[[ $(gh api --help 2>/dev/null) != *--allow-escape-sequences* ]] || allow=--allow-escape-sequences
+# Stdin without its escape sequences, a title's, a colour's and any other, and without every control character, C1's
+# among them, but tabs and newlines: a log's line is matched from its start and posted.
+plain() {
+  LC_ALL=C sed -E $'s#\033[]PX^_][^\007\033]*(\007|\033\\\\)?##g; s#(\033\\[|\302\233)[0-?]*[ -/]*[@-~]##g
+    s#\033[ -/]*[0-~]?##g; s#\302[\200-\237]##g' | LC_ALL=C tr -d '\000-\010\013-\037\177'
+}
 first_line() {
   # The test runner's own verdict first, unittest's or a .NET runner's less its indent, then an error annotation, then
   # the exit the runner reported.
@@ -116,9 +126,9 @@ first_line() {
   [ -n "$line" ] || line=$(awk '/##\[error\]/ && !/Process completed with exit code/ { print; exit }' <<<"$log")
   [ -n "$line" ] || line=$(awk '/##\[error\]/ { print; exit }' <<<"$log")
   [ -n "$line" ] || { echo 'no failure line in its log'; return; }
-  # A backtick would end the code span the line is shown in, and a long line buries the record.
+  # A backtick would end the code span the line is shown in.
   line=${line//\`/\'}
-  printf '`%s`' "${line:0:200}"
+  printf '`%s`' "$line"
 }
 failed=''
 names=''
@@ -143,12 +153,12 @@ if jobs=$(run_jobs); then
       continue
     fi
     # Each log line opens with its timestamp, which the record does not need.
-    if log=$(gh api "repos/$GH_REPO/actions/jobs/$id/logs" 2>/dev/null | sed -E 's/^[0-9]{4}-[0-9T:.-]+Z //'); then
+    if log=$(gh api "repos/$GH_REPO/actions/jobs/$id/logs" ${allow:+"$allow"} 2>/dev/null | plain |
+        sed -E 's/^[0-9]{4}-[0-9T:.-]+Z //'); then
       line=$(first_line "$log")
     else
       line='its log could not be read'
     fi
-    failed+="- \`$name\` ($conclusion): $line"$'\n'
     names+="$name"$'\n'
     key='' test=''
     if [[ $line =~ $unittest_key ]]; then
@@ -156,6 +166,10 @@ if jobs=$(run_jobs); then
     elif [[ $line =~ $net_key ]]; then
       key=${BASH_REMATCH[1]} test=${BASH_REMATCH[2]}
     fi
+    # A long line buries the record, so it is cut, though never inside the key, which a later record is counted by.
+    cut=$((${#key} > 200 ? ${#key} : 200))
+    [ "${#line}" -le $((cut + 2)) ] || line="${line:0:cut+1}\`"
+    failed+="- \`$name\` ($conclusion): $line"$'\n'
     if [ -n "$key" ]; then
       keys+="$key"$'\n'
       if [[ -n ${CODE_JOBS:-} && $name == $CODE_JOBS ]] || [[ -n ${CODE_TESTS:-} && $test == $CODE_TESTS ]]; then
@@ -180,10 +194,13 @@ own_checks() {
   [ -n "$head" ] || { echo "- #$number: its head could not be read"; return; }
   [[ $workflow =~ ^[0-9]+$ ]] || { echo "- #$number: the red run's workflow could not be read"; return; }
   # The red run's workflow's `pull_request` runs on that head, newest first, so a rerun's verdict on a job is the one
-  # kept. Its first line is the total and the count listed, which differ when the list is cut.
+  # kept. A fork's run at the same commit is not one. The first line is the total and the count listed, a fork's among
+  # them, which differ when the list is cut.
   local query="head_sha=$head&event=pull_request&per_page=100"
   if ! listed=$(gh api "repos/$GH_REPO/actions/workflows/$workflow/runs?$query" \
-      --jq '"\(.total_count) \(.workflow_runs | length)", (.workflow_runs[] | "\(.id) \(.created_at)")' 2>/dev/null) ||
+      --jq '"\(.total_count) \(.workflow_runs | length)", (.workflow_runs[]
+        | select((.head_repository.full_name // "" | ascii_downcase) == ("'"$GH_REPO"'" | ascii_downcase))
+        | "\(.id) \(.created_at)")' 2>/dev/null) ||
       [ "$(awk 'NR == 1 { print ($1 == $2 ? "whole" : "cut") }' <<<"$listed")" != whole ]; then
     echo "- #$number: the runs on its head ${head:0:7} could not be read"
     return
@@ -191,7 +208,7 @@ own_checks() {
   ids=$(awk 'NR > 1 { print $1 }' <<<"$listed")
   since=$(awk 'NR == 2 { print $2 }' <<<"$listed")
   for id in $ids; do
-    ended+=$(gh api "repos/$GH_REPO/actions/runs/$id/jobs?per_page=100" \
+    ended+=$(gh api "repos/$GH_REPO/actions/runs/$id/jobs?per_page=100" --paginate \
       --jq '.jobs[] | [.name, (.conclusion // "unfinished")] | @tsv' 2>/dev/null) ||
       { echo "- #$number: the jobs of run $id on its head ${head:0:7} could not be read"; return; }
     ended+=$'\n'
