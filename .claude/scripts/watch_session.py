@@ -1,6 +1,6 @@
 """Follow a Claude Code transcript (.jsonl) live, readably: the owner's window on a /dispatch executor. Ctrl+C stops.
 
-Usage: py -3.12 watch_session.py <transcript.jsonl | project directory> [--raw], the path dispatch_board.py's `result`
+Usage: py -3.14 watch_session.py <transcript.jsonl | project directory> [--raw], the path dispatch_board.py's `result`
 or `wake` prints; a directory follows a session started after the watcher, or up to ten minutes before it where
 the platform keeps creation times (`created`). --raw shows each Bash command, not its description."""
 
@@ -22,12 +22,26 @@ LOOKBACK = 600
 ESCAPES = re.compile(r"\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)?|\x1b\[[0-?]*[ -/]*[@-~]|\x1b[@-_]?|\x9b[0-?]*[ -/]*[@-~]")
 
 DIM, BOLD, RED, GREEN, CYAN, YELLOW, MAGENTA, RESET = (
-    "\033[2m", "\033[1m", "\033[31m", "\033[32m", "\033[36m", "\033[33m", "\033[35m", "\033[0m")
+    "\033[2m",
+    "\033[1m",
+    "\033[31m",
+    "\033[32m",
+    "\033[36m",
+    "\033[33m",
+    "\033[35m",
+    "\033[0m")
 
 ICONS = {
-    "Bash": ("⚙", CYAN), "Read": ("📖", DIM), "Grep": ("🔎", DIM), "Glob": ("🔎", DIM),
-    "Edit": ("✏", YELLOW), "Write": ("✏", YELLOW), "Agent": ("🤖", MAGENTA),
-    "Skill": ("📘", MAGENTA), "EnterWorktree": ("📂", CYAN), "ExitWorktree": ("📂", CYAN),
+    "Bash": ("⚙", CYAN),
+    "Read": ("📖", DIM),
+    "Grep": ("🔎", DIM),
+    "Glob": ("🔎", DIM),
+    "Edit": ("✏", YELLOW),
+    "Write": ("✏", YELLOW),
+    "Agent": ("🤖", MAGENTA),
+    "Skill": ("📘", MAGENTA),
+    "EnterWorktree": ("📂", CYAN),
+    "ExitWorktree": ("📂", CYAN),
 }
 
 

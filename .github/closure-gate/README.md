@@ -53,7 +53,7 @@ titled `main is red` or `main is red: <workflow>` as `main-red-open.sh`
 reads it, carries a `| Cause |` row naming what turned it red — the test, gate,
 dependency, runner or flake — and, after `at`, the commit on `main` that
 brought it, or the red run's head where none did, seven to forty hex digits:
-`| Cause | test_x reused a pid on Windows, at 5681a028 |`. A row naming no
+`| Cause | test_x reused a pid on Windows, at 1f98246eb |`. A row naming no
 commit is refused, since the commit is what ties a record to the change that
 brought it. It is never the fix's own: a pull request's commits are rewritten
 by its trailer and again by the rebase landing, so no SHA its body names
@@ -121,7 +121,7 @@ network. The live invocation is in [`gates.yml`](../workflows/gates.yml) and in 
 The `gates` job in [`gates.yml`](../workflows/gates.yml), which runs every
 gate of that workflow but the duplication gate and posts this one's verdict
 on the head as the `closure-gate` commit status, the `closure-gate` check,
-on every pull request with no path filter, and on `edited` as well as
+on every pull request into `main` with no path filter, and on `edited` as well as
 pushes, because a description edit with no push behind it can break the
 claim; each run marks the check pending before it judges, so the verdict on
 the old description does not stand meanwhile. **The gate that judges is read
