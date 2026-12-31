@@ -17,13 +17,18 @@ from pathlib import Path
 
 import dispatch_board
 import gh_limit
+import issue_decisions
 from dispatch_board import path_which, run_bounded
+from issue_decisions import FOOTER, FOOTER_LINE
 
-# harness_sync/pr.py writes these; harness_sync/tests/test_sync_pr_constants.py holds them equal.
+# harness_sync/pr.py writes these and the footer; harness_sync/tests/test_sync_pr_constants.py holds them equal.
 HARNESS_REPO = "alexander-shamray/blueprint-harness"
 SYNC_HEAD = re.compile(r"chore/harness-sync-[0-9a-f]{7}")
-FOOTER = "Opened by the blueprint-harness sync workflow"
-FOOTER_LINE = re.compile(re.escape(FOOTER) + r"(?:, in run https://\S+)?\.")
+
+# harness_sync/copies.py opens a pull request from this branch, in the one repository whose checkout holds this script
+# beside the others; no sync carries it.
+COPIES_HEAD = re.compile(r"chore/target-config-copies")
+COPIES_LANDER = "copies_land.py"
 
 OID = re.compile(r"[0-9a-f]{40}")
 HASH = re.compile(r"[0-9a-f]{64}")
@@ -61,8 +66,7 @@ TEXT_CAP = 300
 # test_ship_landing_method.py each hold one command-walking case among cases that test a helper, and the first
 # runs for minutes: they stay in CI, and a local command they would refuse is met there.
 COMMAND_WALKERS = tuple(f".claude/scripts/{name}" for name in
-                        ("test_command_grants.py", "test_command_runbooks.py",
-                         "test_grants_name_existing_helpers.py"))
+                        ("test_command_grants.py", "test_command_runbooks.py", "test_grants_name_existing_helpers.py"))
 
 
 class Refusal(Exception):
@@ -155,20 +159,48 @@ def glob_match(glob, path):
 
 
 def is_sync_body(body):
-    """The body's last line is the footer pr_body writes, with or without a run link; a CRLF body counts."""
-    lines = body.replace("\r\n", "\n").rstrip().split("\n")
-    return FOOTER_LINE.fullmatch(lines[-1]) is not None
+    """The body's last line is the footer pr_body writes, with or without a run link; a CRLF body counts.
+
+    Below it `issue_decisions.py record` may have put one section, read past where it holds decision entries alone."""
+    text = body.replace("\r\n", "\n").rstrip()
+    above, heading, section = text.rpartition(f"\n{issue_decisions.HEADING}\n")
+    if heading and all(not line or issue_decisions.ENTRY_RE.fullmatch(line) for line in section.split("\n")):
+        text = above.rstrip()
+    return FOOTER_LINE.fullmatch(text.rpartition("\n")[2]) is not None
 
 
 def sync_rows():
     """Open same-repository pull requests into main from a sync branch with the sync footer, oldest first."""
-    raw = read_json(["gh", "pr", "list", "--state", "open", "--base", "main", "--limit", LIST_LIMIT, "--json",
-                     "number,headRefName,headRefOid,baseRefName,isCrossRepository,body"])
+    return _synced(_open_pulls())
+
+
+def _synced(raw):
+    return [row for row in _rows(raw, SYNC_HEAD) if is_sync_body(row.pop("body"))]
+
+
+def _open_pulls():
+    raw = read_json([
+        "gh",
+        "pr",
+        "list",
+        "--state",
+        "open",
+        "--base",
+        "main",
+        "--limit",
+        LIST_LIMIT,
+        "--json",
+        "number,headRefName,headRefOid,baseRefName,isCrossRepository,body"])
     if not isinstance(raw, list):
         raise Refusal("gh pr list returned no list")
     if len(raw) >= int(LIST_LIMIT):
         # A list cut at its limit drops the oldest, and a sync dropped from it would be refused as no sync at all.
         raise Refusal(f"gh pr list returned {len(raw)} open pull requests, its --limit {LIST_LIMIT}, so it may be cut")
+    return raw
+
+
+def _rows(raw, heads):
+    """The same-repository pull requests into main from a branch `heads` matches, oldest first, each with its body."""
     rows = []
     for pr in raw:
         if not isinstance(pr, dict):
@@ -176,9 +208,8 @@ def sync_rows():
         number, head, oid, body = (pr.get(k) for k in ("number", "headRefName", "headRefOid", "body"))
         if (isinstance(number, int) and not isinstance(number, bool) and isinstance(head, str)
                 and isinstance(oid, str) and isinstance(body, str) and pr.get("isCrossRepository") is False
-                and pr.get("baseRefName") == "main" and SYNC_HEAD.fullmatch(head) and OID.fullmatch(oid)
-                and is_sync_body(body)):
-            rows.append({"number": number, "head": head, "oid": oid})
+                and pr.get("baseRefName") == "main" and heads.fullmatch(head) and OID.fullmatch(oid)):
+            rows.append({"number": number, "head": head, "oid": oid, "body": body})
     return sorted(rows, key=lambda r: r["number"])
 
 
@@ -230,8 +261,9 @@ def fetch_head(number, pin=None):
     # pull request or another, would rewrite it between the fetch and the read, or hold its lock.
     ref = f"refs/sync-pr/{number}-{os.getpid()}"
     try:
-        read(["git", "fetch", "-q", "--no-tags", "--no-write-fetch-head", "origin",
-              f"+refs/heads/{row['head']}:{ref}"], GIT_TIMEOUT)
+        read(
+            ["git", "fetch", "-q", "--no-tags", "--no-write-fetch-head", "origin", f"+refs/heads/{row['head']}:{ref}"],
+            GIT_TIMEOUT)
         fetched = read(["git", "rev-parse", "--verify", "--end-of-options", f"{ref}^{{commit}}"]).strip()
     finally:
         run(["git", "update-ref", "-d", ref])  # best effort: a ref left behind only keeps its commits from gc
@@ -239,8 +271,16 @@ def fetch_head(number, pin=None):
         raise Refusal(f"#{number}: the fetched head {fetched} is not the pinned oid {pin}; it moved")
     if fetched != row["oid"]:
         raise Refusal(f"#{number}: the fetched head {fetched} is not the listed oid {row['oid']}; it moved")
-    read(["git", "fetch", "-q", "--no-tags", "--no-write-fetch-head", "origin",
-          "+refs/heads/main:refs/remotes/origin/main"], GIT_TIMEOUT)
+    read(
+        [
+            "git",
+            "fetch",
+            "-q",
+            "--no-tags",
+            "--no-write-fetch-head",
+            "origin",
+            "+refs/heads/main:refs/remotes/origin/main"],
+        GIT_TIMEOUT)
     return row["oid"]
 
 
@@ -506,6 +546,10 @@ def review_text(number, head):
     if setup:
         lines += ["", f"## Setup documents regenerated ({len(setup)}), by name only; the setup gate judges them", ""]
         lines += [f"- {p}" for p in setup]
+    # A path new to the manifest that the base's tree already held, with other content.
+    replaced = [p for p in written if p not in old and p != MANIFEST and changed[p] != "A"]
+    if replaced:
+        lines += ["", f"## Replaced ({len(replaced)}), the target's own until now", ""] + [f"- {p}" for p in replaced]
     lines += ["", f"## Managed paths deleted ({len(deleted)})", ""]
     for path in deleted:
         lines.append(f"- {path}")
@@ -624,7 +668,8 @@ def ci_jobs(pin, names):
             if job.get("name") in found and job.get("head_sha") == pin:
                 settled = job.get("status") == "completed"
                 state = {"success": "passed", "failure": "failed", "timed_out": "failed"}.get(
-                    job.get("conclusion"), "unread") if settled else "unread" if ended else "running"
+                    job.get("conclusion"),
+                    "unread") if settled else "unread" if ended else "running"
                 found[job["name"]].append((state, address))
     # A job that waits on another is listed only once it starts, so one missing from a run still going may yet come.
     return {name: jobs[0] if len(jobs) == 1 else ("running", going) if going and not jobs else ("unread", None)
@@ -651,9 +696,14 @@ def _run_suite(path):
     """(exit, output, seconds) of one suite, as its own discover from the root."""
     directory, _, name = path.rpartition("/")
     began = time.monotonic()
-    done = subprocess.run([sys.executable, "-m", "unittest", "discover", "-s", directory or ".", "-p", name],
-                          cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, encoding="utf-8",
-                          errors="replace", check=False)
+    done = subprocess.run(
+        [sys.executable, "-m", "unittest", "discover", "-s", directory or ".", "-p", name],
+        cwd=ROOT,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        encoding="utf-8",
+        errors="replace",
+        check=False)
     return done.returncode, done.stdout, time.monotonic() - began
 
 
@@ -776,7 +826,8 @@ def required_contexts():
 
 
 def reported_checks(number, pin):
-    """The names of the checks pr-checks.sh reads on the pull request's head, which must be `pin`.
+    """(names, pending): the checks pr-checks.sh reads on the pull request's head, which must be `pin`, and those of
+    them still pending beside a failed one.
 
     Its read is the Actions jobs and the commit statuses, which a fine-grained token can read where check runs are
     refused, and other apps' check runs where they are not. A head whose checks are still pending is refused: a check not yet started is not yet listed."""
@@ -789,7 +840,8 @@ def reported_checks(number, pin):
     if code == 8:
         raise Refusal(f"#{number}: the checks of {pin} are pending or none has reported yet; read again once they "
                       "settle")
-    return {line.split("\t", 1)[0] for line in out.splitlines() if line.strip()}
+    rows = [line.split("\t") for line in out.splitlines() if line.strip()]
+    return {row[0] for row in rows}, sorted({row[0] for row in rows if row[1:2] == ["pending"]})
 
 
 def required_checks(number, pin):
@@ -800,13 +852,30 @@ def required_checks(number, pin):
     onto main is what would bring the job in."""
     oid = fetch_head(number, pin)
     required = required_contexts()
-    reported = reported_checks(number, oid)
+    reported, pending = reported_checks(number, oid)
     missing = sorted(required - reported)
     code, _, err = run(["git", "merge-base", "--is-ancestor", MAIN, oid])
     if code not in (0, 1):
         raise Refusal(f"git merge-base --is-ancestor failed: {_line(err)}")
+    # A failed check ends the read as failed whatever still runs, and what one of those starts is not listed yet. A
+    # head behind main is answered all the same, since the rebase is owed whichever it is.
+    if missing and pending and code == 0:
+        raise Refusal(f"#{number}: {', '.join(missing)} not reported on {oid} while {', '.join(pending)} still pending; "
+                      "read again once they settle")
     report = {"head": oid, "required": sorted(required), "missing": missing, "behind_main": code == 1}
     return missing, json.dumps(report)
+
+
+def copies_lander():
+    return ROOT / ".claude" / "scripts" / COPIES_LANDER
+
+
+def land_copies(night):
+    """The exit of the harness's own lander, which proves the pull request `list` names under `copies` and merges it."""
+    if not copies_lander().is_file():
+        print("no copies are kept here")
+        return 0
+    return subprocess.run([sys.executable, str(copies_lander()), night], cwd=ROOT, check=False).returncode
 
 
 def _number(text):
@@ -833,6 +902,7 @@ def _parser():
     review.add_argument("out")
     review.add_argument("--head", type=_oid)
     sub.add_parser("local-suites")
+    sub.add_parser("land-copies").add_argument("run")
     suites = sub.add_parser("run-local-suites")
     suites.add_argument("number", type=_number)
     suites.add_argument("--head", type=_oid, required=True)
@@ -846,8 +916,14 @@ def main(argv=None):
     args = _parser().parse_args(argv)  # a bad argument exits 2 with nothing read
     try:
         if args.command == "list":
-            rows = sync_rows()
-            print(json.dumps({"take": rows[-1] if rows else None, "rest": rows[:-1]}))
+            raw = _open_pulls()
+            rows = _synced(raw)
+            listed = {"take": rows[-1] if rows else None, "rest": rows[:-1]}
+            if copies_lander().is_file():
+                # Whatever its description says: the lander judges that, and a night can then report one it refuses.
+                copies = [{k: row[k] for k in ("number", "head", "oid")} for row in _rows(raw, COPIES_HEAD)]
+                listed["copies"] = copies[0] if copies else None
+            print(json.dumps(listed))
         elif args.command == "verify":
             failures, commit = verify(args.number, args.head)
             if failures:
@@ -870,6 +946,8 @@ def main(argv=None):
             print(args.out)
         elif args.command == "run-local-suites":
             return run_local_suites(args.number, args.head)
+        elif args.command == "land-copies":
+            return land_copies(args.run)
         elif args.command == "required-checks":
             missing, report = required_checks(args.number, args.head)
             print(report)

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Every commit a pull request carries names that pull request and keeps /commit's form.
 The rules are .github/commit-gate/README.md's; run it as
-py -3.12 .github/commit-gate/commit_gate.py --pr <n> <base> <head>, or --unpublished for --pr <n>.
+py -3.14 .github/commit-gate/commit_gate.py --pr <n> <base> <head>, or --unpublished for --pr <n>.
 """
 
 from __future__ import annotations
@@ -73,9 +73,7 @@ def check(pr: int | None, commits: list[dict]) -> list[str]:
 
 
 def _git(*args: str, stdin: str | None = None) -> str:
-    done = subprocess.run(
-        ["git", *args], input=stdin, capture_output=True, text=True, encoding="utf-8", check=False
-    )
+    done = subprocess.run(["git", *args], input=stdin, capture_output=True, text=True, encoding="utf-8", check=False)
     if done.returncode != 0:
         raise RuntimeError(f"git {' '.join(args)} failed: {done.stderr.strip()}")
     return done.stdout
