@@ -363,6 +363,27 @@ public sealed class AskEndpointTests(SqlServerFixture sql) : IDisposable
         body.GetRawText().ShouldNotContain("secret detail");
     }
 
+    /// <summary>The codes of OpenAI and of llama.cpp for a prompt that the model's context cannot hold.</summary>
+    [Theory]
+    [InlineData("""{"error":{"message":"secret detail","type":"invalid","code":"context_length_exceeded"}}""")]
+    [InlineData("""{"error":{"code":400,"message":"secret detail","type":"exceed_context_size_error","n_ctx":8192}}""")]
+    public async Task A_prompt_longer_than_the_model_reads_is_service_unavailable_and_says_so(string refusal)
+    {
+        await IngestAsync(Host(), _corpus);
+        using WireMockServer server = LoopbackServer.Start();
+        server.Given(Request.Create()).RespondWith(Response.Create()
+            .WithStatusCode(400)
+            .WithHeader("Content-Type", "application/json")
+            .WithBody(refusal));
+
+        (HttpStatusCode status, JsonElement body) = await AskAsync(HostOver(Chat, server.Url!), CoveredQuestion);
+
+        status.ShouldBe(HttpStatusCode.ServiceUnavailable);
+        body.GetProperty("code").GetString().ShouldBe("model.unavailable");
+        body.GetProperty("detail").GetString().ShouldNotBeNull().ShouldContain("shorter question");
+        body.GetRawText().ShouldNotContain("secret detail");
+    }
+
     [Fact]
     public async Task A_model_that_hangs_is_a_gateway_timeout()
     {
