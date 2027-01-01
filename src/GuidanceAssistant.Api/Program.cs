@@ -16,6 +16,7 @@ builder.AddObservability();
 builder.Services.AddCommonProblemDetails();
 builder.Services.AddCommonRequestTimeouts(RequestTimeout(builder.Configuration));
 builder.Services.AddApiKeys();
+builder.Services.AddAskLimits();
 
 // The corpus and the prompts are copied beside the program, so it finds them wherever it is started from.
 builder.Services.AddSingleton(TimeProvider.System);
@@ -33,6 +34,7 @@ app.UseRequestTimeouts();
 app.UseStatusCodePages();
 app.UseAuthentication();
 app.UseAuthorization();
+app.UseRateLimiter();
 
 app.MapCommonHealthEndpoints();
 app.MapAsk();

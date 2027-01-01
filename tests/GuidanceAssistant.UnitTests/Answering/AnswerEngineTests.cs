@@ -6,6 +6,7 @@ using GuidanceAssistant.Core.Prompting;
 using GuidanceAssistant.Core.Retrieval;
 using GuidanceAssistant.UnitTests.Retrieval;
 using Microsoft.Extensions.AI;
+using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 
 namespace GuidanceAssistant.UnitTests.Answering;
@@ -66,7 +67,8 @@ public sealed class AnswerEngineTests : IAsyncLifetime
             Options.Create(new RetrievalOptions { MaxDistance = maxDistance })),
         PromptTemplate.Load(RepositoryRoot.Combine("prompts"), "answer.v2"),
         chat,
-        Options.Create(new AnswerOptions { MaxOutputTokens = 321 }));
+        Options.Create(new AnswerOptions { MaxOutputTokens = 321 }),
+        NullLogger<AnswerEngine>.Instance);
 
     [Fact]
     public async Task A_valid_reply_is_answered_in_one_call()

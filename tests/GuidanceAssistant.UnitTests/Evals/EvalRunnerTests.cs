@@ -8,6 +8,7 @@ using GuidanceAssistant.Evals.Recording;
 using GuidanceAssistant.UnitTests.Answering;
 using GuidanceAssistant.UnitTests.Retrieval;
 using Microsoft.Extensions.AI;
+using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 
 namespace GuidanceAssistant.UnitTests.Evals;
@@ -57,7 +58,8 @@ public sealed class EvalRunnerTests : IDisposable
                 Options.Create(new RetrievalOptions())),
             PromptTemplate.Load(RepositoryRoot.Combine("prompts"), "answer.v2"),
             chat,
-            Options.Create(new AnswerOptions()));
+            Options.Create(new AnswerOptions()),
+            NullLogger<AnswerEngine>.Instance);
     }
 
     private RecordingChatClient Recorded(ScriptedChatClient model, string kind) =>

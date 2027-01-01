@@ -1,16 +1,18 @@
 using GuidanceAssistant.Core.Prompting;
 using GuidanceAssistant.Core.Retrieval;
 using Microsoft.Extensions.AI;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
 namespace GuidanceAssistant.Core.Answering;
 
 /// <summary>Retrieves, asks, checks, and asks once more when the check fails.</summary>
-public sealed class AnswerEngine(
+public sealed partial class AnswerEngine(
     GuidanceRetriever retriever,
     PromptTemplate prompt,
     IChatClient chat,
-    IOptions<AnswerOptions> options)
+    IOptions<AnswerOptions> options,
+    ILogger<AnswerEngine> logger)
 {
     private const string NotJson = "The reply was not valid JSON for the schema.";
 
@@ -57,6 +59,9 @@ public sealed class AnswerEngine(
             if (response.Usage is not null)
                 usage.Add(response.Usage);
 
+            // For each reply as it comes, since the next call may fail and what this one took is spent all the same.
+            ReplySpent(logger, model, response.Usage?.InputTokenCount, response.Usage?.OutputTokenCount);
+
             if (response.TryGetResult(out ModelAnswer? answer))
             {
                 IReadOnlyList<string> errors = AnswerValidator.Validate(answer, chunks);
@@ -71,6 +76,11 @@ public sealed class AnswerEngine(
             return new Reply(response.Text, Answer: null, [cut ? CutOff : NotJson]);
         }
     }
+
+    [LoggerMessage(
+        Level = LogLevel.Information,
+        Message = "A reply of {Model} took {InputTokens} tokens in and {OutputTokens} out")]
+    private static partial void ReplySpent(ILogger logger, string model, long? inputTokens, long? outputTokens);
 
     private sealed record Reply(string Text, ModelAnswer? Answer, IReadOnlyList<string> Errors);
 }
