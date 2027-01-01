@@ -55,7 +55,7 @@ worse than what was there: it lost questions that were right.
 
 ## Consequences
 
-- The corpus has 1,289 sentences beside its 358 passages, so a first ingest
+- The corpus has 1,287 sentences beside its 358 passages, so a first ingest
   embeds more than four times as many texts, most of them short.
 - The recorded vectors grow from 2 MB to 9 MB, and a changed embedding
   model rewrites them all.

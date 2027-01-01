@@ -28,6 +28,17 @@ public sealed class PassageSentenceTests
             ]);
 
     [Fact]
+    public void A_list_with_empty_lines_in_it_is_one_list() =>
+        Of("If you have spoken to them and:\n\n- they did not help\n\n- you still cannot:\n\n  - submit\n\nTell HMRC.")
+            .Select(sentence => sentence.Text)
+            .ShouldBe(
+            [
+                "If you have spoken to them and:",
+                "If you have spoken to them and:\n\n- they did not help\n\n- you still cannot:\n\n  - submit",
+                "Tell HMRC.",
+            ]);
+
+    [Fact]
     public void A_table_stays_whole() =>
         Of("| Band | Rate |\n| --- | --- |\n| Basic. Or so | 20% |").Count.ShouldBe(1);
 

@@ -59,9 +59,25 @@ internal static partial class MarkdownCutter
     public static IEnumerable<string> Sentences(string chunk)
     {
         string before = "";
+        string list = "";
         foreach (string block in chunk.Split(MarkdownPiece.BetweenBlocks))
         {
-            if (IsItem(block) || IsInsideItem(block) || IsTable(block))
+            // A list with empty lines in it is several blocks, and one introduction serves them all.
+            if (IsItem(block) || IsInsideItem(block))
+            {
+                list = list.Length == 0
+                    ? $"{Introduction(before)}{block}"
+                    : $"{list}{MarkdownPiece.BetweenBlocks}{block}";
+                continue;
+            }
+
+            if (list.Length > 0)
+            {
+                yield return list;
+                list = "";
+            }
+
+            if (IsTable(block))
             {
                 yield return $"{Introduction(before)}{block}";
             }
@@ -73,6 +89,9 @@ internal static partial class MarkdownCutter
 
             before = block;
         }
+
+        if (list.Length > 0)
+            yield return list;
     }
 
     private static bool IsItem(string text) => ListItem().IsMatch(text);
