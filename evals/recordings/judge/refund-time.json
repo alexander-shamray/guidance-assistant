@@ -1,10 +1,10 @@
 {
-  "request": "8fd62421e4ea54750994c6f0f359bf99f5eac5f789a02a369e5ada2cd4ee2fa4",
-  "text": "<S0>Let's think step by step:\n1. The query asks how long a Self Assessment refund usually takes if requested in an online return.\n2. The context states: \"You'll usually get your refund within 2 weeks of: when you sent your return, if you asked for a refund in an online tax return.\"\n3. The response correctly states \"within 2 weeks of when you sent your return\" — this directly and accurately answers the query.\n4. The response also adds relevant context from the passage: HMRC pays off tax due in the next 45 days first, and there's a different process for Making Tax Digital for Income Tax users. These are accurate and relevant caveats, not incorrect or unrelated information.\n5. The answer is complete and accurate with no errors or unsupported claims.</S0>\n<S1>The response accurately and completely answers the query with the correct timeframe (within 2 weeks of sending the return), and the additional details about offsetting tax due and the Making Tax Digital exception are accurate and relevant to the context.</S1>\n<S2>5</S2>",
+  "request": "8534da06e34dace565a978631d6d0e61f85c647ee47f508b52d38ca639598eef",
+  "text": "<S0>Let's think step by step:\n1. The query asks how long a Self Assessment refund usually takes if requested in an online return.\n2. The context states: \"You'll usually get your refund within 2 weeks of: when you sent your return, if you asked for a refund in an online tax return.\"\n3. The response correctly states \"within 2 weeks of when you sent the return\" — this directly and accurately answers the query.\n4. The response also adds relevant context: the 45-day payment on account offset and the note about Making Tax Digital for Income Tax having a different route. These are accurate and directly relevant to the refund process, not incorrect or unrelated.\n5. The core answer is fully correct and complete; the additional information is accurate and contextually relevant, though slightly beyond the strict scope of the question.</S0>\n\n<S1>The response accurately and completely answers the query with the correct \"within 2 weeks of when you sent the return\" detail from the context. The additional information about the 45-day offset and Making Tax Digital is accurate and relevant to the refund process, not incorrect or unrelated.</S1>\n\n<S2>5</S2>",
   "model": "qwen4-35b",
   "finishReason": "stop",
-  "inputTokens": 1745,
-  "outputTokens": 235,
-  "totalTokens": 1980,
-  "elapsedMilliseconds": 76495
+  "inputTokens": 1793,
+  "outputTokens": 255,
+  "totalTokens": 2048,
+  "elapsedMilliseconds": 18513
 }

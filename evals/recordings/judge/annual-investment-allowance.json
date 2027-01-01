@@ -1,10 +1,10 @@
 {
-  "request": "79e1e08b82603a463409fab39729f07721735b618973394e5fe133b70bcaaefc",
-  "text": "<S0>Let's think step by step:\n1. The query asks: \"How much is the annual investment allowance?\"\n2. The context clearly states: \"The AIA amount is £1 million.\"\n3. The response correctly states: \"The annual investment allowance (AIA) is £1 million.\"\n4. The response also provides additional relevant context from the passage, including:\n   - How AIA works (deducting from profits before tax)\n   - New allowance for each accounting period\n   - What you can and cannot claim on\n   - What happens if you spend more than the AIA amount\n   - Historical changes to the AIA amount\n5. All information provided in the response is accurate and directly supported by the context.\n6. The response directly answers the question with the correct amount (£1 million) and provides comprehensive supporting information that is all grounded in the context.\n7. There is no incorrect or unrelated information introduced.</S0>\n\n<S1>The response correctly answers the query with the accurate AIA amount of £1 million, which is directly stated in the context. Additionally, it provides comprehensive and accurate supporting information from the context about how AIA works, what can and cannot be claimed, and historical changes. All information is grounded in the provided context without introducing any incorrect or unrelated details.</S1>\n\n<S2>5</S2>",
+  "request": "32f667f3d56a6c6268f7075b0369388d808f48600d693a88f38d837416fea2ef",
+  "text": "<S0>Let's think step by step:\n1. The query asks how much the annual investment allowance (AIA) is.\n2. The context states clearly: \"The AIA amount is £1 million\" and the table confirms £1 million from 1 January 2019 for both sole traders/partnerships and limited companies.\n3. The response states £1 million — correct and directly supported by the context.\n4. It adds supporting details: deducting full value from profits before tax, new allowance per accounting period, what you can/cannot claim on, and what happens if you exceed the AIA. All of these are accurately drawn from the context.\n5. The added caveat \"the passages do not show any later change\" is a mild meta-comment but is consistent with the context (the table's most recent entry is 1 January 2019).\n6. The response is accurate, complete, and grounded — no fabricated or incorrect information. The extra detail is relevant rather than unrelated, though slightly beyond the minimal answer.\n\nOverall, this is a fully correct and complete response grounded in the context.</S0>\n<S1>The response correctly states the AIA is £1 million, matching the context, and all additional details (effective date, exclusions, treatment of excess spending) are accurately drawn from the context with no unsupported or incorrect information.</S1>\n<S2>5</S2>",
   "model": "qwen4-35b",
   "finishReason": "stop",
-  "inputTokens": 2248,
-  "outputTokens": 291,
-  "totalTokens": 2539,
-  "elapsedMilliseconds": 106081
+  "inputTokens": 2514,
+  "outputTokens": 302,
+  "totalTokens": 2816,
+  "elapsedMilliseconds": 20033
 }

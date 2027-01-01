@@ -1,10 +1,10 @@
 {
-  "request": "c111907174f88871e688d6daeb159b92c17fa68bd3c1e14ae4a5ebddd1fc7f93",
-  "text": "{\"covered\": true, \"answer\": \"It depends on which records. Under Making Tax Digital for Income Tax, you must keep your digital records for at least 5 years after the 31 January submission deadline for a tax year — the same period as for Self Assessment if you're a sole trader or landlord. For PAYE and payroll records as an employer, you must keep them for 3 years from the end of the tax year they relate to. The passages do not cover other types of record, such as those proving minimum wage or holiday pay compliance, which have separate rules.\", \"confidence\": \"high\", \"citations\": [{\"documentId\": \"guidance/use-making-tax-digital-for-income-tax/create-digital-records\", \"quote\": \"You will need to keep your digital records for at least 5 years after the 31 January submission deadline for a tax year.\"}, {\"documentId\": \"paye-for-employers/keeping-records\", \"quote\": \"you need to keep them for 3 years from the end of the tax year they relate to\"}, {\"documentId\": \"paye-for-employers/keeping-records\", \"quote\": \"There are different rules for keeping records to prove you\\u2019ve:\"}]}",
+  "request": "a9c0a3d9395053cddc964e24ed2d05bd88b6ed7586ac020e2e6cc464c97507cd",
+  "text": "{\"covered\": true, \"answer\": \"It depends on which records. Under Making Tax Digital for Income Tax, digital records must be kept for at least 5 years after the 31 January submission deadline for the tax year — the same period as for Self Assessment if you're a sole trader or landlord. Employers running PAYE must keep payroll records (pay and deductions, reports and payments to HMRC, leave and sickness absence, tax code notices, taxable expenses or benefits, Payroll Giving documents) for 3 years from the end of the tax year they relate to; separate rules apply to records proving minimum wage and statutory leave/holiday pay, and if full records are not kept HMRC may estimate the amount due and charge a penalty of up to £3,000. If you cancel your VAT registration, all VAT records must be kept for 6 years. The passages do not cover other types of record.\", \"confidence\": \"medium\", \"citations\": [{\"documentId\": \"guidance/use-making-tax-digital-for-income-tax/create-digital-records\", \"quote\": \"You will need to keep your digital records for at least 5 years after the 31 January submission deadline for a tax year.\"}, {\"documentId\": \"paye-for-employers/keeping-records\", \"quote\": \"you need to keep them for 3 years from the end of the tax year they relate to\"}, {\"documentId\": \"paye-for-employers/keeping-records\", \"quote\": \"If you do not keep full records, HMRC may estimate what you have to pay and charge you a penalty of up to £3,000.\"}, {\"documentId\": \"register-for-vat/cancel-your-registration\", \"quote\": \"You\\u2019ll need to keep all VAT records for 6 years.\"}]}",
   "model": "qwen4-35b",
   "finishReason": "stop",
-  "inputTokens": 1324,
-  "outputTokens": 263,
-  "totalTokens": 1587,
-  "elapsedMilliseconds": 10501
+  "inputTokens": 1525,
+  "outputTokens": 385,
+  "totalTokens": 1910,
+  "elapsedMilliseconds": 14096
 }

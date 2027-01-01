@@ -6,21 +6,48 @@ using Microsoft.Extensions.VectorData;
 
 namespace GuidanceAssistant.UnitTests.Retrieval;
 
-public sealed class GuidanceRetrieverTests : IDisposable
+public sealed class GuidanceRetrieverTests : IAsyncLifetime
 {
     private readonly FixedEmbeddingGenerator _model = new(1, 0);
     private readonly InMemoryCollection<string, ChunkRecord> _chunks =
         new("chunks", new InMemoryCollectionOptions { Definition = ChunkRecord.Definition(2) });
 
+    private InMemoryCollection<string, SentenceRecord> _sentences = null!;
+
     private CorpusChunks _corpus = new([], "version");
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    public void Dispose()
+    public async ValueTask InitializeAsync() => _sentences = await SentenceStore.OfAsync();
+
+    public ValueTask DisposeAsync()
     {
         _model.Dispose();
         _chunks.Dispose();
+        _sentences.Dispose();
+        return ValueTask.CompletedTask;
     }
+
+    /// <summary>
+    /// A corpus of one passage for each text, and the first sentence of each at an angle to the question.
+    /// </summary>
+    private async Task SentencesAsync(params (string Id, string Text, int Degrees)[] passages)
+    {
+        _corpus = new(
+            [.. passages.Select(passage => new GuidanceChunk(passage.Id, passage.Id, passage.Id, passage.Text))],
+            "version");
+        await _sentences.UpsertAsync(
+            passages.Select(passage => new SentenceRecord
+            {
+                Id = _corpus.Sentences.First(sentence => sentence.PassageId == passage.Id).Id,
+                PassageId = passage.Id,
+                Embedding = Vector(passage.Degrees),
+            }),
+            Ct);
+    }
+
+    private static float[] Vector(int degrees) =>
+        [(float)Math.Cos(degrees * Math.PI / 180), (float)Math.Sin(degrees * Math.PI / 180)];
 
     /// <summary>Stores chunks at angles to the question, whose vector lies at zero degrees.</summary>
     private async Task<GuidanceRetriever> RetrieverAsync(RetrievalOptions options, params int[] degrees)
@@ -33,11 +60,11 @@ public sealed class GuidanceRetrieverTests : IDisposable
                 DocumentId = "doc",
                 HeadingPath = "Title > Heading",
                 Text = $"{angle} degrees",
-                Embedding = new[] { (float)Math.Cos(angle * Math.PI / 180), (float)Math.Sin(angle * Math.PI / 180) },
+                Embedding = Vector(angle),
             }),
             Ct);
 
-        return new GuidanceRetriever(_chunks, _corpus, _model, Options.Create(options));
+        return new GuidanceRetriever(_chunks, _sentences, _corpus, _model, Options.Create(options));
     }
 
     private static GuidanceChunk Passage(string id, string document = "doc") =>
@@ -145,6 +172,73 @@ public sealed class GuidanceRetrieverTests : IDisposable
         GuidanceRetriever retriever = await RetrieverAsync(new(), 10);
 
         (await retriever.SearchAsync("a question", Ct)).Count.ShouldBe(comes ? 2 : 1);
+    }
+
+    [Theory]
+    [InlineData(0, "50 degrees")]
+    [InlineData(1, "50 degrees", "First.")]
+    [InlineData(2, "50 degrees", "First.", "Second.")]
+    public async Task The_nearest_sentences_bring_their_passages_after_those_found(
+        int sentences,
+        params string[] expected)
+    {
+        await SentencesAsync(("c", "Third.", 30), ("a", "First.", 10), ("b", "Second.", 20));
+        GuidanceRetriever retriever = await RetrieverAsync(new() { SentenceTopK = sentences }, 50);
+
+        IReadOnlyList<RetrievedChunk> found = await retriever.SearchAsync("a question", Ct);
+
+        found.Select(chunk => chunk.Text).ShouldBe(expected);
+        found.Skip(1).ShouldAllBe(chunk => chunk.Distance == null);
+    }
+
+    [Fact]
+    public async Task A_sentence_of_a_passage_found_itself_brings_nothing_more()
+    {
+        await SentencesAsync(("doc#10", "First.", 10));
+        GuidanceRetriever retriever = await RetrieverAsync(new(), 10);
+
+        (await retriever.SearchAsync("a question", Ct)).Count.ShouldBe(1);
+    }
+
+    [Fact]
+    public async Task A_sentence_beyond_MaxDistance_brings_nothing()
+    {
+        await SentencesAsync(("a", "On 5 May 2027.", 59), ("b", "Or on 5 May 2027.", 61));
+        GuidanceRetriever retriever = await RetrieverAsync(new() { MaxDistance = 0.5 }, 10);
+
+        (await retriever.SearchAsync("What is due on 5 May 2027?", Ct)).Select(chunk => chunk.Text)
+            .ShouldBe(["10 degrees", "On 5 May 2027."]);
+    }
+
+    [Fact]
+    public async Task Sentences_alone_bring_nothing_when_no_passage_is_near_enough()
+    {
+        await SentencesAsync(("a", "First.", 10));
+        GuidanceRetriever retriever = await RetrieverAsync(new() { MaxDistance = 0.5 }, 90);
+
+        (await retriever.SearchAsync("a question", Ct)).ShouldBeEmpty();
+    }
+
+    [Theory]
+    [InlineData("What is due on 31 January 2027?", 2, new[] { "By 31 January 2027.", "On 31\nJanuary 2027." })]
+    [InlineData("What is due on 31 January 2027?", 1, new[] { "By 31 January 2027." })]
+    [InlineData("What is due on 31 January 2027?", 0, new string[0])]
+    [InlineData("What is due on 31 January 2028?", 2, new string[0])]
+    [InlineData("What is due in January 2027?", 2, new string[0])]
+    public async Task A_date_in_the_question_brings_the_nearest_passages_that_hold_it(
+        string question,
+        int dated,
+        string[] come)
+    {
+        await SentencesAsync(
+            ("a", "By 31 October 2026.", 10),
+            ("b", "On 31\nJanuary 2027.", 30),
+            ("c", "By 31 January 2027.", 20),
+            ("d", "After 31 January 2027.", 40));
+        GuidanceRetriever retriever =
+            await RetrieverAsync(new() { SentenceTopK = 0, DatedSentenceTopK = dated }, 50);
+
+        (await retriever.SearchAsync(question, Ct)).Skip(1).Select(chunk => chunk.Text).ShouldBe(come);
     }
 
     [Fact]

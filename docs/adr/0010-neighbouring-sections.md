@@ -45,5 +45,5 @@ with those after it.
   there and not from the database. The service already refuses to answer while
   the database holds another corpus.
 - A neighbour has no distance to the question, because it was not searched for.
-- Two misses stay, and `evals/known-failures.json` names them. The sections
-  that hold those facts are on other pages, or far from a found one.
+- Two misses stay. The sections that hold those facts are on other pages, or
+  far from a found one. [Record 11](0011-sentences-and-dates.md) finds them.

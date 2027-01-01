@@ -93,9 +93,12 @@ public sealed class Evaluation(string root)
             InMemoryCollection<string, ChunkRecord> chunks = new(
                 documents.Version,
                 new InMemoryCollectionOptions { Definition = ChunkRecord.Definition(embeddingModel.Dimensions) });
-            await new Ingestor(chunks, embeddings, new NoIngestLog()).IngestAsync(documents, ct);
+            InMemoryCollection<string, SentenceRecord> sentences = new(
+                $"{documents.Version}-sentences",
+                new InMemoryCollectionOptions { Definition = SentenceRecord.Definition(embeddingModel.Dimensions) });
+            await new Ingestor(chunks, sentences, embeddings, new NoIngestLog()).IngestAsync(documents, ct);
 
-            GuidanceRetriever retriever = new(chunks, CorpusChunks.Of(documents), embeddings, retrieval);
+            GuidanceRetriever retriever = new(chunks, sentences, CorpusChunks.Of(documents), embeddings, retrieval);
             return new AnswerEngine(retriever, prompt, chat, answers, NullLogger<AnswerEngine>.Instance);
         }
     }

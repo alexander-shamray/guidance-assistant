@@ -1,10 +1,10 @@
 {
-  "request": "2ded24a87446eb19809052892b50b7059d88bf4c39e61a1e6f5b84d01a776bf4",
-  "text": "{\"covered\": true, \"answer\": \"If you asked for the refund in an online tax return, you'll usually get it within 2 weeks of when you sent your return. Note that HMRC first pays off any Self Assessment tax due in the next 45 days, such as a payment on account, and refunds only what's left over. There's a different refund process if you've ever used Making Tax Digital for Income Tax.\", \"confidence\": \"high\", \"citations\": [{\"documentId\": \"self-assessment-tax-returns/getting-tax-refund\", \"quote\": \"You\\u2019ll usually get your refund within 2 weeks of:\"}, {\"documentId\": \"self-assessment-tax-returns/getting-tax-refund\", \"quote\": \"when you sent your return, if you asked for a refund in an online tax return\"}, {\"documentId\": \"self-assessment-tax-returns/getting-tax-refund\", \"quote\": \"HM Revenue and Customs (HMRC) will pay that off first.\"}, {\"documentId\": \"self-assessment-tax-returns/getting-tax-refund\", \"quote\": \"There\\u2019s a different way to get a refund if you\\u2019ve ever used Making Tax Digital for Income Tax.\"}]}",
+  "request": "6ebe81a15c7660a4f0dc65cd8f8915473c1c761b31855c4e02e02c3f4503692b",
+  "text": "{\"covered\": true, \"answer\": \"If you asked for the refund in an online tax return, you'll usually get it within 2 weeks of when you sent the return. Note that if you have Self Assessment tax due in the next 45 days, such as a payment on account, HMRC pays that off first and you get a refund of anything left over. There's a different route if you've ever used Making Tax Digital for Income Tax.\", \"confidence\": \"high\", \"citations\": [{\"documentId\": \"self-assessment-tax-returns/getting-tax-refund\", \"quote\": \"You\\u2019ll usually get your refund within 2 weeks of:\"}, {\"documentId\": \"self-assessment-tax-returns/getting-tax-refund\", \"quote\": \"when you sent your return, if you asked for a refund in an online tax return\"}, {\"documentId\": \"self-assessment-tax-returns/getting-tax-refund\", \"quote\": \"If you have Self Assessment tax that will be due in the next 45 days (for example a payment on account), HM Revenue and Customs (HMRC) will pay that off first.\"}, {\"documentId\": \"self-assessment-tax-returns/getting-tax-refund\", \"quote\": \"There\\u2019s a different way to get a refund if you\\u2019ve ever used Making Tax Digital for Income Tax.\"}]}",
   "model": "qwen4-35b",
   "finishReason": "stop",
-  "inputTokens": 1156,
-  "outputTokens": 270,
-  "totalTokens": 1426,
-  "elapsedMilliseconds": 10453
+  "inputTokens": 1221,
+  "outputTokens": 299,
+  "totalTokens": 1520,
+  "elapsedMilliseconds": 15637
 }

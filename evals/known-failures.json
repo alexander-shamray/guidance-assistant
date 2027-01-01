@@ -1,17 +1,1 @@
-{
-  "keep-records": {
-    "problems": [
-      "The passages found in paye-for-employers/keeping-records, guidance/use-making-tax-digital-for-income-tax/create-digital-records, register-for-vat/cancel-your-registration do not hold 6 years.",
-      "The answer lacks 6 years."
-    ],
-    "reason": "The search does not find the passage on VAT records, so the answer gives 5 and 3 years and not the 6 for VAT."
-  },
-  "year-of-the-deadline": {
-    "problems": [
-      "An answer was expected.",
-      "The passages found in guidance/use-making-tax-digital-for-income-tax/submit-your-tax-return, guidance/use-making-tax-digital-for-income-tax/help-and-support, self-assessment-tax-returns/deadlines do not hold 2025 to 2026.",
-      "The answer lacks 2025 to 2026."
-    ],
-    "reason": "The search does not find the passage that names the year together with 31 January 2027, so the question is taken for one the guidance does not cover."
-  }
-}
+{}

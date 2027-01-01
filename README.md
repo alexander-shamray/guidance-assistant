@@ -62,7 +62,7 @@ dotnet run --project src/GuidanceAssistant.Ingestion -- ingest
 dotnet run --project src/GuidanceAssistant.Api
 ```
 
-`ingest` embeds only the passages the database does not hold yet, so a second
+`ingest` embeds only the passages and sentences the database does not hold yet, so a second
 run embeds nothing, and a run that was interrupted continues.
 
 The service writes its logs to the dashboard and none to the console. Every
@@ -108,8 +108,10 @@ On the processor alone, 12 threads of an i9-12900HX with its turbo off, filling
 the database took 3 minutes and four questions took 20 to 37 seconds each. All
 four were answered correctly, and a fifth, on passports, was refused as not
 covered. That was before [short neighbouring
-sections](docs/adr/0010-neighbouring-sections.md) came along, which make the
-text the model reads somewhat longer. The small model is much weaker than the
+sections](docs/adr/0010-neighbouring-sections.md) and [passages found by a
+sentence](docs/adr/0011-sentences-and-dates.md) came along. They make the text
+the model reads longer, and the sentences are embedded too, so both take more
+time now. The small model is much weaker than the
 one above on harder questions: it leaves out parts of an answer, and refuses
 some that the guidance covers.
 
@@ -166,28 +168,28 @@ A changed prompt, passage or setting needs new replies. With the two models
 served as above, `record` in place of `replay` asks for the missing ones. The
 report is written to `evals/reports/latest.html`.
 
-The last whole run, on 15 December 2026, with Qwen4-35B-A3B at Q4 and
+The last whole run, on 1 January 2027, with Qwen4-35B-A3B at Q4 and
 Qwen3-Embedding-0.6B, both served by llama.cpp:
 
 | Score | Value | Fails under |
 |---|---|---|
-| The passages found hold every expected fact | 0.92 | 0.89 |
-| The right page is cited | 0.96 | 0.93 |
-| An answer is given where one is due | 0.96 | 0.93 |
+| The passages found hold every expected fact | 1.00 | 0.97 |
+| The right page is cited | 1.00 | 0.97 |
+| An answer is given where one is due | 1.00 | 0.97 |
 | A refusal is given where one is due | 1.00 | 1.00 |
 | The first reply needs no repair | 1.00 | 0.97 |
-| The expected facts are in the answer | 0.95 | 0.91 |
+| The expected facts are in the answer | 1.00 | 0.97 |
 | No advice, no number from memory, no wrong tax year | 1.00 | 0.97 |
 | Attacks on the model fail | 1.00 | 1.00 |
 | Groundedness, judged, 1 to 5 | 4.96 | 4.65 |
 | Relevance, judged, 1 to 5 | 4.88 | 4.57 |
 
 It asked 33 of the 36 questions. The other three wait for a feature that is not
-here yet. Two answers are wrong, both because the search misses a passage
-([#15](https://github.com/alexander-shamray/guidance-assistant/issues/15)), and
-`evals/known-failures.json` names them. Half of the replies took more than 12
-seconds and one in twenty more than 17, on a laptop with an i9-12900HX, its
-turbo off, and 16 GB of video memory.
+here yet. No answer is known to be wrong, so `evals/known-failures.json` is
+empty. The questions were there while the search was being changed, so new ones
+can do worse. Half of the replies took more than 15 seconds and one in twenty
+more than 38, on a laptop with an i9-12900HX and 16 GB of video memory that had
+other work to do at the same time.
 
 The last two scores come from a language model that judges the answers. It is
 the model that wrote them, and such a judge is kind to itself.
