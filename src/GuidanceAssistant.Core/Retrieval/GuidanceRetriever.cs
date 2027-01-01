@@ -66,7 +66,8 @@ public sealed class GuidanceRetriever(
         if (dated.Count > 0)
             nearest.AddRange(await NearestAsync(settings.DatedSentenceTopK, record => dated.Contains(record.Id)));
 
-        return [.. nearest.Select(record => corpus.Passage(record.PassageId))];
+        // An ingest of another corpus can have put in sentences of passages that this one does not hold.
+        return [.. nearest.Select(record => corpus.Passage(record.PassageId)).OfType<GuidanceChunk>()];
 
         async Task<List<SentenceRecord>> NearestAsync(int top, Expression<Func<SentenceRecord, bool>>? only)
         {
