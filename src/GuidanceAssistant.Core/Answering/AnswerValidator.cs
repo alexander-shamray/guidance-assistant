@@ -5,11 +5,27 @@ namespace GuidanceAssistant.Core.Answering;
 /// <summary>Checks what can be checked without another model: that each citation quotes what was retrieved.</summary>
 public static class AnswerValidator
 {
+    /// <summary>
+    /// How many faults are told at once. The prompt asks for five citations, and a reply with a hundred bad ones would
+    /// otherwise come back to the model longer than it was.
+    /// </summary>
+    public const int MostFaults = 10;
+
     private const int QuoteLengthInMessage = 60;
 
     /// <returns>What is wrong, in words the model can act on, and nothing when the answer stands.</returns>
     public static IReadOnlyList<string> Validate(ModelAnswer answer, IReadOnlyList<RetrievedChunk> chunks) =>
-        answer.Covered ? [.. FaultsOfAnswer(answer, chunks)] : [.. FaultsOfRefusal(answer)];
+        answer.Covered ? [.. FaultsOfAnswer(answer, chunks).Take(MostFaults)] : [.. FaultsOfRefusal(answer)];
+
+    /// <summary>The longest list of faults that a reply over these passages can have.</summary>
+    public static IReadOnlyList<string> MostFaultsOver(IReadOnlyList<RetrievedChunk> chunks)
+    {
+        ModelCitation invented = new(
+            chunks.Select(chunk => chunk.DocumentId).MaxBy(id => id.Length) ?? "",
+            new string('?', QuoteLengthInMessage));
+        ModelAnswer worst = new(true, "An answer.", Confidence.High, [.. Enumerable.Repeat(invented, MostFaults)]);
+        return Validate(worst, chunks);
+    }
 
     private static IEnumerable<string> FaultsOfAnswer(ModelAnswer answer, IReadOnlyList<RetrievedChunk> chunks)
     {
@@ -33,7 +49,7 @@ public static class AnswerValidator
 
             List<RetrievedChunk> cited = [.. chunks.Where(chunk => chunk.DocumentId == citation.DocumentId)];
             if (cited.Count == 0)
-                yield return $"No passage has the id '{citation.DocumentId}'.";
+                yield return $"No passage has the id '{Start(citation.DocumentId)}'.";
             else if (!cited.Any(chunk => QuoteMatcher.Contains(chunk.Text, citation.Quote)))
                 yield return $"This quote is in no passage with the id '{citation.DocumentId}': \"{Start(citation.Quote)}\".";
         }
@@ -48,6 +64,6 @@ public static class AnswerValidator
             yield return "`covered` is false and `confidence` is not \"none\".";
     }
 
-    private static string Start(string quote) =>
-        quote.Length <= QuoteLengthInMessage ? quote : quote[..QuoteLengthInMessage];
+    private static string Start(string text) =>
+        text.Length <= QuoteLengthInMessage ? text : text[..QuoteLengthInMessage];
 }

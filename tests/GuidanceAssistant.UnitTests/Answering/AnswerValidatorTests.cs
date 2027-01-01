@@ -74,6 +74,34 @@ public sealed class AnswerValidatorTests
         faults[1].ShouldNotContain(changed[..61]);
     }
 
+    [Theory]
+    [InlineData(9, 9)]
+    [InlineData(10, 10)]
+    [InlineData(11, 10)]
+    public void Ten_faults_are_told_at_most(int bad, int told) =>
+        Validate(Covered with { Citations = [.. Enumerable.Repeat(Good with { DocumentId = "vat/other" }, bad)] })
+            .Count.ShouldBe(told);
+
+    [Fact]
+    public void An_id_that_was_made_up_is_told_by_its_first_sixty_characters()
+    {
+        string id = new('x', 61);
+
+        string fault = Validate(Covered with { Citations = [Good with { DocumentId = id }] }).ShouldHaveSingleItem();
+
+        fault.ShouldContain(id[..60]);
+        fault.ShouldNotContain(id);
+    }
+
+    [Fact]
+    public void The_most_faults_are_ten_over_the_longest_id()
+    {
+        IReadOnlyList<string> most = AnswerValidator.MostFaultsOver(Chunks);
+
+        most.Count.ShouldBe(10);
+        most.ShouldAllBe(fault => fault.Contains($"'tax/rates': \"{new string('?', 60)}\""));
+    }
+
     [Fact]
     public void A_citation_that_is_null_is_a_fault()
     {
