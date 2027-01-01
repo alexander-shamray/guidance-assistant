@@ -1,6 +1,13 @@
 {
   "repo": "alexander-shamray/guidance-assistant",
   "task_list": ".todo/guidance-assistant.md",
+  "local_suites": {
+    "ci": {
+      "harness (ubuntu-latest)": [
+        ".claude/scripts/test_*.py"
+      ]
+    }
+  },
   "runner_steps": [
     "Run actions/checkout@*",
     "Run actions/setup-python@*",
