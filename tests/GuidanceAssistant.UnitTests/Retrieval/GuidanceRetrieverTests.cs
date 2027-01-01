@@ -210,6 +210,20 @@ public sealed class GuidanceRetrieverTests : IAsyncLifetime
             .ShouldBe(["10 degrees", "On 5 May 2027."]);
     }
 
+    /// <summary>An ingest of another corpus can replace the sentences while a question is being answered.</summary>
+    [Fact]
+    public async Task A_sentence_of_a_passage_the_corpus_does_not_hold_brings_nothing()
+    {
+        await _sentences.UpsertAsync(
+            new SentenceRecord { Id = "other#1", PassageId = "other", Embedding = Vector(0) },
+            Ct);
+        GuidanceRetriever retriever = await RetrieverAsync(new(), 10);
+
+        IReadOnlyList<RetrievedChunk> found = await retriever.SearchAsync("a question", Ct);
+
+        found.ShouldHaveSingleItem().Text.ShouldBe("10 degrees");
+    }
+
     [Fact]
     public async Task Sentences_alone_bring_nothing_when_no_passage_is_near_enough()
     {

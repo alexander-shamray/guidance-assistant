@@ -40,14 +40,7 @@ public sealed partial class AskHandler(
 
         return outcome switch
         {
-            { Kind: AnswerKind.Answered, Final: { } answer } => Result.Success(new AskResponse(
-                AskStatus.Answered,
-                answer.Answer,
-                answer.Confidence,
-                [.. answer.Citations.Select(Cite)],
-                Passages: [],
-                FollowUp: null,
-                meta)),
+            { Kind: AnswerKind.Answered, Final: { } answer } => Answered(answer, meta),
             { Kind: AnswerKind.NotCovered } => Result.Success(new AskResponse(
                 AskStatus.NotCovered,
                 AskResponse.NotCoveredText,
@@ -60,11 +53,26 @@ public sealed partial class AskHandler(
         };
     }
 
-    private AskCitation Cite(ModelCitation citation)
+    private Result<AskResponse> Answered(ModelAnswer answer, AskMeta meta)
     {
-        // Readiness has just compared the passages with this corpus, so a cited document is in it.
-        ManifestEntry source = corpus.Find(citation.DocumentId)!.Entry;
-        return new AskCitation(source.Id, source.Title, source.SourceUrl, citation.Quote);
+        List<AskCitation> citations = [];
+        foreach (ModelCitation citation in answer.Citations)
+        {
+            // An ingest of another corpus can start after readiness was asked and before the search.
+            if (corpus.Find(citation.DocumentId) is not { Entry: { } source })
+                return Result.Failure<AskResponse>(AskErrors.CorpusReplaced);
+
+            citations.Add(new AskCitation(source.Id, source.Title, source.SourceUrl, citation.Quote));
+        }
+
+        return Result.Success(new AskResponse(
+            AskStatus.Answered,
+            answer.Answer,
+            answer.Confidence,
+            citations,
+            Passages: [],
+            FollowUp: null,
+            meta));
     }
 
     [LoggerMessage(

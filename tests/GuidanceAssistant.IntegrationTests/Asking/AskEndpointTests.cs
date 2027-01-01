@@ -201,6 +201,27 @@ public sealed class AskEndpointTests(SqlServerFixture sql) : IDisposable
         body.GetProperty("citations").GetArrayLength().ShouldBe(0);
     }
 
+    /// <summary>
+    /// What is asked about while an ingest of another corpus runs: the database gives a passage of a document that
+    /// this service does not have.
+    /// </summary>
+    [Fact]
+    public async Task An_answer_from_a_document_the_corpus_does_not_hold_is_service_unavailable()
+    {
+        await IngestAsync(Host(), _corpus);
+        GuidanceCorpus other = TestCorpus.Of(("vat/other", "## Other\n\nSomething else.\n"));
+        WebApplicationFactory<Program> host = Host(services => services
+            .Replace(ServiceDescriptor.Singleton<IChatClient>(new ScriptedChatClient(Valid)))
+            .Replace(FakeEmbeddings())
+            .Replace(ServiceDescriptor.Singleton(CorpusChunks.Of(_corpus)))
+            .Replace(ServiceDescriptor.Singleton(other)));
+
+        (HttpStatusCode status, JsonElement body) = await AskAsync(host, CoveredQuestion);
+
+        status.ShouldBe(HttpStatusCode.ServiceUnavailable);
+        body.GetProperty("code").GetString().ShouldBe("corpus.notReady");
+    }
+
     [Fact]
     public async Task Two_invalid_replies_are_a_bad_gateway_that_shows_neither()
     {

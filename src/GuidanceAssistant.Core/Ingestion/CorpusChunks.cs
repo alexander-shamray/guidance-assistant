@@ -27,7 +27,7 @@ public sealed record CorpusChunks(IReadOnlyList<GuidanceChunk> Chunks, string Ve
         return cut with { Version = Convert.ToHexStringLower(SHA256.HashData(ids))[..12] };
     }
 
-    public GuidanceChunk Passage(string id) => Chunks.First(chunk => chunk.Id == id);
+    public GuidanceChunk? Passage(string id) => Chunks.FirstOrDefault(chunk => chunk.Id == id);
 
     /// <summary>The chunk before one and the chunk after it, where each is short and under the same heading.</summary>
     /// <param name="longest">In characters.</param>
