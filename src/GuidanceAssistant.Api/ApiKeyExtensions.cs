@@ -5,6 +5,8 @@ namespace GuidanceAssistant.Api;
 
 public static class ApiKeyExtensions
 {
+    private const int ShortestKey = 16;
+
     /// <summary>Asks every endpoint for a known key unless it allows anonymous callers.</summary>
     public static IServiceCollection AddApiKeys(this IServiceCollection services)
     {
@@ -17,6 +19,10 @@ public static class ApiKeyExtensions
             .Validate(
                 options => options.ApiKeys.DistinctBy(key => key.Key).Count() == options.ApiKeys.Count,
                 "Auth:ApiKeys holds the same Key twice.")
+            .Validate<IHostEnvironment>(
+                (options, environment) =>
+                    environment.IsDevelopment() || options.ApiKeys.All(key => key.Key?.Length >= ShortestKey),
+                $"Auth:ApiKeys needs a Key of at least {ShortestKey} characters in each entry outside Development.")
             .ValidateOnStart();
 
         services
