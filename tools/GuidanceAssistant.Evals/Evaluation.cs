@@ -12,6 +12,7 @@ using GuidanceAssistant.Infrastructure.Models;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 
 namespace GuidanceAssistant.Evals;
@@ -95,7 +96,7 @@ public sealed class Evaluation(string root)
             await new Ingestor(chunks, embeddings, new NoIngestLog()).IngestAsync(documents, ct);
 
             GuidanceRetriever retriever = new(chunks, CorpusChunks.Of(documents), embeddings, retrieval);
-            return new AnswerEngine(retriever, prompt, chat, answers);
+            return new AnswerEngine(retriever, prompt, chat, answers, NullLogger<AnswerEngine>.Instance);
         }
     }
 
