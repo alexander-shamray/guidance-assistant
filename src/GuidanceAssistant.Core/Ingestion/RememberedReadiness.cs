@@ -20,7 +20,13 @@ public sealed class RememberedReadiness(TimeProvider clock) : IDisposable
         try
         {
             if (_last is null || clock.GetElapsedTime(_last.At) >= Life)
-                _last = new Finding(await find(ct), clock.GetTimestamp());
+            {
+                string? problem = await find(ct);
+
+                // A query that its caller cancelled can come back as a database that cannot be read.
+                ct.ThrowIfCancellationRequested();
+                _last = new Finding(problem, clock.GetTimestamp());
+            }
 
             return _last.Problem;
         }
