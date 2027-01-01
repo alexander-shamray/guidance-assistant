@@ -98,6 +98,48 @@ public sealed partial class MarkdownChunkerTests
         Split($"{first}\n\n{second}\n", Small).Select(chunk => chunk.Text).ShouldBe([first, second]);
     }
 
+    [Theory]
+    [InlineData(49, 1)]
+    [InlineData(50, 2)]
+    public void Two_paragraphs_share_a_chunk_up_to_the_limit(int second, int chunks) =>
+        Split($"{new string('a', 49)}\n\n{new string('b', second)}\n", Small).Count.ShouldBe(chunks);
+
+    [Theory]
+    [InlineData(88, true)]
+    [InlineData(89, false)]
+    public void An_overlap_fits_up_to_the_limit(int length, bool overlaps)
+    {
+        string second = new('b', length);
+
+        Split($"{new string('a', 50)}. Short end.\n\n{second}\n", Small)[1]
+            .Text.ShouldBe(overlaps ? $"Short end.\n\n{second}" : second);
+    }
+
+    [Theory]
+    [InlineData(21, true)]
+    [InlineData(22, false)]
+    public void An_overlap_takes_as_many_sentences_as_fit(int length, bool both)
+    {
+        string last = $"{"Two ".PadRight(length - 1, 'x')}.";
+        string second = $"{new string('b', 60)}.";
+
+        Split($"{new string('a', 50)}. One end. {last}\n\n{second}\n", Small)[1]
+            .Text.ShouldBe($"{(both ? "One end. " : "")}{last}\n\n{second}");
+    }
+
+    [Fact]
+    public void A_paragraph_of_several_lines_overlaps_like_any_other()
+    {
+        string second = $"{new string('b', 60)}.";
+
+        Split($"{new string('a', 50)}.\nA line.\nShort end.\n\n{second}\n", Small)[1]
+            .Text.ShouldBe($"A line. Short end.\n\n{second}");
+    }
+
+    [Fact]
+    public void Empty_lines_beyond_one_are_dropped() =>
+        Split("A.\n\n\n\nB.\n").Single().Text.ShouldBe("A.\n\nB.");
+
     [Fact]
     public void A_long_list_splits_between_items()
     {
@@ -154,6 +196,27 @@ public sealed partial class MarkdownChunkerTests
                 $"You cannot claim for:\n\n{lines[0]}\n{lines[2]}",
                 $"You cannot claim for:\n\n{lines[3]}",
             ]);
+    }
+
+    [Fact]
+    public void The_items_an_item_stands_under_are_repeated_from_the_outermost_in()
+    {
+        const string Above = "- cars, except:\n  - vans, except:\n";
+        string[] items = [$"    - {new string('a', 30)}", $"    - {new string('b', 30)}"];
+
+        Split($"{Above}{string.Join('\n', items)}\n", Small)
+            .Select(chunk => chunk.Text)
+            .ShouldBe([$"{Above}{items[0]}", $"{Above}{items[1]}"]);
+    }
+
+    [Fact]
+    public void A_list_of_exactly_the_limit_is_kept_whole()
+    {
+        string before = $"{new string('a', 35)}.";
+        string list = $"- {new string('b', 30)}\n- {new string('c', 30)}\n- {new string('d', 32)}";
+
+        list.Length.ShouldBe(Small.MaxCharacters);
+        Split($"{before}\n\n{list}\n", Small).Select(chunk => chunk.Text).ShouldBe([before, list]);
     }
 
     [Fact]
@@ -281,6 +344,50 @@ public sealed partial class MarkdownChunkerTests
         chunks.SelectMany(chunk => chunk.Text.Split('\n').Skip(2)).ShouldBe(rows);
     }
 
+    private const string Header = "| Band | Rate |\n| --- | --- |\n";
+
+    [Fact]
+    public void A_cut_table_fills_each_chunk_with_rows()
+    {
+        string[] rows = [.. Enumerable.Range(1, 7).Select(n => $"| Band {n} | {n}0% |")];
+
+        Split($"Rates.\n\n{Header}{string.Join('\n', rows)}\n", Small)
+            .Select(chunk => chunk.Text)
+            .ShouldBe(
+            [
+                $"Rates.\n\n{Header}{string.Join('\n', rows[..3])}",
+                $"{Header}{string.Join('\n', rows[3..])}",
+            ]);
+    }
+
+    [Fact]
+    public void A_table_of_exactly_the_limit_is_kept_whole()
+    {
+        string table = $"{Header}| {new string('x', 30)} |\n| {new string('y', 31)} |";
+
+        table.Length.ShouldBe(Small.MaxCharacters);
+        Split($"Rates.\n\n{table}\n", Small).Select(chunk => chunk.Text).ShouldBe(["Rates.", table]);
+    }
+
+    [Fact]
+    public void The_only_row_of_a_table_is_kept_whole_beyond_the_limit()
+    {
+        string table = $"{Header}| {string.Join(' ', Enumerable.Repeat("word", 30))} |";
+
+        Split($"{table}\n", Small).Single().Text.ShouldBe(table);
+    }
+
+    [Fact]
+    public void A_line_that_only_starts_like_a_row_is_cut_as_text()
+    {
+        string[] words = [.. Enumerable.Range(10, 30).Select(n => $"word{n}")];
+
+        IReadOnlyList<GuidanceChunk> chunks = Split($"| {string.Join(' ', words)}\n", Small);
+
+        chunks.ShouldAllBe(chunk => chunk.Text.Length <= Small.MaxCharacters);
+        chunks.SelectMany(chunk => chunk.Text.TrimStart('|', ' ').Split(' ')).ShouldBe(words);
+    }
+
     private static readonly ChunkingOptions Medium = new(MaxCharacters: 160, OverlapCharacters: 30);
 
     private const string InnerHeader = "  | Band | Rate |\n  | --- | --- |\n";
@@ -346,17 +453,56 @@ public sealed partial class MarkdownChunkerTests
             [^1].Text.ShouldBe($"- cars, except:\n{nested}");
     }
 
+    [Fact]
+    public void A_table_that_ends_a_list_without_a_row_is_kept()
+    {
+        string list = $"- on income\n{InnerHeader.TrimEnd()}";
+
+        Split($"{list}\n").Single().Text.ShouldBe(list);
+    }
+
+    [Theory]
+    [InlineData(122, true)]
+    [InlineData(123, false)]
+    public void The_header_stays_with_a_first_row_up_to_the_limit(int length, bool fits)
+    {
+        string wide = $"  | {new string('w', length - 6)} |";
+        string next = InnerRows(1)[0];
+
+        Split($"- b\n\n{InnerHeader}{wide}\n{next}\n", Medium)
+            .Select(chunk => chunk.Text)
+            .ShouldBe(fits
+                ? ["- b", $"- b\n{InnerHeader}{wide}", $"- b\n{InnerHeader}{next}"]
+                : [$"- b\n\n{InnerHeader.TrimEnd()}", $"- b\n{wide}\n{next}"]);
+    }
+
+    [Theory]
+    [InlineData(122, true)]
+    [InlineData(123, false)]
+    public void The_header_is_repeated_above_a_later_row_up_to_the_limit(int length, bool fits)
+    {
+        string first = InnerRows(1)[0];
+        string wide = $"  | {new string('w', length - 6)} |";
+
+        Split($"- b\n\n{InnerHeader}{first}\n{wide}\n", Medium)
+            .Select(chunk => chunk.Text)
+            .ShouldBe([$"- b\n\n{InnerHeader}{first}", $"- b\n{(fits ? InnerHeader : "")}{wide}"]);
+    }
+
     [Theory]
     // It starts on the item's own line, so no header can be told from its rows.
     [InlineData("- | Band | Rate |\n  | --- | --- |")]
     [InlineData("- on income\n  | no table")]
+    [InlineData("- on income\n\n  | no table")]
     public void Rows_with_no_header_above_them_are_not_repeated(string start)
     {
         string[] rows = InnerRows(12);
+        string markdown = $"{start}\n{string.Join('\n', rows)}";
 
-        IReadOnlyList<GuidanceChunk> chunks = Split($"{start}\n{string.Join('\n', rows)}\n", Medium);
+        IReadOnlyList<GuidanceChunk> chunks = Split($"{markdown}\n", Medium);
 
         rows.ShouldAllBe(row => chunks.Count(chunk => chunk.Text.Contains(row)) == 1);
+        chunks.SelectMany(chunk => chunk.Text.Split('\n')).Except(markdown.Split('\n')).ShouldBeEmpty();
     }
 
     [Fact]
@@ -381,6 +527,41 @@ public sealed partial class MarkdownChunkerTests
         chunks.ShouldAllBe(chunk => chunk.Text.Length <= Small.MaxCharacters);
         sentences.ShouldAllBe(sentence => chunks.Any(chunk => chunk.Text.Contains(sentence)));
     }
+
+    [Fact]
+    public void The_sentences_of_a_cut_paragraph_stay_one_paragraph()
+    {
+        string[] sentences = [.. "ABC".Select(letter => $"{new string(letter, 44)}.")];
+
+        Split($"Before.\n\n{string.Join(' ', sentences)}\n", Small)
+            .Select(chunk => chunk.Text)
+            .ShouldBe([$"Before.\n\n{sentences[0]} {sentences[1]}", sentences[2]]);
+    }
+
+    [Fact]
+    public void A_paragraph_of_exactly_the_limit_is_kept_whole()
+    {
+        string before = $"{new string('a', 35)}.";
+        string paragraph = $"{new string('B', 49)}. {new string('C', 48)}.";
+
+        paragraph.Length.ShouldBe(Small.MaxCharacters);
+        Split($"{before}\n\n{paragraph}\n", Small).Select(chunk => chunk.Text).ShouldBe([before, paragraph]);
+    }
+
+    [Fact]
+    public void A_sentence_of_exactly_the_limit_is_kept_whole()
+    {
+        string sentence = $"Long {new string('x', 94)}.";
+
+        sentence.Length.ShouldBe(Small.MaxCharacters);
+        Split($"Short one. {sentence}\n", Small).Select(chunk => chunk.Text).ShouldBe(["Short one.", sentence]);
+    }
+
+    [Fact]
+    public void A_word_longer_than_the_limit_is_cut_at_the_limit() =>
+        Split($"{new string('x', 150)}\n", Small)
+            .Select(chunk => chunk.Text)
+            .ShouldBe([new string('x', 100), new string('x', 50)]);
 
     [Fact]
     public void A_sentence_longer_than_the_limit_splits_between_words()

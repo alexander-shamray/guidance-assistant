@@ -62,6 +62,7 @@ public sealed class QuoteMatcherTests
     [InlineData("income of £125,140 or above", "125,140 or above")]
     [InlineData("the rate (20% of profit) applies", "20% of profit")]
     [InlineData("ineligible for relief, or eligible for relief", "eligible for relief")]
+    [InlineData("‘Sole trader’ is the term", "Sole trader")]
     public void A_quote_between_whole_words_is_found(string source, string quote) =>
         QuoteMatcher.Contains(source, quote).ShouldBeTrue();
 
@@ -72,4 +73,10 @@ public sealed class QuoteMatcherTests
     [InlineData("")]
     public void A_quote_too_short_to_prove_anything_is_not_found(string quote) =>
         QuoteMatcher.Contains("You must register VAT for | | | | | | | now.", quote).ShouldBeFalse();
+
+    [Theory]
+    [InlineData("by 5 June", false)]
+    [InlineData("by 15 June", true)]
+    public void A_quote_of_ten_characters_is_long_enough(string quote, bool found) =>
+        QuoteMatcher.Contains($"You must pay {quote}.", quote).ShouldBe(found);
 }
