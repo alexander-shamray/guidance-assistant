@@ -87,7 +87,7 @@ alone.
 | Run | Mutants tested | Detected | Score |
 |---|---|---|---|
 | The first, on 2 January 2027, at `f7b9042` | 423 | 331 | 78.25% |
-| With the tests written for its survivors | 423 | 385 | 91.02% |
+| The same code, with the tests written for its survivors | 423 | 385 | 91.02% |
 
 A survivor that matters becomes a test, or an issue labelled `test-gap` where the
 test cannot be written at once. Three kinds are not gaps:

@@ -11,6 +11,7 @@ using GuidanceAssistant.UnitTests.Answering;
 using GuidanceAssistant.UnitTests.Ingestion;
 using GuidanceAssistant.UnitTests.Retrieval;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 
 namespace GuidanceAssistant.UnitTests.Asking;
@@ -52,7 +53,8 @@ public sealed class AskHandlerTests
                 new GuidanceRetriever(chunks, expected, model, Options.Create(new RetrievalOptions())),
                 prompt,
                 chat,
-                Options.Create(new AnswerOptions())),
+                Options.Create(new AnswerOptions()),
+                NullLogger<AnswerEngine>.Instance),
             GuidanceCorpus.Load(RepositoryRoot.Combine("data", "corpus")),
             prompt,
             TimeProvider.System,
