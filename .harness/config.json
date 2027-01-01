@@ -1,6 +1,9 @@
 {
   "repo": "alexander-shamray/guidance-assistant",
   "task_list": ".todo/guidance-assistant.md",
+  "shared_documents": [
+    "docs/adr/README.md"
+  ],
   "local_suites": {
     "ci": {
       "harness (ubuntu-latest)": [
