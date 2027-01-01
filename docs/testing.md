@@ -98,14 +98,14 @@ test cannot be written at once. Three kinds are not gaps:
   `NoCoverage`. Make the change by hand and run those tests. Stryker is not
   pointed at them, because it starts a new SQL Server for each test.
 - **It is in the initialiser of a static member**, such as `AnswerJson.Options`.
-  The runner reuses a test process in which the member is already made, so the
-  change is never seen. Make it by hand and run the unit tests.
+  The runner reuses a test process, and where the member is already made there,
+  the change is not seen. Make it by hand and run the unit tests.
 
-For the same reason a static member that a mutant broke can stay broken for the
-mutants after it, and one of them is then counted as detected when it was not. One
-of the 385 is such a mutant, in `RetrievalOptions.QueryPrefix`, which the
-evaluation's replay holds. So a score is good to a mutant or two, and the list of
-survivors says more than the score.
+A static member that is first made while its mutant is active takes the change, and
+can keep it for the mutants after it in that process. One of them is then counted
+as detected when it was not. One of the 385 is such a mutant, in
+`RetrievalOptions.QueryPrefix`, which the evaluation's replay holds. So a score is
+good to a mutant or two, and the list of survivors says more than the score.
 
 ## Running a gate on its own
 
