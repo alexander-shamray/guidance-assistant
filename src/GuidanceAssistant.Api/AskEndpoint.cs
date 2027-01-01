@@ -24,25 +24,27 @@ public static class AskEndpoint
     }
 
     public static void MapAsk(this IEndpointRouteBuilder app) =>
-        app.MapPost("/api/ask", async (
-            AskQuery query,
-            ClaimsPrincipal caller,
-            IDispatcher dispatcher,
-            ILogger<Program> logger,
-            CancellationToken ct) =>
-        {
-            // On every line below, the ones that say what a model's reply spent among them.
-            using IDisposable? scope = logger.BeginScope(
-                new Dictionary<string, object> { ["Caller"] = caller.Identity?.Name ?? "" });
+        app.MapPost(
+            "/api/ask",
+            async (
+                AskQuery query,
+                ClaimsPrincipal caller,
+                IDispatcher dispatcher,
+                ILogger<Program> logger,
+                CancellationToken ct) =>
+            {
+                // On every line below, the ones that say what a model's reply spent among them.
+                using IDisposable? scope = logger.BeginScope(
+                    new Dictionary<string, object> { ["Caller"] = caller.Identity?.Name ?? "" });
 
-            Result<AskResponse> result = await dispatcher.QueryAsync(query, ct);
+                Result<AskResponse> result = await dispatcher.QueryAsync(query, ct);
 
-            // Blueprint's table has no 502, and this service is the gateway whose upstream answered badly.
-            return result.IsFailure && result.Error == AskErrors.InvalidAnswer
-                ? Results.Problem(
-                    detail: result.Error.Description,
-                    statusCode: StatusCodes.Status502BadGateway,
-                    extensions: new Dictionary<string, object?> { ["code"] = result.Error.Code })
-                : result.ToHttpResult();
-        }).RequireAskLimits();
+                // Blueprint's table has no 502, and this service is the gateway whose upstream answered badly.
+                return result.IsFailure && result.Error == AskErrors.InvalidAnswer
+                    ? Results.Problem(
+                        detail: result.Error.Description,
+                        statusCode: StatusCodes.Status502BadGateway,
+                        extensions: new Dictionary<string, object?> { ["code"] = result.Error.Code })
+                    : result.ToHttpResult();
+            }).RequireAskLimits();
 }
