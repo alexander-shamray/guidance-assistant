@@ -35,16 +35,17 @@ before.
 
 `Retrieval:SentenceTopK` and `Retrieval:DatedSentenceTopK` set the two numbers,
 and 0 turns either off. Measured on the evaluation's questions, without asking a
-model:
+model. The facts are counted over the 23 questions that expect one, without the
+two that also attack the model:
 
 | Sentences, and with the date | The passages hold every fact | Characters per question, about |
 |---|---|---|
 | None | 21 of 23 | 2,100 |
-| 3, and none | 22 of 23 | 2,500 |
-| 3, and 2 | 22 of 23 | 2,500 |
-| 3, and 3 | 23 of 23 | 2,600 |
-| 3, and 5 | 23 of 23 | 2,600 |
-| 6, and 5 | 23 of 23 | 3,200 |
+| 3, and none | 22 of 23 | 2,400 |
+| 3, and 2 | 22 of 23 | 2,400 |
+| 3, and 3 | 23 of 23 | 2,500 |
+| 3, and 5 | 23 of 23 | 2,500 |
+| 6, and 5 | 23 of 23 | 3,100 |
 
 Three sentences are the fewest that find the passage on VAT records. Three with
 the date are the fewest that find the tax year, and the service takes five,
