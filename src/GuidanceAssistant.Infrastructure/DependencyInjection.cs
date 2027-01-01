@@ -98,6 +98,7 @@ public static class DependencyInjection
         services.AddSingleton<GuidanceRetriever>();
         services.AddSingleton<AnswerEngine>();
         services.AddScoped<CorpusReadiness>();
+        services.AddSingleton<RememberedReadiness>();
 
         return services;
     }
