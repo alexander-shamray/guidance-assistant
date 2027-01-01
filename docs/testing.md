@@ -116,12 +116,12 @@ before it is pushed, from the repository's root.
 
 ```bash
 # The comments the branch adds keep the style guide's rule.
-py -3.12 .github/comment-gate/comment_gate.py --base origin/main --head HEAD
+py -3.14 .github/comment-gate/comment_gate.py --base origin/main --head HEAD
 # Every commit keeps /commit's form; with --pr <n> in place of --unpublished,
 # each must also carry the trailer `PR: #<n>`.
-py -3.12 .github/commit-gate/commit_gate.py --unpublished origin/main HEAD
+py -3.14 .github/commit-gate/commit_gate.py --unpublished origin/main HEAD
 # Every project built into artifacts/ and none left a bin/ or obj/: run it after a build.
-py -3.12 .github/output-gate/output_gate.py
+py -3.14 .github/output-gate/output_gate.py
 ```
 
 The duplication gate needs jscpd, which `.github/duplication-gate/README.md`
