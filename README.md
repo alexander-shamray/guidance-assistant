@@ -53,7 +53,10 @@ llama-server -m Qwen4-35B-A3B-UD-Q4_K_XL-00001-of-00002.gguf --alias qwen4-35b \
 
 Another model or provider is a change of `Models:Chat` or `Models:Embedding`,
 and of `Retrieval:QueryPrefix` for an embedding model that was trained with
-another prefix or with none.
+another prefix or with none. `Models:Chat:ContextTokens` says how many tokens
+the chat model is served with, which is `-c` above. It has no default. The
+service does not start when the longest prompt and its replies can need more:
+about 15,100 with the settings it has.
 
 Then fill the database and start the service:
 
@@ -85,7 +88,8 @@ another limit, and the containers have three minutes. A model that is not
 available, or a database that holds the passages of another corpus, is a 503,
 and `/health/ready` gives the same for the corpus. So is a prompt that OpenAI or
 llama.cpp refuses as too long for the model. Ollama refuses none: it drops the
-beginning and answers from the rest.
+beginning and answers from the rest. Either should happen only where
+`Models:Chat:ContextTokens` says more than the model is served with.
 
 A question has at most 1,000 characters and 2,000 bytes, and a longer one is a
 400. A request of more than 8 KB is a 413. A 429 says in `Retry-After` how many
@@ -138,6 +142,7 @@ EMBEDDING_ENDPOINT=http://host.docker.internal:11436/v1
 EMBEDDING_MODEL=qwen3-embedding-0.6b
 CHAT_ENDPOINT=http://host.docker.internal:11435/v1
 CHAT_MODEL=qwen4-35b
+CHAT_CONTEXT_TOKENS=16384
 END
 
 docker compose --env-file deploy/.env --env-file deploy/app.env \
@@ -146,8 +151,9 @@ docker compose --env-file deploy/.env --env-file deploy/app.env \
 
 On Linux a container does not reach a server that listens on 127.0.0.1. Start
 the two models with `--host 172.17.0.1` there, the usual address of Docker's
-own network. The file can also hold `EMBEDDING_DIMENSIONS`, the two `_API_KEY`
-settings and `Retrieval__QueryPrefix`.
+own network. Compose stops when the file names a `CHAT_ENDPOINT` and no
+`CHAT_CONTEXT_TOKENS`. The file can also hold `EMBEDDING_DIMENSIONS`, the two
+`_API_KEY` settings and `Retrieval__QueryPrefix`.
 
 ## Corpus
 

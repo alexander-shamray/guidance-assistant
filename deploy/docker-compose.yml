@@ -5,6 +5,9 @@
 # Every port is on 127.0.0.1 alone, because the dashboard asks nobody who they are.
 name: guidance-assistant
 
+# Stops compose where a chat model of one's own has no context named, since the default is Ollama's here.
+x-own-chat-model: "${CHAT_ENDPOINT:+${CHAT_CONTEXT_TOKENS:?say how many tokens the context of the chat model holds}}"
+
 services:
   sql:
     image: mcr.microsoft.com/mssql/server:2025-CU11-GDR1-ubuntu-22.04
@@ -58,6 +61,8 @@ services:
       Models__Chat__Endpoint: "${CHAT_ENDPOINT:-http://ollama:11434/v1}"
       Models__Chat__ApiKey: "${CHAT_API_KEY:-local}"
       Models__Chat__Model: "${CHAT_MODEL:-qwen3:4b-instruct}"
+      # The service does not start when its longest prompt needs more, and Ollama is given the same number below.
+      Models__Chat__ContextTokens: "${CHAT_CONTEXT_TOKENS:-16384}"
       # A small model on a processor alone can take most of a minute, and twice that when it has to repeat itself.
       RequestTimeoutSeconds: "${REQUEST_TIMEOUT_SECONDS:-180}"
       Auth__ApiKeys__0__Name: local
@@ -75,7 +80,7 @@ services:
     profiles: [ ollama ]
     environment:
       # Its default for a small graphics card is 4096, and a longer prompt would lose its beginning in silence.
-      OLLAMA_CONTEXT_LENGTH: "8192"
+      OLLAMA_CONTEXT_LENGTH: "${CHAT_CONTEXT_TOKENS:-16384}"
       OLLAMA_KEEP_ALIVE: "-1"
     volumes: [ models:/root/.ollama ]
     healthcheck:

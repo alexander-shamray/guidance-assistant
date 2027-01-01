@@ -97,6 +97,7 @@ public static class DependencyInjection
         services.AddSingleton(provider => PromptTemplate.Load(
             Path.Combine(contentDirectory, "prompts"),
             provider.GetRequiredService<IOptions<AnswerOptions>>().Value.PromptVersion));
+        services.AddSingleton<IValidateOptions<ChatModelOptions>, ContextWindowCheck>();
         services.AddSingleton<GuidanceRetriever>();
         services.AddSingleton<AnswerEngine>();
         services.AddScoped<CorpusReadiness>();
