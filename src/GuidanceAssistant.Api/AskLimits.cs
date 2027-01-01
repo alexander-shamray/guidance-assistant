@@ -38,13 +38,15 @@ public static class AskLimits
                 AtOnce(Math.Max(1, all - 1), CallerOf),
                 AtOnce(all, _ => ""));
 
-            limiter.AddPolicy(Policy, context => RateLimitPartition.GetFixedWindowLimiter(
-                CallerOf(context),
-                _ => new FixedWindowRateLimiterOptions
-                {
-                    PermitLimit = limits.Value.RequestsPerMinute,
-                    Window = TimeSpan.FromMinutes(1),
-                }));
+            limiter.AddPolicy(
+                Policy,
+                context => RateLimitPartition.GetFixedWindowLimiter(
+                    CallerOf(context),
+                    _ => new FixedWindowRateLimiterOptions
+                    {
+                        PermitLimit = limits.Value.RequestsPerMinute,
+                        Window = TimeSpan.FromMinutes(1),
+                    }));
         });
 
         return services;
