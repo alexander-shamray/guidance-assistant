@@ -82,9 +82,10 @@ cannot, it asks the model once more and then answers 502. The model is asked
 for five quotations at most, so a long answer can say more than they show. A
 request that takes more than a minute is a 504; `RequestTimeoutSeconds` sets
 another limit, and the containers have three minutes. A model that is not
-available or cannot read a prompt this long, or a database that holds the
-passages of another corpus, is a 503, and `/health/ready` gives the same for the
-corpus.
+available, or a database that holds the passages of another corpus, is a 503,
+and `/health/ready` gives the same for the corpus. So is a prompt that OpenAI or
+llama.cpp refuses as too long for the model. Ollama refuses none: it drops the
+beginning and answers from the rest.
 
 A question has at most 1,000 characters and 2,000 bytes, and a longer one is a
 400. A request of more than 8 KB is a 413. A 429 says in `Retry-After` how many
