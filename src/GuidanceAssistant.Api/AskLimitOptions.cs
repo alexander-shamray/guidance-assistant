@@ -12,9 +12,9 @@ public sealed class AskLimitOptions
     public int RequestsPerMinute { get; set; } = 6;
 
     /// <summary>
-    /// For all callers together, and one of them may hold all places but one. It belongs to the model server: set it to
-    /// what that answers side by side. Three replies of 12 seconds end inside the minute a request has even where the
-    /// server gives them one after the other.
+    /// For all callers together. One of them may hold all places but one, or the only one there is. It belongs to the
+    /// model server: set it to what that answers side by side. Three replies of 12 seconds end inside the minute a
+    /// request has even where the server gives them one after the other.
     /// </summary>
     [Range(1, 10_000)]
     public int MaxConcurrent { get; set; } = 3;
