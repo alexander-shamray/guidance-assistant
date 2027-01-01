@@ -44,13 +44,14 @@ public sealed class AskHandlerTests
         using ScriptedChatClient chat = new();
         using InMemoryCollection<string, ChunkRecord> chunks =
             new("chunks", new InMemoryCollectionOptions { Definition = ChunkRecord.Definition(2) });
+        using InMemoryCollection<string, SentenceRecord> sentences = await SentenceStore.OfAsync();
         CorpusChunks expected = new([], "expected");
         PromptTemplate prompt = PromptTemplate.Load(RepositoryRoot.Combine("prompts"), "answer.v2");
         KeptLog log = new();
         AskHandler handler = new(
             new CorpusReadiness(new ScriptedIngestLog(() => "expected"), chunks, expected),
             new AnswerEngine(
-                new GuidanceRetriever(chunks, expected, model, Options.Create(new RetrievalOptions())),
+                new GuidanceRetriever(chunks, sentences, expected, model, Options.Create(new RetrievalOptions())),
                 prompt,
                 chat,
                 Options.Create(new AnswerOptions()),
