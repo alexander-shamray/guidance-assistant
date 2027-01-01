@@ -50,7 +50,9 @@ public static class AnswerValidator
             List<RetrievedChunk> cited = [.. chunks.Where(chunk => chunk.DocumentId == citation.DocumentId)];
             if (cited.Count == 0)
             {
-                yield return $"No passage has the id '{Start(citation.DocumentId, LongestId(chunks).Length)}'.";
+                // One character more than the longest real id, so that what is left of an invented one is never real.
+                string id = Start(citation.DocumentId, LongestId(chunks).Length + 1);
+                yield return $"No passage has the id '{id}'.";
             }
             else if (!cited.Any(chunk => QuoteMatcher.Contains(chunk.Text, citation.Quote)))
             {
