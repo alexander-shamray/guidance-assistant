@@ -52,6 +52,29 @@ internal static partial class MarkdownCutter
         return tail;
     }
 
+    /// <summary>
+    /// A chunk's sentences, each to be searched for alone. A list and a table stay whole, a list with the sentence
+    /// that introduces it, since an item or a row alone can say the opposite of what it says there.
+    /// </summary>
+    public static IEnumerable<string> Sentences(string chunk)
+    {
+        string before = "";
+        foreach (string block in chunk.Split(MarkdownPiece.BetweenBlocks))
+        {
+            if (IsItem(block) || IsInsideItem(block) || IsTable(block))
+            {
+                yield return $"{Introduction(before)}{block}";
+            }
+            else
+            {
+                foreach (string sentence in SentenceEnd().Split(block))
+                    yield return sentence;
+            }
+
+            before = block;
+        }
+    }
+
     private static bool IsItem(string text) => ListItem().IsMatch(text);
 
     // The second paragraph of an item is set in under the first.
