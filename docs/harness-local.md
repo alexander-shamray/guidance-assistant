@@ -37,7 +37,7 @@ Selected by what the diff touched:
   `deploy/**`** is covered by CI's `image` job, which builds the image and
   starts it; the pull request body says it was not run here, or how it was.
 - **A change under `.github/main-red-guard/`** runs its suite,
-  `py -3.12 -m unittest` there; CI's `workflow-lint` job runs it too.
+  `py -3.14 -m unittest` there; CI's `workflow-lint` job runs it too.
 - **A change under `.claude/`** runs the harness's own suite over
   `.claude/scripts`, by the command `ship.md`'s `allowed-tools` grants for it.
 
