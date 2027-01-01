@@ -16,3 +16,4 @@ this list to the files.
 | [9](0009-own-gates.md) | Which of blueprint-backend's own gates run here |
 | [10](0010-neighbouring-sections.md) | Short sections beside a found one come along |
 | [11](0011-sentences-and-dates.md) | A sentence or a date can bring its passage |
+| [12](0012-context-window.md) | The service does not start when its longest prompt may not fit |

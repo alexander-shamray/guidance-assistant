@@ -66,6 +66,7 @@ The decisions are in [`adr`](adr): how passages are cut
 ([3](adr/0003-chunking.md)) and found
 ([11](adr/0011-sentences-and-dates.md)), why the vectors are in SQL Server
 ([4](adr/0004-sql-server-vectors.md)), how models are reached
-([5](adr/0005-model-endpoints.md)), how prompts change
+([5](adr/0005-model-endpoints.md)) and how much of a context they need
+([12](adr/0012-context-window.md)), how prompts change
 ([6](adr/0006-prompt-versions.md)), and what is checked in a reply
 ([7](adr/0007-structured-output.md)).
