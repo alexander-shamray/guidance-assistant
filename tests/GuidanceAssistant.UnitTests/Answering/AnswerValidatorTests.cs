@@ -83,14 +83,20 @@ public sealed class AnswerValidatorTests
             .Count.ShouldBe(told);
 
     [Fact]
-    public void An_id_that_was_made_up_is_told_by_its_first_sixty_characters()
+    public void An_id_that_was_made_up_is_told_up_to_the_length_of_the_longest_real_one()
     {
-        string id = new('x', 61);
+        RetrievedChunk[] chunks = [new(new string('r', 100), "Title", "Text.", Distance: 0.2), .. Chunks];
+        string id = new('x', 101);
 
-        string fault = Validate(Covered with { Citations = [Good with { DocumentId = id }] }).ShouldHaveSingleItem();
+        string whole = AnswerValidator
+            .Validate(Covered with { Citations = [Good with { DocumentId = id[..100] }] }, chunks)
+            .ShouldHaveSingleItem();
+        string cut = AnswerValidator
+            .Validate(Covered with { Citations = [Good with { DocumentId = id }] }, chunks)
+            .ShouldHaveSingleItem();
 
-        fault.ShouldContain(id[..60]);
-        fault.ShouldNotContain(id);
+        whole.ShouldContain($"'{id[..100]}'");
+        cut.ShouldBe(whole);
     }
 
     [Fact]
