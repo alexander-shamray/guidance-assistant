@@ -64,6 +64,49 @@ count, and show that it fails. Three more hold here:
 Generated migrations on their own, configuration files that only a person reads,
 and what a library promises in its own documentation.
 
+## Mutation
+
+A mutation run changes one expression of `GuidanceAssistant.Core` at a time and
+runs the unit tests against each change. A change that no test notices is a
+mutant that survives. The run is reported and not gated: a person starts it, and
+CI does not.
+
+```bash
+dotnet tool restore
+cd tests/GuidanceAssistant.UnitTests
+dotnet restore
+dotnet tool run dotnet-stryker --target-framework net10.0 --output ../../artifacts/mutation
+```
+
+It takes two to three minutes and writes `mutation-report.html` and
+`mutation-report.json` to `artifacts/mutation/reports`. `stryker-config.json`
+beside the test project holds its settings. It names the runner for Microsoft's
+testing platform, which these tests run on, and leaves the messages of exceptions
+alone.
+
+| Run | Mutants tested | Detected | Score |
+|---|---|---|---|
+| The first, on 2 January 2027, at `f7b9042` | 423 | 331 | 78.25% |
+| With the tests written for its survivors | 423 | 385 | 91.02% |
+
+A survivor that matters becomes a test, or an issue labelled `test-gap` where the
+test cannot be written at once. Three kinds are not gaps:
+
+- **It changes nothing a caller can see**, such as a length compared with `<` in
+  place of `<=` where both branches return the same text.
+- **It is in code that only the integration tests reach**, and is listed as
+  `NoCoverage`. Make the change by hand and run those tests. Stryker is not
+  pointed at them, because it starts a new SQL Server for each test.
+- **It is in the initialiser of a static member**, such as `AnswerJson.Options`.
+  The runner reuses a test process in which the member is already made, so the
+  change is never seen. Make it by hand and run the unit tests.
+
+For the same reason a static member that a mutant broke can stay broken for the
+mutants after it, and one of them is then counted as detected when it was not. One
+of the 385 is such a mutant, in `RetrievalOptions.QueryPrefix`, which the
+evaluation's replay holds. So a score is good to a mutant or two, and the list of
+survivors says more than the score.
+
 ## Running a gate on its own
 
 The gates under `.github/` run in CI on every pull request: most in
