@@ -1,4 +1,5 @@
 using System.ClientModel;
+using System.Text.Json;
 
 namespace GuidanceAssistant.Infrastructure.Models;
 
@@ -27,4 +28,32 @@ internal static class ModelFailures
         AggregateException attempts => attempts.InnerExceptions.All(attempt => IsUnavailable(attempt, ct)),
         _ => true,
     };
+
+    /// <summary>Whether the endpoint refused a prompt because the model's context cannot hold it.</summary>
+    public static bool IsPromptTooLong(Exception failure)
+    {
+        if (failure is not ClientResultException { Status: BadRequest } refusal
+            || refusal.GetRawResponse() is not { } response)
+        {
+            return false;
+        }
+
+        try
+        {
+            using JsonDocument body = JsonDocument.Parse(response.Content);
+            return body.RootElement is { ValueKind: JsonValueKind.Object } root
+                && root.TryGetProperty("error", out JsonElement error)
+                && error.ValueKind == JsonValueKind.Object
+                && (Is(error, "code", "context_length_exceeded") || Is(error, "type", "exceed_context_size_error"));
+        }
+        catch (JsonException)
+        {
+            return false;
+        }
+
+        static bool Is(JsonElement error, string name, string value) =>
+            error.TryGetProperty(name, out JsonElement held)
+            && held.ValueKind == JsonValueKind.String
+            && held.ValueEquals(value);
+    }
 }
