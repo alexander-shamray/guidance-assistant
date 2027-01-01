@@ -24,7 +24,6 @@
     "Install actionlint",
     "Install jq on Windows",
     "Install jq on macOS",
-    "Pull the SQL Server image",
     "Mark every gate pending on the head",
     "Post each gate's verdict on the head"
   ],
