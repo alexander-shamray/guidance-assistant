@@ -180,6 +180,16 @@ public sealed class AskLimitsTests(SqlServerFixture sql) : IDisposable
         }
     }
 
+    [Fact]
+    public async Task The_only_place_there_is_goes_to_whoever_asks()
+    {
+        using ScriptedChatClient chat = new(Valid);
+        WebApplicationFactory<Program> host = Host(chat, limits: ("Limits:MaxConcurrent", "1"));
+        await IngestAsync(host);
+
+        (await AskAsync(host, Key)).Status.ShouldBe(HttpStatusCode.OK);
+    }
+
     [Theory]
     [InlineData(8192, false, HttpStatusCode.OK)]
     [InlineData(8193, false, HttpStatusCode.RequestEntityTooLarge)]
