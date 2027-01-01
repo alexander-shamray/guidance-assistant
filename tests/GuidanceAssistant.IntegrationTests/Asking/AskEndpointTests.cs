@@ -422,13 +422,17 @@ public sealed class AskEndpointTests(SqlServerFixture sql) : IDisposable
     [Fact]
     public async Task The_host_is_ready_only_with_the_corpus_it_was_ingested_from()
     {
-        WebApplicationFactory<Program> host = Host();
+        ManualClock clock = new();
+        WebApplicationFactory<Program> host = Host(services => services
+            .Replace(FakeEmbeddings())
+            .Replace(ServiceDescriptor.Singleton<TimeProvider>(clock)));
         (await ReadyAsync(host)).ShouldContain("ingest");
         (HttpStatusCode status, JsonElement body) = await AskAsync(host, CoveredQuestion);
         status.ShouldBe(HttpStatusCode.ServiceUnavailable);
         body.GetProperty("code").GetString().ShouldBe("corpus.notReady");
 
         await IngestAsync(host, _corpus);
+        clock.Advance(TimeSpan.FromSeconds(5));
         (await ReadyAsync(host)).ShouldBe("ready");
 
         GuidanceCorpus newer = TestCorpus.Of(("vat/when", "## When\n\nOver £95,000.\n"));
@@ -436,6 +440,36 @@ public sealed class AskEndpointTests(SqlServerFixture sql) : IDisposable
         problem.ShouldContain("ingest");
         problem.ShouldContain(CorpusChunks.Of(newer).Version);
         problem.ShouldContain(CorpusChunks.Of(_corpus).Version);
+    }
+
+    [Fact]
+    public async Task Probes_within_five_seconds_make_one_query_between_them()
+    {
+        await IngestAsync(Host(), _corpus);
+        ManualClock clock = new();
+        QueryCounter queries = new();
+        WebApplicationFactory<Program> host = Host(services => services
+            .ConfigureDbContext<GuidanceDbContext>(options => options.AddInterceptors(queries))
+            .Replace(ServiceDescriptor.Singleton<TimeProvider>(clock)));
+        using HttpClient client = host.CreateClient();
+
+        HttpStatusCode[] statuses = await Task.WhenAll(Enumerable.Range(0, 8).Select(_ => ProbeAsync()));
+        statuses.ShouldAllBe(status => status == HttpStatusCode.OK);
+        queries.Count.ShouldBe(1);
+
+        clock.Advance(TimeSpan.FromSeconds(5) - TimeSpan.FromTicks(1));
+        (await ProbeAsync()).ShouldBe(HttpStatusCode.OK);
+        queries.Count.ShouldBe(1);
+
+        clock.Advance(TimeSpan.FromTicks(1));
+        (await ProbeAsync()).ShouldBe(HttpStatusCode.OK);
+        queries.Count.ShouldBe(2);
+
+        async Task<HttpStatusCode> ProbeAsync()
+        {
+            using HttpResponseMessage probe = await client.GetAsync("/health/ready", Ct);
+            return probe.StatusCode;
+        }
     }
 
     /// <summary>The probe's answer, with the description that goes to the log when it is not ready.</summary>
