@@ -12,6 +12,8 @@ internal sealed class ScriptedChatClient(params string[] replies) : IChatClient
 
     public List<IReadOnlyList<ChatMessage>> Requests { get; } = [];
 
+    public ChatClientMetadata? Metadata { get; init; } = new(defaultModelId: "configured-model");
+
     public ChatOptions? Options { get; private set; }
 
     public Task<ChatResponse> GetResponseAsync(
@@ -39,7 +41,7 @@ internal sealed class ScriptedChatClient(params string[] replies) : IChatClient
         CancellationToken cancellationToken = default) => throw new NotSupportedException();
 
     public object? GetService(Type serviceType, object? serviceKey = null) =>
-        serviceType == typeof(ChatClientMetadata) ? new ChatClientMetadata(defaultModelId: "configured-model") : null;
+        serviceType == typeof(ChatClientMetadata) ? Metadata : null;
 
     public void Dispose()
     {
