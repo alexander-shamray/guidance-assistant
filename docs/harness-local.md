@@ -28,7 +28,9 @@ Selected by what the diff touched:
   `global.json`, `nuget.config`, `.editorconfig`). The integration tests start
   SQL Server in a container, so Docker has to be running. A change to
   `docs/adr/**` runs the unit tests, which hold the index to the files. A change
-  to other documents alone runs none of them and says so.
+  to other documents alone runs none of them and says so. No grant names
+  `dotnet`, and none is needed: a dispatched run is in auto mode, whose check let
+  these commands through on 2 January 2027.
 - **`dotnet run --project tools/GuidanceAssistant.Evals -- replay`** for the
   same paths. It calls no model. A request that has no recording fails it, and
   then `record` needs the two models the README names, so a run without them

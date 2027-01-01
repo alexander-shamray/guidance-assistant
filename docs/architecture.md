@@ -17,8 +17,11 @@ flowchart LR
 
 ## A question
 
-1. The key in `X-Api-Key` names the caller, and the question is checked for
-   length.
+1. The key in `X-Api-Key` names the caller. One who asks too often gets a 429
+   with `Retry-After` (`caller.overLimit`), and so does anyone while too many
+   questions are being answered (`service.busy`); `Limits:RequestsPerMinute` and
+   `Limits:MaxConcurrent` set both. A body over 8 KB is a 413, and a question
+   that is too long a 400.
 2. The question becomes a vector, and the database returns the five nearest
    passages that are near enough. With none, the answer is "not covered" and no
    chat model is asked. Short sections beside a found one come along, and so do

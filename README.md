@@ -68,7 +68,7 @@ run embeds nothing, and a run that was interrupted continues.
 The service writes its logs to the dashboard and none to the console. Every
 route but the health probes asks for a key in the `X-Api-Key` header. In
 development that is `local-development`; anywhere else the service does not
-start until `Auth:ApiKeys` names a caller.
+start until `Auth:ApiKeys` names a caller, with a key of at least 16 characters.
 
 ```bash
 KEY=local-development
@@ -82,8 +82,18 @@ cannot, it asks the model once more and then answers 502. The model is asked
 for five quotations at most, so a long answer can say more than they show. A
 request that takes more than a minute is a 504; `RequestTimeoutSeconds` sets
 another limit, and the containers have three minutes. A model that is not
-available, or a database that holds the passages of another corpus, is a 503,
-and `/health/ready` gives the same for the corpus.
+available or cannot read a prompt this long, or a database that holds the
+passages of another corpus, is a 503, and `/health/ready` gives the same for the
+corpus.
+
+A question has at most 1,000 characters and 2,000 bytes, and a longer one is a
+400. A request of more than 8 KB is a 413. A 429 says in `Retry-After` how many
+seconds to wait, and its `code` says why:
+
+| `code` | The limit | Setting | Default |
+|---|---|---|---|
+| `caller.overLimit` | Requests of one caller in a minute | `Limits:RequestsPerMinute` | 6 |
+| `service.busy` | Requests answered at once, for all callers; one caller may hold all places but one | `Limits:MaxConcurrent` | 3 |
 
 ### In containers, with small models
 
