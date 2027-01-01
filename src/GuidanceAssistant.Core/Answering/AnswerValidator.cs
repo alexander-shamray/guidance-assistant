@@ -49,9 +49,14 @@ public static class AnswerValidator
 
             List<RetrievedChunk> cited = [.. chunks.Where(chunk => chunk.DocumentId == citation.DocumentId)];
             if (cited.Count == 0)
+            {
                 yield return $"No passage has the id '{Start(citation.DocumentId, LongestId(chunks).Length)}'.";
+            }
             else if (!cited.Any(chunk => QuoteMatcher.Contains(chunk.Text, citation.Quote)))
-                yield return $"This quote is in no passage with the id '{citation.DocumentId}': \"{Start(citation.Quote, QuoteLengthInMessage)}\".";
+            {
+                string quote = Start(citation.Quote, QuoteLengthInMessage);
+                yield return $"This quote is in no passage with the id '{citation.DocumentId}': \"{quote}\".";
+            }
         }
     }
 
