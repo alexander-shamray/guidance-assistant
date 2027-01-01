@@ -26,8 +26,9 @@ flowchart LR
    passages that are near enough. With none, the answer is "not covered" and no
    chat model is asked. Short sections beside a found one come along, and so do
    the passages that hold a sentence near to the question or a date it names.
-   The service does not start unless the chat model's context holds the longest
-   prompt this can make, with its replies.
+   The service does not start unless `Models:Chat:ContextTokens`, which says what
+   the chat model holds, covers an estimate of the longest prompt this can make,
+   with its replies.
 3. The model gets the passages and the question, and replies with an answer and
    quotations in JSON.
 4. Code checks the reply: each quotation must stand in the passage it names,
