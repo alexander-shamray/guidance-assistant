@@ -19,6 +19,10 @@ public sealed class ChunkRecordTests
         ChunkRecord.CollectionName("bge-m3", 1024).ShouldNotBe(ChunkRecord.CollectionName("bge-m3", 512));
 
     [Fact]
+    public void Chunks_and_sentences_never_share_a_collection() =>
+        ChunkRecord.CollectionName("bge-m3", 1024).ShouldNotBe(SentenceRecord.CollectionName("bge-m3", 1024));
+
+    [Fact]
     public void A_long_model_name_still_fits_the_name_of_a_table() =>
-        ChunkRecord.CollectionName(new string('m', 500), 1024).Length.ShouldBeLessThanOrEqualTo(128);
+        SentenceRecord.CollectionName(new string('m', 500), 1024).Length.ShouldBeLessThanOrEqualTo(128);
 }
