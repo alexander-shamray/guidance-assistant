@@ -145,6 +145,33 @@ public sealed class HostTests : IDisposable
     }
 
     [Theory]
+    [InlineData("Production", 15, false)]
+    [InlineData("Production", 16, true)]
+    [InlineData("Staging", 15, false)]
+    [InlineData("Development", 1, true)]
+    public void A_key_has_sixteen_characters_at_least_outside_development(string environment, int length, bool starts)
+    {
+        using WebApplicationFactory<Program> host = new WebApplicationFactory<Program>()
+            .WithWebHostBuilder(web => web
+                .UseEnvironment(environment)
+                .UseSetting("ConnectionStrings:Guidance", NoDatabase)
+                .UseSetting("Models:Chat:Endpoint", "http://127.0.0.1:1/v1")
+                .UseSetting("Models:Chat:ApiKey", "none")
+                .UseSetting("Models:Chat:Model", "none")
+                .UseSetting("Models:Embedding:Endpoint", "http://127.0.0.1:1/v1")
+                .UseSetting("Models:Embedding:ApiKey", "none")
+                .UseSetting("Models:Embedding:Model", "none")
+                .UseSetting("Models:Embedding:Dimensions", "1024")
+                .UseSetting("Auth:ApiKeys:0:Name", "tests")
+                .UseSetting("Auth:ApiKeys:0:Key", new string('k', length)));
+
+        if (starts)
+            Should.NotThrow(() => host.CreateClient());
+        else
+            Should.Throw<Exception>(() => host.CreateClient()).ToString().ShouldContain("at least 16 characters");
+    }
+
+    [Theory]
     [InlineData("Models:Chat:Model", "")]
     [InlineData("Models:Embedding:Dimensions", "0")]
     [InlineData("Retrieval:MaxDistance", "3")]
