@@ -89,7 +89,9 @@ available, or a database that holds the passages of another corpus, is a 503,
 and `/health/ready` gives the same for the corpus. So is a prompt that OpenAI or
 llama.cpp refuses as too long for the model. Ollama refuses none: it drops the
 beginning and answers from the rest. Either should happen only where
-`Models:Chat:ContextTokens` says more than the model is served with.
+`Models:Chat:ContextTokens` says more than the model is served with, or the model
+cuts text into more tokens than [the check](docs/adr/0012-context-window.md)
+counts.
 
 A question has at most 1,000 characters and 2,000 bytes, and a longer one is a
 400. A request of more than 8 KB is a 413. A 429 says in `Retry-After` how many
