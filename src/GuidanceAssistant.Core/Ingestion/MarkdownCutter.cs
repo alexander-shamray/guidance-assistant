@@ -68,6 +68,7 @@ internal static partial class MarkdownCutter
                 list = list.Length == 0
                     ? $"{Introduction(before)}{block}"
                     : $"{list}{MarkdownPiece.BetweenBlocks}{block}";
+                before = block;
                 continue;
             }
 

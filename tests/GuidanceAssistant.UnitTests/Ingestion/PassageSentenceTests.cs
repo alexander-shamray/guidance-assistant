@@ -39,6 +39,11 @@ public sealed class PassageSentenceTests
             ]);
 
     [Fact]
+    public void A_table_after_a_list_does_not_take_the_sentence_that_introduces_the_list() =>
+        Of("You cannot claim for:\n\n- cars\n\n| Band | Rate |\n| --- | --- |\n| Basic | 20% |")[^1].Text
+            .ShouldBe("| Band | Rate |\n| --- | --- |\n| Basic | 20% |");
+
+    [Fact]
     public void A_table_stays_whole() =>
         Of("| Band | Rate |\n| --- | --- |\n| Basic. Or so | 20% |").Count.ShouldBe(1);
 
