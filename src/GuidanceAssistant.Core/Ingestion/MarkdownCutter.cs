@@ -138,8 +138,14 @@ internal static partial class MarkdownCutter
     {
         while (text.Length > limit)
         {
-            int space = text.LastIndexOf(' ', limit);
-            int end = space > 0 ? space : limit;
+            int end = limit;
+            while (end > 0 && !char.IsWhiteSpace(text[end]))
+                end--;
+
+            // Inside a word, and never between the two halves of one character.
+            if (end == 0)
+                end = limit > 1 && char.IsSurrogatePair(text[limit - 1], text[limit]) ? limit - 1 : limit;
+
             yield return text[..end];
             text = text[end..].TrimStart();
         }

@@ -563,6 +563,21 @@ public sealed partial class MarkdownChunkerTests
             .Select(chunk => chunk.Text)
             .ShouldBe([new string('x', 100), new string('x', 50)]);
 
+    [Theory]
+    [InlineData("\u00A0")]
+    [InlineData("\t")]
+    [InlineData("\n")]
+    public void A_sentence_longer_than_the_limit_is_cut_at_whitespace_of_any_kind(string space) =>
+        Split($"{new string('a', 60)}{space}{new string('b', 60)}\n", Small)
+            .Select(chunk => chunk.Text)
+            .ShouldBe([new string('a', 60), new string('b', 60)]);
+
+    [Fact]
+    public void A_cut_inside_a_word_keeps_the_two_halves_of_a_character_together() =>
+        Split($"{new string('a', 99)}\U0001F600{new string('b', 20)}\n", Small)
+            .Select(chunk => chunk.Text)
+            .ShouldBe([new string('a', 99), $"\U0001F600{new string('b', 20)}"]);
+
     [Fact]
     public void A_sentence_longer_than_the_limit_splits_between_words()
     {
