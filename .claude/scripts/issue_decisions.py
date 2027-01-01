@@ -19,6 +19,10 @@ import gh_limit
 ROOT = Path(__file__).resolve().parents[2]
 RUN_NAME = re.compile(r"\d{8}-\d{6}")
 HEADING = "## Owner decisions"
+# The last line harness_sync/pr.py writes in a sync pull request's body, which sync_pr.py knows one by;
+# harness_sync/tests/test_sync_pr_constants.py holds the two equal.
+FOOTER = "Opened by the blueprint-harness sync workflow"
+FOOTER_LINE = re.compile(re.escape(FOOTER) + r"(?:, in run https://\S+)?\.")
 PART_LIMIT = 500
 # A close comment says why no work is needed: a few answers' worth, never a pasted file.
 COMMENT_LIMIT = 4 * PART_LIMIT
@@ -98,8 +102,7 @@ def entries(body):
     at = [i for i, text in enumerate(lines) if text == HEADING and i not in code]
     if len(at) != 1:
         return []
-    end = next((i for i in range(at[0] + 1, len(lines)) if i not in code and ANY_HEADING.match(lines[i])),
-               len(lines))
+    end = next((i for i in range(at[0] + 1, len(lines)) if i not in code and ANY_HEADING.match(lines[i])), len(lines))
     return [lines[i].strip() for i in range(at[0] + 1, end) if i not in code and ENTRY_RE.fullmatch(lines[i].strip())]
 
 
@@ -127,11 +130,11 @@ def append_decision(body, line):
             raise inside
         return body.rstrip("\r\n") + f"{eol}\n{eol}\n{HEADING}{eol}\n{eol}\n{line}{eol}\n"
     start = at[0]
-    end = next((i for i in range(start + 1, len(lines)) if i not in code and ANY_HEADING.match(lines[i])),
-               len(lines))
+    end = next((i for i in range(start + 1, len(lines)) if i not in code and ANY_HEADING.match(lines[i])), len(lines))
     last = start
     for i in range(start + 1, end):
-        if lines[i].strip():
+        # A sync's footer below the section is not its text: an entry written after it would end the body instead.
+        if lines[i].strip() and not FOOTER_LINE.fullmatch(lines[i].strip()):
             last = i
     if unclosed is not None and last >= unclosed:
         raise inside
@@ -245,8 +248,12 @@ def gh(*args, stdin=None):
     if exe is None:
         raise GhFailure("gh is not on PATH")
     try:
-        done = subprocess.run([exe, *args], input=stdin, capture_output=True, timeout=CHILD_TIMEOUT,
-                              env={**os.environ, "GH_DEBUG": "api"})
+        done = subprocess.run(
+            [exe, *args],
+            input=stdin,
+            capture_output=True,
+            timeout=CHILD_TIMEOUT,
+            env={**os.environ, "GH_DEBUG": "api"})
     except OSError as error:
         raise GhFailure(f"gh {' '.join(args[:2])} could not start: {error}")
     except subprocess.TimeoutExpired:
@@ -284,8 +291,11 @@ def sync_row(number):
     it did not, or None. A child, so the list keeps its one writer."""
     script = Path(__file__).with_name("dispatch_board.py")
     try:
-        done = subprocess.run([sys.executable, str(script), "tasks", "sync", number], cwd=ROOT, capture_output=True,
-                              timeout=CHILD_TIMEOUT)
+        done = subprocess.run(
+            [sys.executable, str(script), "tasks", "sync", number],
+            cwd=ROOT,
+            capture_output=True,
+            timeout=CHILD_TIMEOUT)
     except OSError as error:
         return f"could not start: {error}"
     except subprocess.TimeoutExpired:
@@ -303,7 +313,7 @@ def _synced(number):
     why = sync_row(number)
     if why is not None:
         raise RowNotSynced(f"#{number} changed on GitHub but its task-list row did not ({why}); run "
-                           f"py -3.12 .claude/scripts/dispatch_board.py tasks sync {number}")
+                           f"py -3.14 .claude/scripts/dispatch_board.py tasks sync {number}")
 
 
 def record(number, question, answer, day, holds=False):
@@ -373,8 +383,14 @@ def main(argv=None):
                 raise GhFailure(f"comment step failed, the issue is still open: {failure}")
             if args.command == "close":
                 try:
-                    gh("issue", "close", number, "--repo", repo, "--reason",
-                       "completed" if args.done else "not planned")
+                    gh(
+                        "issue",
+                        "close",
+                        number,
+                        "--repo",
+                        repo,
+                        "--reason",
+                        "completed" if args.done else "not planned")
                 except GhFailure as failure:
                     raise GhFailure(f"close step failed after the comment was posted; a retry posts a second: {failure}")
                 _synced(number)

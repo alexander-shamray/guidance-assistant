@@ -35,7 +35,8 @@ the program its check runs and each program it lists under `provides`, such
 as the utilities Git for Windows' Bash brings; the documents' install table
 names those beside the tool. A word the scan misreads as a program goes under
 the manifest's top-level `not_programs`, keyed by the word, with the reason
-as its value. Builtins, reserved words, assignments, quoted text, comments,
+as its value. Builtins, reserved words, assignments, quoted text but for a
+command substitution in it, comments,
 heredoc bodies and the functions the scripts define start nothing.
 
 ## The site
@@ -57,7 +58,7 @@ to warnings, so `mkdocs build --strict` fails on each.
   `artifacts/`:
 
   ```bash
-  py -3.12 -m venv artifacts/site-venv
+  py -3.14 -m venv artifacts/site-venv
   artifacts/site-venv/Scripts/python -m pip install --require-hashes --no-deps -r .github/setup-gate/site-requirements.txt
   artifacts/site-venv/Scripts/python -m mkdocs serve
   ```
@@ -66,7 +67,8 @@ to warnings, so `mkdocs build --strict` fails on each.
 
 `site-requirements.txt` pins MkDocs and the Material theme and hash-locks
 every package they pull in. To move a pin, change it and compile the file
-again with pip-tools, keeping its comment header:
+again with pip-tools, keeping its comment header, whose last line names the
+Python it was compiled under, as `.github/python-version-gate/README.md` asks:
 
 ```bash
 artifacts/site-venv/Scripts/python -m pip install pip-tools
@@ -80,7 +82,10 @@ where `site-requirements.in` holds the two `name==version` lines.
 `setup_docs.py links` asks every external URL the manifest and the
 documents name, download pages included, and passes one that answers 2xx
 after its redirects; one that does not on two tries 30 seconds apart is
-dead. With `--file` it files each dead one as an issue titled for its URL,
+dead. Where the manifest's own repository is private, its own URLs are left
+out, since they answer 404 to a probe that carries no token. The check exits 2,
+with nothing probed, where it names such a URL and cannot read whether the
+repository is private. With `--file` it files each dead one as an issue titled for its URL,
 labelled `bug`, `low` and `documentation`, unless an open `documentation`
 issue the owner or the workflow token opened already holds that title.
 `setup-links.yml` runs it every Monday, on
@@ -99,7 +104,7 @@ missing, old or the wrong program, and 2 when the manifest cannot be read.
 ## The doctor
 
 `doctor.py` sets a machine up from the same manifests. `doctor.sh`, on macOS
-and Linux, and `doctor.ps1`, on Windows, start it, and install Python 3.12
+and Linux, and `doctor.ps1`, on Windows, start it, and install Python 3.14
 first, once agreed to, where there is none. Run from a clone's root, it reads
 that clone's manifest, for every role or the one `--role` names; from the
 harness's clone, `--repo <name>` reads another repository's and `--all` every
@@ -209,12 +214,12 @@ in the `gate-suites` job of `gates.yml`. Locally,
 from the clone's root:
 
 ```bash
-py -3.12 -m unittest discover -s .github/setup-gate
-py -3.12 .github/setup-gate/setup_docs.py check
-py -3.12 .github/setup-gate/setup_coverage.py
-py -3.12 .github/setup-gate/setup_docs.py generate
-py -3.12 .github/setup-gate/setup_docs.py check-tools --role developer
-py -3.12 .github/setup-gate/setup_docs.py check-tools --json
-py -3.12 .github/setup-gate/doctor.py check
-py -3.12 .github/setup-gate/setup_docs.py links
+py -3.14 -m unittest discover -s .github/setup-gate
+py -3.14 .github/setup-gate/setup_docs.py check
+py -3.14 .github/setup-gate/setup_coverage.py
+py -3.14 .github/setup-gate/setup_docs.py generate
+py -3.14 .github/setup-gate/setup_docs.py check-tools --role developer
+py -3.14 .github/setup-gate/setup_docs.py check-tools --json
+py -3.14 .github/setup-gate/doctor.py check
+py -3.14 .github/setup-gate/setup_docs.py links
 ```
