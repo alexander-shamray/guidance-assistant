@@ -49,6 +49,31 @@ public sealed class GuidanceRetriever(
         ];
     }
 
+    /// <summary>
+    /// Passages at least as long together as any that <see cref="SearchAsync"/> gives: the longest in each place, and
+    /// the longest neighbours. One that is long in both ways is counted twice.
+    /// </summary>
+    public static IReadOnlyList<RetrievedChunk> Longest(CorpusChunks corpus, RetrievalOptions settings)
+    {
+        IEnumerable<GuidanceChunk> passages = corpus.Chunks
+            .OrderByDescending(Length)
+            .Take(settings.TopK + settings.SentenceTopK + settings.DatedSentenceTopK);
+        IEnumerable<GuidanceChunk> neighbours = corpus.Chunks
+            .Select(chunk => corpus.Beside(chunk.Id, settings.NeighbourLength).ToList())
+            .OrderByDescending(beside => beside.Sum(Length))
+            .Take(settings.TopK)
+            .SelectMany(beside => beside);
+
+        return
+        [
+            .. passages.Concat(neighbours).Select(chunk =>
+                new RetrievedChunk(chunk.DocumentId, chunk.HeadingPath, chunk.Text, null)),
+        ];
+
+        static int Length(GuidanceChunk chunk) =>
+            chunk.DocumentId.Length + chunk.HeadingPath.Length + chunk.Text.Length;
+    }
+
     private async Task<IReadOnlyList<GuidanceChunk>> HoldingSentencesAsync(
         string question,
         ReadOnlyMemory<float> vector,

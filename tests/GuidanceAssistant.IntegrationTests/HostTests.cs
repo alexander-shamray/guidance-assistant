@@ -1,4 +1,8 @@
 using System.Net;
+using GuidanceAssistant.Core.Answering;
+using GuidanceAssistant.Core.Ingestion;
+using GuidanceAssistant.Core.Prompting;
+using GuidanceAssistant.Core.Retrieval;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
@@ -158,6 +162,7 @@ public sealed class HostTests : IDisposable
                 .UseSetting("Models:Chat:Endpoint", "http://127.0.0.1:1/v1")
                 .UseSetting("Models:Chat:ApiKey", "none")
                 .UseSetting("Models:Chat:Model", "none")
+                .UseSetting("Models:Chat:ContextTokens", "16384")
                 .UseSetting("Models:Embedding:Endpoint", "http://127.0.0.1:1/v1")
                 .UseSetting("Models:Embedding:ApiKey", "none")
                 .UseSetting("Models:Embedding:Model", "none")
@@ -173,6 +178,8 @@ public sealed class HostTests : IDisposable
 
     [Theory]
     [InlineData("Models:Chat:Model", "")]
+    [InlineData("Models:Chat:ContextTokens", "0")]
+    [InlineData("Models:Chat:ContextTokens", "8192")]
     [InlineData("Models:Embedding:Dimensions", "0")]
     [InlineData("Retrieval:MaxDistance", "3")]
     [InlineData("Answer:MaxOutputTokens", "0")]
@@ -185,6 +192,36 @@ public sealed class HostTests : IDisposable
         Should
             .Throw<Exception>(() => host.CreateClient())
             .ToString().ShouldContain(value.Length > 1 ? value : setting.Split(':')[^1]);
+    }
+
+    [Theory]
+    [InlineData(-1, false)]
+    [InlineData(0, true)]
+    public void The_context_has_to_hold_the_longest_prompt_and_its_replies(int beyond, bool starts)
+    {
+        int needed = ContextEstimate.Tokens(
+            _host.Services.GetRequiredService<CorpusChunks>(),
+            _host.Services.GetRequiredService<PromptTemplate>(),
+            new RetrievalOptions(),
+            new AnswerOptions());
+        using WebApplicationFactory<Program> host =
+            _host.WithWebHostBuilder(web => web.UseSetting("Models:Chat:ContextTokens", $"{needed + beyond}"));
+
+        if (starts)
+            Should.NotThrow(() => host.CreateClient());
+        else
+            Should.Throw<Exception>(() => host.CreateClient()).ToString().ShouldContain($"can take {needed} tokens");
+    }
+
+    [Theory]
+    [InlineData("Retrieval:TopK", "50")]
+    [InlineData("Answer:MaxOutputTokens", "5000")]
+    public void A_setting_that_makes_the_prompt_too_long_stops_the_start(string setting, string value)
+    {
+        using WebApplicationFactory<Program> host =
+            _host.WithWebHostBuilder(web => web.UseSetting(setting, value));
+
+        Should.Throw<Exception>(() => host.CreateClient()).ToString().ShouldContain("Models:Chat:ContextTokens");
     }
 
     [Fact]

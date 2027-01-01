@@ -71,6 +71,28 @@ public sealed class GuidanceRetrieverTests : IAsyncLifetime
         new(id, document, "Title", $"Text {id}");
 
     [Fact]
+    public void The_longest_passages_are_one_for_each_place_and_the_longest_neighbours_of_TopK()
+    {
+        CorpusChunks corpus = new(
+            [
+                new("a", "one", "Title", new string('a', 50)),
+                new("b", "one", "Title", new string('b', 900)),
+                new("c", "one", "Title", new string('c', 60)),
+                new("d", "two", "Title", new string('d', 800)),
+                new("e", "two", "Title", new string('e', 40)),
+                new("f", "three", "Title", new string('f', 700)),
+                new("g", "four", "Title", new string('g', 600)),
+            ],
+            "version");
+
+        IReadOnlyList<RetrievedChunk> longest = GuidanceRetriever.Longest(
+            corpus,
+            new() { TopK = 1, SentenceTopK = 1, DatedSentenceTopK = 1, NeighbourLength = 100 });
+
+        longest.Select(chunk => chunk.Text[0]).ShouldBe(['b', 'd', 'f', 'a', 'c']);
+    }
+
+    [Fact]
     public async Task At_most_TopK_chunks_come_back_nearest_first()
     {
         GuidanceRetriever retriever = await RetrieverAsync(new() { TopK = 3, MaxDistance = 2 }, 80, 10, 40, 20, 60);
