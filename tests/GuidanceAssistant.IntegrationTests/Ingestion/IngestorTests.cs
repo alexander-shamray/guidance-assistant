@@ -1,12 +1,14 @@
 using GuidanceAssistant.Core.Corpus;
 using GuidanceAssistant.Core.Ingestion;
 using GuidanceAssistant.Core.Models;
+using GuidanceAssistant.Core.Retrieval;
 using GuidanceAssistant.Infrastructure;
 using GuidanceAssistant.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
 using Microsoft.Extensions.VectorData;
 using WireMock.RequestBuilders;
 using WireMock.ResponseBuilders;
@@ -79,7 +81,7 @@ public sealed class IngestorTests(SqlServerFixture sql) : IAsyncLifetime
     {
         await Ingestor.IngestAsync(TestCorpus.Of(("vat", "## When\n\nAt £90,000.\n")), Ct);
 
-        _model.Texts.ShouldBe(["Title of vat > When\n\nAt £90,000."]);
+        _model.Texts.ShouldBe(["Title of vat > When\n\nAt £90,000.", "At £90,000."]);
         ChunkRecord stored = (await StoredAsync()).Single();
         stored.DocumentId.ShouldBe("vat");
         stored.HeadingPath.ShouldBe("Title of vat > When");
@@ -92,10 +94,10 @@ public sealed class IngestorTests(SqlServerFixture sql) : IAsyncLifetime
     {
         GuidanceCorpus corpus = TestCorpus.Of(("a", Sections(40)), ("b", Sections(3)));
 
-        (await Ingestor.IngestAsync(corpus, Ct)).ShouldBe(new IngestReport(Embedded: 43, Unchanged: 0, Deleted: 0));
+        (await Ingestor.IngestAsync(corpus, Ct)).ShouldBe(new IngestReport(Embedded: 86, Unchanged: 0, Deleted: 0));
         int calls = _model.Calls;
 
-        (await Ingestor.IngestAsync(corpus, Ct)).ShouldBe(new IngestReport(Embedded: 0, Unchanged: 43, Deleted: 0));
+        (await Ingestor.IngestAsync(corpus, Ct)).ShouldBe(new IngestReport(Embedded: 0, Unchanged: 86, Deleted: 0));
         _model.Calls.ShouldBe(calls);
     }
 
@@ -109,8 +111,8 @@ public sealed class IngestorTests(SqlServerFixture sql) : IAsyncLifetime
             TestCorpus.Of(("a", "## One\n\nFirst.\n\n## Two\n\nSecond, changed.\n")),
             Ct);
 
-        report.ShouldBe(new IngestReport(Embedded: 1, Unchanged: 1, Deleted: 1));
-        _model.Texts.ShouldBe(["Title of a > Two\n\nSecond, changed."]);
+        report.ShouldBe(new IngestReport(Embedded: 2, Unchanged: 2, Deleted: 2));
+        _model.Texts.ShouldBe(["Title of a > Two\n\nSecond, changed.", "Second, changed."]);
         (await StoredAsync()).Select(record => record.Text).ShouldBe(["First.", "Second, changed."], ignoreOrder: true);
     }
 
@@ -124,8 +126,20 @@ public sealed class IngestorTests(SqlServerFixture sql) : IAsyncLifetime
 
         (await Log.ReadyVersionAsync(Chunks.Name, Ct)).ShouldBeNull();
 
-        (await Ingestor.IngestAsync(corpus, Ct)).ShouldBe(new IngestReport(Embedded: 8, Unchanged: 32, Deleted: 0));
+        (await Ingestor.IngestAsync(corpus, Ct)).ShouldBe(new IngestReport(Embedded: 48, Unchanged: 32, Deleted: 0));
         (await Log.ReadyVersionAsync(Chunks.Name, Ct)).ShouldBe(CorpusChunks.Of(corpus).Version);
+    }
+
+    [Fact]
+    public async Task A_run_stopped_between_the_passages_and_their_sentences_is_not_ready()
+    {
+        GuidanceCorpus corpus = TestCorpus.Of(("a", Sections(8)));
+        _model.FailingCall = 2;
+
+        await Should.ThrowAsync<HttpRequestException>(() => Ingestor.IngestAsync(corpus, Ct));
+
+        (await StoredAsync()).Count.ShouldBe(8);
+        (await Log.ReadyVersionAsync(Chunks.Name, Ct)).ShouldBeNull();
     }
 
     [Fact]
@@ -154,7 +168,7 @@ public sealed class IngestorTests(SqlServerFixture sql) : IAsyncLifetime
 
         (await StoredAsync()).Count.ShouldBe(1);
         (await Log.ReadyVersionAsync(Chunks.Name, Ct)).ShouldNotBeNull();
-        (await Ingestor.IngestAsync(TestCorpus.Of(("a", Sections(2))), Ct)).Embedded.ShouldBe(1);
+        (await Ingestor.IngestAsync(TestCorpus.Of(("a", Sections(2))), Ct)).Embedded.ShouldBe(2);
     }
 
     [Fact]
@@ -279,5 +293,40 @@ public sealed class IngestorTests(SqlServerFixture sql) : IAsyncLifetime
         found[0].Score.ShouldNotBeNull().ShouldBe(0, tolerance: 0.0001);
         found.Select(result => result.Score!.Value).ShouldBeInOrder();
         found[1].Score.ShouldNotBeNull().ShouldBeGreaterThan(0.5);
+    }
+
+    [Fact]
+    public async Task A_question_finds_a_passage_by_one_sentence_and_by_a_date_it_names()
+    {
+        const string question = "What is due on 31 January 2027?";
+        GuidanceCorpus corpus = TestCorpus.Of(
+            ("first", "Nothing here.\n"),
+            ("sentence", $"Other matters. {question} More of them.\n"),
+            ("date", "Pay by 31\nJanuary 2027. Or later.\n"),
+            ("neither", "Pay by 31 October 2026.\n"));
+        await Ingestor.IngestAsync(corpus, Ct);
+        VectorStoreCollection<string, SentenceRecord> sentences =
+            _scope.ServiceProvider.GetRequiredService<VectorStoreCollection<string, SentenceRecord>>();
+
+        async Task<IEnumerable<string>> FindAsync(int nearest, int dated) =>
+            (await new GuidanceRetriever(
+                Chunks,
+                sentences,
+                CorpusChunks.Of(corpus),
+                _model,
+                Options.Create(new RetrievalOptions
+                {
+                    QueryPrefix = "",
+                    MaxDistance = 2,
+                    TopK = 1,
+                    SentenceTopK = nearest,
+                    DatedSentenceTopK = dated,
+                }))
+                .SearchAsync(question, Ct))
+            .Select(chunk => chunk.DocumentId);
+
+        string found = (await FindAsync(0, 0)).Single();
+        (await FindAsync(1, 0)).ShouldBe(new[] { found, "sentence" }.Distinct());
+        (await FindAsync(0, 5)).ShouldBe(new[] { found, "sentence", "date" }.Distinct(), ignoreOrder: true);
     }
 }

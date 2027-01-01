@@ -33,10 +33,13 @@ public sealed class AnswerEngineTests : IAsyncLifetime
     private readonly InMemoryCollection<string, ChunkRecord> _chunks =
         new("chunks", new InMemoryCollectionOptions { Definition = ChunkRecord.Definition(2) });
 
+    private InMemoryCollection<string, SentenceRecord> _sentences = null!;
+
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     public async ValueTask InitializeAsync()
     {
+        _sentences = await SentenceStore.OfAsync();
         await _chunks.EnsureCollectionExistsAsync(Ct);
         await _chunks.UpsertAsync(
             new ChunkRecord
@@ -54,6 +57,7 @@ public sealed class AnswerEngineTests : IAsyncLifetime
     {
         _embeddings.Dispose();
         _chunks.Dispose();
+        _sentences.Dispose();
         return ValueTask.CompletedTask;
     }
 
@@ -62,6 +66,7 @@ public sealed class AnswerEngineTests : IAsyncLifetime
     private AnswerEngine Engine(IChatClient chat, double maxDistance = 0.5) => new(
         new GuidanceRetriever(
             _chunks,
+            _sentences,
             new CorpusChunks([], "version"),
             _embeddings,
             Options.Create(new RetrievalOptions { MaxDistance = maxDistance })),

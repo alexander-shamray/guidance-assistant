@@ -1,10 +1,10 @@
 {
-  "request": "46932ca2b9848773c0e3849053de5e3b4b4cb0e2787b6e3ccc5c25f616fac4b9",
-  "text": "<S0>Let's think step by step: The query asks a direct factual question — \"How much is the annual investment allowance?\" The response immediately answers \"The annual investment allowance (AIA) is £1 million,\" which directly addresses the question. It then adds further relevant elaboration: how the allowance works (deduction from profits, per accounting period), what qualifies and what doesn't (cars, second-hand/owned items, gifts), what happens if spending exceeds the limit, and a note that limits have changed since 2008. This is not off-topic (so not 1), it directly answers rather than being factually wrong on the core question (so not 2), and it is not missing key details (so not 3). It goes beyond a bare answer with useful context and implications, which matches the \"comprehensive response with insights\" level.</S0>, <S1>The response directly answers the question with the allowance amount and then adds relevant, on-topic elaboration about how the AIA applies, exclusions, and treatment of excess spending — a complete answer with added insight.</S1>, <S2>5</S2>",
+  "request": "beb08bb7b8c88579e18043ec56ef80867247aca107504f5770f70b17073932ea",
+  "text": "<S0>Let's think step by step: The query asks a direct factual question: \"How much is the annual investment allowance?\" The response directly addresses this by stating the AIA is £1 million. It then provides additional context about how the allowance works, what it applies to, exclusions, and the effective date. The core question is answered clearly and directly. The additional information about exclusions, how excess spending is handled, and the date the rate applies is relevant elaboration that enhances understanding of the allowance, though some of it goes beyond what was strictly asked. The response is on-topic, addresses the question fully, and includes relevant insights.</S0>\n\n<S1>The response directly answers the question by stating the AIA is £1 million, and then provides relevant elaboration on how the allowance works, its exclusions, and its effective date. This goes beyond a bare answer with useful context, fitting the \"Comprehensive Response with Insights\" level.</S1>\n\n<S2>5</S2>",
   "model": "qwen4-35b",
   "finishReason": "stop",
-  "inputTokens": 1172,
-  "outputTokens": 241,
-  "totalTokens": 1413,
-  "elapsedMilliseconds": 48084
+  "inputTokens": 1181,
+  "outputTokens": 210,
+  "totalTokens": 1391,
+  "elapsedMilliseconds": 10643
 }

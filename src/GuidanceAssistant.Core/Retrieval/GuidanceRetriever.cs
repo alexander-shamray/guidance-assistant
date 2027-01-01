@@ -1,3 +1,4 @@
+using System.Linq.Expressions;
 using GuidanceAssistant.Core.Ingestion;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Options;
@@ -6,10 +7,12 @@ using Microsoft.Extensions.VectorData;
 namespace GuidanceAssistant.Core.Retrieval;
 
 /// <summary>
-/// Finds the passages nearest to a question with those that stand beside them, and none when nothing is near enough.
+/// Finds the passages nearest to a question, with those that stand beside them and those that hold a sentence near to
+/// it, and none when no passage is near enough.
 /// </summary>
 public sealed class GuidanceRetriever(
     VectorStoreCollection<string, ChunkRecord> chunks,
+    VectorStoreCollection<string, SentenceRecord> sentences,
     CorpusChunks corpus,
     IEmbeddingGenerator<string, Embedding<float>> model,
     IOptions<RetrievalOptions> options)
@@ -26,8 +29,12 @@ public sealed class GuidanceRetriever(
         List<VectorSearchResult<ChunkRecord>> found = await chunks
             .SearchAsync(vector, settings.TopK, search, ct)
             .ToListAsync(ct);
-        IEnumerable<GuidanceChunk> beside = found
+        if (found.Count == 0)
+            return [];
+
+        IEnumerable<GuidanceChunk> along = found
             .SelectMany(result => corpus.Beside(result.Record.Id, settings.NeighbourLength))
+            .Concat(await HoldingSentencesAsync(question, vector, settings, ct))
             .DistinctBy(chunk => chunk.Id)
             .ExceptBy(found.Select(result => result.Record.Id), chunk => chunk.Id);
 
@@ -38,7 +45,40 @@ public sealed class GuidanceRetriever(
                 result.Record.HeadingPath,
                 result.Record.Text,
                 result.Score ?? throw new InvalidOperationException("The vector store returned no distance."))),
-            .. beside.Select(chunk => new RetrievedChunk(chunk.DocumentId, chunk.HeadingPath, chunk.Text, null)),
+            .. along.Select(chunk => new RetrievedChunk(chunk.DocumentId, chunk.HeadingPath, chunk.Text, null)),
         ];
+    }
+
+    private async Task<IReadOnlyList<GuidanceChunk>> HoldingSentencesAsync(
+        string question,
+        ReadOnlyMemory<float> vector,
+        RetrievalOptions settings,
+        CancellationToken ct)
+    {
+        List<SentenceRecord> nearest = await NearestAsync(settings.SentenceTopK, only: null);
+
+        IReadOnlySet<DateOnly> dates = GuidanceDate.In(question);
+        List<string> dated = dates.Count == 0
+            ? []
+            : [.. corpus.Sentences
+                .Where(sentence => dates.Overlaps(GuidanceDate.In(sentence.Text)))
+                .Select(sentence => sentence.Id)];
+        if (dated.Count > 0)
+            nearest.AddRange(await NearestAsync(settings.DatedSentenceTopK, record => dated.Contains(record.Id)));
+
+        return [.. nearest.Select(record => corpus.Passage(record.PassageId))];
+
+        async Task<List<SentenceRecord>> NearestAsync(int top, Expression<Func<SentenceRecord, bool>>? only)
+        {
+            if (top == 0)
+                return [];
+
+            VectorSearchOptions<SentenceRecord> search =
+                new() { ScoreThreshold = settings.MaxDistance, Filter = only };
+            return await sentences
+                .SearchAsync(vector, top, search, ct)
+                .Select(result => result.Record)
+                .ToListAsync(ct);
+        }
     }
 }

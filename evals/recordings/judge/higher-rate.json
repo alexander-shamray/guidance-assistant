@@ -1,10 +1,10 @@
 {
-  "request": "333cd3db2bc8c4bf8916f82ab86e7587b36920811f82888533375fe696e6ad93",
-  "text": "<S0>Let's think step by step:\n1. The query asks for the higher rate of Income Tax and the income range it applies to.\n2. The context states: Higher rate = 40%, applying to taxable income from £50,271 to £125,140 (with standard Personal Allowance of £12,570).\n3. The response states 40% and £50,271 to £125,140, correctly noting the standard Personal Allowance assumption and the current tax year (6 April 2026 to 5 April 2027).\n4. It also mentions Scotland has different bands (supported by context) and adds previous tax year info (2025 to 2026: 40% on £50,271 to £125,140), which is also accurate per the context, though slightly beyond what was asked.\n5. All information is accurate and grounded in the context; the extra detail about the previous tax year is minor and not incorrect or contradictory.\n6. The response fully and accurately answers the question with all relevant details.</S0>\n<S1>The response accurately states the higher rate (40%) and the correct income band (£50,271 to £125,140) with the standard Personal Allowance, all directly supported by the context. The additional details (Scotland, previous tax year) are accurate and not contradictory, so the answer is complete and correct.</S1>\n<S2>5</S2>",
+  "request": "5f88b73ed73d5bc34fdb9b0449aad3dacbeca3241e244eed0d3a0fa1c0cbf418",
+  "text": "<S0>Let's think step by step: The query asks for the higher rate of Income Tax and the income range it applies to. The context states the higher rate is 40% and applies to taxable income from £50,271 to £125,140 (with a standard Personal Allowance of £12,570). The response correctly states 40% and the correct income range. It also adds contextual details (Scotland has different bands, Personal Allowance reduction above £100,000, no Personal Allowance over £125,140), all of which are supported by the context. There is no incorrect or fabricated information. The extra details are somewhat beyond the question but are accurate and relevant to the topic, not unrelated or wrong.</S0>\n<S1>The response accurately and completely answers the query with the correct rate (40%) and correct income band (£50,271–£125,140), all supported by the context. Additional details are accurate and contextually relevant, though slightly beyond the question.</S1>\n<S2>5</S2>",
   "model": "qwen4-35b",
   "finishReason": "stop",
-  "inputTokens": 2343,
-  "outputTokens": 346,
-  "totalTokens": 2689,
-  "elapsedMilliseconds": 105265
+  "inputTokens": 2444,
+  "outputTokens": 247,
+  "totalTokens": 2691,
+  "elapsedMilliseconds": 26869
 }

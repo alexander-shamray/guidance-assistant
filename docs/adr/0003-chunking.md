@@ -45,5 +45,7 @@ tokens and 2.5 seconds more at the median.
 - A section that only makes sense beside its neighbour is found alone. The
   evaluation showed that, and [record 10](0010-neighbouring-sections.md) brings
   short neighbours along.
+- A sentence on another subject than its passage is not found by it.
+  [Record 11](0011-sentences-and-dates.md) searches the sentences too.
 - An edit to a passage or to a heading above it changes the id, and an
   evaluation question that names it has to be looked at again.

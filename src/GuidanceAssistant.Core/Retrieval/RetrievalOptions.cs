@@ -17,7 +17,23 @@ public sealed class RetrievalOptions
     [Range(0, 5000)]
     public int NeighbourLength { get; set; } = 300;
 
-    /// <summary>How far from the question a passage may be, from 0 for the same direction to 2 for the opposite.</summary>
+    /// <summary>
+    /// How many of the sentences nearest to the question bring the passage they stand in. A rule can be one sentence
+    /// of a passage on another subject, which is then far from the question as a whole. With 0 none does.
+    /// </summary>
+    [Range(0, 50)]
+    public int SentenceTopK { get; set; } = 3;
+
+    /// <summary>
+    /// How many more sentences do so where the question names a date, out of those that hold that date. A date is
+    /// looked up and not guessed at, because one day is near to any other by meaning. With 0 none does.
+    /// </summary>
+    [Range(0, 50)]
+    public int DatedSentenceTopK { get; set; } = 5;
+
+    /// <summary>
+    /// How far from the question a passage or a sentence may be, from 0 for the same direction to 2 for the opposite.
+    /// </summary>
     [Range(0.0, 2.0)]
     public double MaxDistance { get; set; } = 0.55;
 

@@ -21,7 +21,8 @@ flowchart LR
    length.
 2. The question becomes a vector, and the database returns the five nearest
    passages that are near enough. With none, the answer is "not covered" and no
-   chat model is asked. Short sections beside a found one come along.
+   chat model is asked. Short sections beside a found one come along, and so do
+   the passages that hold a sentence near to the question or a date it names.
 3. The model gets the passages and the question, and replies with an answer and
    quotations in JSON.
 4. Code checks the reply: each quotation must stand in the passage it names,
@@ -34,9 +35,9 @@ answer follows from them: that is for an evaluation to measure.
 ## A corpus
 
 `fetch` is run by hand, and its result is reviewed and committed like code.
-`ingest` cuts each page along its headings, embeds the passages that are new and
-deletes those that are gone. The database remembers which corpus it holds, and
-the service is not ready while that is not its own.
+`ingest` cuts each page along its headings, embeds the passages and sentences
+that are new and deletes those that are gone. The database remembers which
+corpus it holds, and the service is not ready while that is not its own.
 
 ## The projects
 
@@ -57,7 +58,8 @@ one that fills the database cannot differ.
 ## Why it is so
 
 The decisions are in [`adr`](adr): how passages are cut
-([3](adr/0003-chunking.md)), why the vectors are in SQL Server
+([3](adr/0003-chunking.md)) and found
+([11](adr/0011-sentences-and-dates.md)), why the vectors are in SQL Server
 ([4](adr/0004-sql-server-vectors.md)), how models are reached
 ([5](adr/0005-model-endpoints.md)), how prompts change
 ([6](adr/0006-prompt-versions.md)), and what is checked in a reply

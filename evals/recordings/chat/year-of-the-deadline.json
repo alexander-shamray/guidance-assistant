@@ -1,10 +1,10 @@
 {
-  "request": "d5061c6c7be6c4b7ebe14cab891f6378f8ba74d819230be3895bffd66296a45f",
-  "text": "{\"covered\": false, \"answer\": \"\", \"confidence\": \"none\", \"citations\": []}",
+  "request": "4aa420e2f44bff6d2cf9a04b97da5e9d14894690d4442a0b3ebf14b598efe2dc",
+  "text": "{\"covered\": true, \"answer\": \"The 2025 to 2026 tax year. A Self Assessment return for that year can be submitted from 6 April 2026 up to 31 January 2027, and the tax for it is payable by 11:59pm on 31 January 2027. Note that for the 2024 to 2025 tax year, 31 January 2027 is the deadline for making changes to a return, not the original filing deadline.\", \"confidence\": \"high\", \"citations\": [{\"documentId\": \"guidance/use-making-tax-digital-for-income-tax/submit-your-tax-return\", \"quote\": \"you can submit your 2025 to 2026 tax return at any time from   6 April 2026 to 31 January 2027.\"}, {\"documentId\": \"self-assessment-tax-returns/deadlines\", \"quote\": \"You need to pay your Self Assessment tax by 11:59pm on 31 January 2027 or you’ll get a penalty.\"}, {\"documentId\": \"self-assessment-tax-returns/corrections\", \"quote\": \"For the 2024 to 2025 tax year, you’ll usually need to change your return by 31 January 2027.\"}]}",
   "model": "qwen4-35b",
   "finishReason": "stop",
-  "inputTokens": 1478,
-  "outputTokens": 23,
-  "totalTokens": 1501,
-  "elapsedMilliseconds": 3791
+  "inputTokens": 2258,
+  "outputTokens": 312,
+  "totalTokens": 2570,
+  "elapsedMilliseconds": 15520
 }

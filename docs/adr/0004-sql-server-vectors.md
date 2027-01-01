@@ -25,8 +25,8 @@ An ingest takes a lock on its collection, and a second one at the same time is
 refused. SQL Server gives the lock away when the connection that holds it is
 lost, so the ingest asks for it before each write and stops when it is gone. It records when it starts and when it completes. A collection counts as
 ready only if the last run started on it completed. The run carries a version
-made from the ids of all its chunks, so a changed text, title or chunk size
-shows as another version.
+made from the ids of all its chunks and their sentences, so a changed text,
+title or chunk size shows as another version.
 
 ## Consequences
 

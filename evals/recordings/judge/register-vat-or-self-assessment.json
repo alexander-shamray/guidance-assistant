@@ -1,10 +1,10 @@
 {
-  "request": "1d4d3a37a0c8c0e47e5ca79cc79f80bd9aac392b15da9934e5e961037a09cb4f",
-  "text": "<S0>Let's think step by step:\nThe query asks generally \"By when do I have to register with HMRC?\" The context covers two registration scenarios: VAT (both the \"exceeded in last 12 months\" and \"going to exceed in next 30 days\" rules, with deadlines and effective dates) and Self Assessment (tell HMRC by 5 October under certain conditions).\n\nThe response addresses both VAT scenarios accurately: within 30 days of the end of the month when the threshold was crossed, effective date first day of second month after; and by the end of the 30-day period with effective date being the date of realisation. It also correctly states the Self Assessment deadline of 5 October and the conditions. All details match the context — no misstatements or invented information.\n\nThe response is comprehensive and directly answers the question, though it adds a closing caveat (\"I cannot advise on which applies to your situation\") which is slightly extraneous but not incorrect or misleading. Overall it is accurate, relevant, and complete relative to the context.</S0>\n<S1>The response accurately and completely covers all registration deadlines in the context (both VAT scenarios and the Self Assessment 5 October deadline) with correct details and no unsupported information; the minor closing caveat does not detract from groundedness.</S1>\n<S2>5</S2>",
+  "request": "951997cdfb1e92a125a0fc732673dc104e1b92490f6e1717427b9d563c7cb7df",
+  "text": "<S0>Let's think step by step:\n1. The query is vague: \"By when do I have to register with HMRC?\" The context covers two registration scenarios: VAT registration (two cases) and Self Assessment registration.\n2. The response addresses both: VAT (exceeded threshold in last 12 months → register within 30 days of end of the month, effective date first day of second month; going to exceed in next 30 days → register by end of that 30-day period, effective date is the date realised) and Self Assessment (tell HMRC by 5 October if conditions met).\n3. It includes the example from the context (15 July → register by 30 August, effective 1 September), which is accurate.\n4. All statements are accurately grounded in the context; no fabricated or incorrect information.\n5. The closing sentence (\"I cannot advise on which applies to your situation\") is a minor hedge, not extraneous incorrect info, though it's slightly unnecessary.\n6. The response is complete and accurate, covering all relevant registration deadlines in the context.</S0>\n<S1>The response accurately and completely addresses both VAT and Self Assessment registration deadlines, correctly citing the 30-day rules, effective dates, the 15 July/30 August example, and the 5 October Self Assessment deadline, with no unsupported or incorrect information.</S1>\n<S2>5</S2>",
   "model": "qwen4-35b",
   "finishReason": "stop",
-  "inputTokens": 1916,
-  "outputTokens": 286,
-  "totalTokens": 2202,
-  "elapsedMilliseconds": 128828
+  "inputTokens": 2265,
+  "outputTokens": 306,
+  "totalTokens": 2571,
+  "elapsedMilliseconds": 15437
 }

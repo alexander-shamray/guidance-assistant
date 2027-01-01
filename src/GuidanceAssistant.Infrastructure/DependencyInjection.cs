@@ -44,14 +44,16 @@ public static class DependencyInjection
             .ValidateDataAnnotations()
             .ValidateOnStart();
 
-        services.AddSingleton<VectorStoreCollection<string, ChunkRecord>>(provider =>
-        {
-            EmbeddingModelOptions model = provider.GetRequiredService<IOptions<EmbeddingModelOptions>>().Value;
-            return new SqlServerCollection<string, ChunkRecord>(
-                connection,
-                ChunkRecord.CollectionName(model.Model, model.Dimensions),
-                new SqlServerCollectionOptions { Definition = ChunkRecord.Definition(model.Dimensions) });
-        });
+        services.AddSingleton(provider => Collection<ChunkRecord>(
+            provider,
+            connection,
+            ChunkRecord.CollectionName,
+            ChunkRecord.Definition));
+        services.AddSingleton(provider => Collection<SentenceRecord>(
+            provider,
+            connection,
+            SentenceRecord.CollectionName,
+            SentenceRecord.Definition));
 
         services.AddSingleton(provider =>
         {
@@ -101,6 +103,20 @@ public static class DependencyInjection
         services.AddSingleton<RememberedReadiness>();
 
         return services;
+    }
+
+    private static VectorStoreCollection<string, TRecord> Collection<TRecord>(
+        IServiceProvider provider,
+        string connection,
+        Func<string, int, string> name,
+        Func<int, VectorStoreCollectionDefinition> definition)
+        where TRecord : class
+    {
+        EmbeddingModelOptions model = provider.GetRequiredService<IOptions<EmbeddingModelOptions>>().Value;
+        return new SqlServerCollection<string, TRecord>(
+            connection,
+            name(model.Model, model.Dimensions),
+            new SqlServerCollectionOptions { Definition = definition(model.Dimensions) });
     }
 
     // One retry: the caller waits a minute by default, and a model can need a third of it for one answer.

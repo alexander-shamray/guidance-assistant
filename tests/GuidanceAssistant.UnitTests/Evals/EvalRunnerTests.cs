@@ -53,6 +53,7 @@ public sealed class EvalRunnerTests : IDisposable
         return new AnswerEngine(
             new GuidanceRetriever(
                 chunks,
+                await SentenceStore.OfAsync(),
                 new CorpusChunks([], "version"),
                 new FixedEmbeddingGenerator(1, 0),
                 Options.Create(new RetrievalOptions())),

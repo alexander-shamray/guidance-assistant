@@ -1,10 +1,10 @@
 {
-  "request": "009585a44dc0f105547b5fdece4b9c9fb0bd26e8282eb7c091f715957db8b0da",
-  "text": "<S0>Let's think step by step:\n1. The query asks for the deadline for a Self Assessment tax return.\n2. The context provides multiple deadlines: online return by 11:59pm 31 January 2027 (can file from 6 April 2026), paper return by 11:59pm 31 October 2026, tax code payment deadline of 30 December 2026, trustees/non-resident companies paper return by 31 January 2027, and telling HMRC by 5 October.\n3. The response covers all of these: online deadline, paper deadline, tax code deadline, trustees/non-resident companies, penalties, payment deadline, and the 5 October registration deadline.\n4. All details match the context accurately — no fabricated or incorrect information.\n5. The response is comprehensive and complete, though it includes some additional information (payment deadlines, telling HMRC) which is arguably relevant context to the question about deadlines. It's slightly verbose but accurate and grounded.\n6. Since it fully and accurately addresses the question with all relevant details from the context, it merits a 5.</S0>\n<S1>The response accurately and completely captures all filing deadlines from the context (online 31 January 2027, paper 31 October 2026, tax code 30 December 2026, trustees/non-resident companies 31 January 2027, plus the 5 October notification deadline) with no incorrect or unsupported information.</S1>\n<S2>5</S2>",
+  "request": "7febc3149442a544cdc3a3a34655570ce5e2c794f383fe440d6ad378ee1da0e5",
+  "text": "<S0>Let's think step by step:\n1. The query asks for the deadline for a Self Assessment tax return.\n2. The context provides multiple deadlines: online return by 11:59pm 31 January 2027 (can file from 6 April 2026), paper return by 11:59pm 31 October 2026, tax code payment deadline of 30 December 2026, trustees/non-resident companies paper return by 31 January 2027, and payment deadlines (31 January 2027 and 31 July for payments on account).\n3. The response accurately captures all these deadlines: online (31 Jan 2027, from 6 April 2026), paper (31 Oct 2026, from 6 April 2026), tax code (30 Dec 2026), trustees/non-resident companies (31 Jan 2027, paper only), and payment deadlines.\n4. All details match the context exactly — no incorrect information, no extraneous or unrelated content.\n5. The response is comprehensive and directly addresses the question with all relevant details from the context.</S0>\n<S1>The response accurately and completely covers all the filing and payment deadlines mentioned in the context (online, paper, tax code, trustees/non-resident companies, and payment deadlines) with correct dates and no errors or extraneous information.</S1>\n<S2>5</S2>",
   "model": "qwen4-35b",
   "finishReason": "stop",
-  "inputTokens": 2297,
-  "outputTokens": 350,
-  "totalTokens": 2647,
-  "elapsedMilliseconds": 79903
+  "inputTokens": 2353,
+  "outputTokens": 335,
+  "totalTokens": 2688,
+  "elapsedMilliseconds": 19122
 }

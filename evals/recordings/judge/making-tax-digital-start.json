@@ -1,10 +1,10 @@
 {
-  "request": "17b6680d92fa8b8a1731e5bba578b3fcbe56fd62d39cbaabe5b1adbbfd96f8d1",
-  "text": "<S0>Let's think step by step: The query asks when the user must start using MTD for Income Tax given a 2025-26 return showing £35,000 qualifying income. The context table states: 2025 to 2026 tax year, qualifying income more than £30,000 → start date 6 April 2027. The response correctly identifies this, states 6 April 2027, and correctly defines qualifying income as total turnover before expenses. It also adds accurate supporting details from the context (software readiness, digital records, quarterly updates every 3 months, submitting the return by 31 January). No incorrect or unsupported information is introduced; the extra details are relevant to the user's situation, though slightly beyond the direct question. The core answer is accurate and complete.</S0>\n<S1>The response accurately applies the context table (£35,000 > £30,000 for the 2025 to 2026 tax year → 6 April 2027), correctly defines qualifying income, and adds only accurate, relevant context details without errors.</S1>\n<S2>5</S2>",
+  "request": "7bb8cd397a9d3db38e4e14c7046e93cfeb3e1c877925a73413ce2a0398fd4692",
+  "text": "<S0>Let's think step by step: The query asks when the user must start using MTD for Income Tax given qualifying income of £35,000 on their 2025 to 2026 return. The context table states: 2025 to 2026 tax year, qualifying income more than £30,000 → start date 6 April 2027. The response correctly identifies £35,000 > £30,000 and gives the start date of 6 April 2027, which is accurate and directly answers the question. The additional information (definition of qualifying income, eligibility criteria, software readiness, quarterly updates, 31 January deadline) is all drawn directly from the context and is relevant background, though somewhat beyond what was asked. There are no factual errors or unsupported claims. The core answer is precise and complete.</S0><S1>The response accurately and completely answers the question with the correct start date (6 April 2027) grounded in the context table, and all supplementary details are supported by the context, even if slightly more than asked.</S1><S2>5</S2>",
   "model": "qwen4-35b",
   "finishReason": "stop",
-  "inputTokens": 2292,
-  "outputTokens": 264,
-  "totalTokens": 2556,
-  "elapsedMilliseconds": 69182
+  "inputTokens": 2756,
+  "outputTokens": 258,
+  "totalTokens": 3014,
+  "elapsedMilliseconds": 17195
 }
