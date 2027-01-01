@@ -116,7 +116,7 @@ public sealed class PromptTemplateTests : IDisposable
     public void A_template_missing_a_section_is_refused_at_load() =>
         Should
             .Throw<InvalidDataException>(() => Load(Template[..Template.IndexOf("# repair", StringComparison.Ordinal)]))
-            .Message.ShouldContain("'# repair'");
+            .Message.ShouldContain("no section '# repair'");
 
     [Theory]
     [InlineData("{{today}}")]

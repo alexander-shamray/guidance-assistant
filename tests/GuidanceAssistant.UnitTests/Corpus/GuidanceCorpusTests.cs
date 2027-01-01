@@ -147,6 +147,18 @@ public sealed class GuidanceCorpusTests : IDisposable
         Should.Throw<InvalidDataException>(() => GuidanceCorpus.Load(_directory.Path)).Message.ShouldContain("'a'");
     }
 
+    /// <summary>Else the next fetch would change every line of it.</summary>
+    [Fact]
+    public void The_committed_manifest_is_written_the_same_again()
+    {
+        string committed = File.ReadAllText(RepositoryRoot.Combine("data", "corpus", GuidanceCorpus.ManifestFile));
+
+        List<ManifestEntry>? entries =
+            JsonSerializer.Deserialize<List<ManifestEntry>>(committed, GuidanceCorpus.ManifestJson);
+
+        $"{JsonSerializer.Serialize(entries, GuidanceCorpus.ManifestJson)}\n".ShouldBe(committed);
+    }
+
     [Fact]
     public void Merge_holds_both_and_has_a_version_of_its_own()
     {
